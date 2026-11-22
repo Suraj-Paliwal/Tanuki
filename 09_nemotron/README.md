@@ -16,8 +16,8 @@ Python 3.13 with `pip install -r requirements.txt` (numpy, sounddevice). From
 this folder:
 
 ```text
-python -m unittest discover -s tests -p "test_*.py"   # 180 tests, no devices
-node --test tests/test_clock_adapter.mjs              # 30 tests, avatar clock
+python -m unittest discover -s tests -p "test_*.py"   # 190 tests, no devices
+node --test tests/test_clock_adapter.mjs              # 32 tests, avatar clock
 python tools/check_audio.py                           # device inventory + synthetic
 python tools/verify_snapshot.py --baseline            # renderer snapshot provenance
 python preflight.py --config config/experiment.json   # session preflight

@@ -55,7 +55,9 @@ def unexpected_files(root: Path, assets: list[dict]) -> list[str]:
     return extra
 
 
-def main(argv=None) -> int:
+def main(argv=None, root: Path | None = None) -> int:
+    """``root`` defaults to this checkout; tests pass a temporary tree."""
+    root = ROOT if root is None else Path(root)
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--baseline", action="store_true",
@@ -64,7 +66,7 @@ def main(argv=None) -> int:
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
-    manifest_path = ROOT / "asset-provenance.json"
+    manifest_path = root / "asset-provenance.json"
     if not manifest_path.exists():
         print(f"FAIL: {manifest_path} not found", file=sys.stderr)
         return 2
@@ -73,7 +75,7 @@ def main(argv=None) -> int:
 
     missing, changed, baseline_changed, ok = [], [], [], 0
     for asset in assets:
-        path = ROOT / asset["path"]
+        path = root / asset["path"]
         if not path.exists():
             missing.append(asset["path"])
             continue
@@ -82,13 +84,13 @@ def main(argv=None) -> int:
             continue
         ok += 1
         if args.baseline:
-            source = (ROOT / asset["source"]).resolve()
+            source = (root / asset["source"]).resolve()
             if not source.exists():
                 baseline_changed.append(f"{asset['source']} (missing)")
             elif sha256(source) != asset["sha256"]:
                 baseline_changed.append(f"{asset['source']} (differs)")
 
-    unexpected = unexpected_files(ROOT, assets)
+    unexpected = unexpected_files(root, assets)
     total_bytes = sum(a["bytes"] for a in assets)
     if not args.quiet:
         print(f"snapshot version {manifest['snapshot_version']}, "

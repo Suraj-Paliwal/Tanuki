@@ -364,7 +364,16 @@ did not say it:
 - *The adapter's lifecycle.* `arm()` before every `playTrack`, latched stops,
   a staleness clock that starts at arm, and a required `generation`
   (R05-F04, F08, F09). This is the browser half of the same rule: the adapter
-  acts only on what it has been told for *this* clip.
+  acts only on what it has been told for *this* clip. When the UI names the
+  clip's generation at `arm()`, a stated end of that clip is honoured even if
+  no playing snapshot was delivered first (R06-F03).
+- *An output stall* (R06-F02). The snapshots are fresh while the audio clock
+  behind them has stopped, which the adapter cannot see. The controller can:
+  past `OutputPlayer.stall_bound_s` without a callback, a loaded clip is
+  published as not-playing with `ended_reason: "output_stall_fault"` and
+  recorded once as a fatal `output_stalled` fault. Deferring this to an M3
+  output watchdog was the alternative; it was not taken because the published
+  position is exactly where the false "playing" came from.
 
 **Still unestablished.** `pre_roll_s` and the audible end inherit the
 device-latency uncertainty recorded in D5 (two estimators that disagree by

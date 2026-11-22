@@ -1,9 +1,9 @@
 # M1 avatar clock adapter — renderer snapshot and executed checks
 
 Checkpoint `M1-avatar-002`. First executed 2026-11-17; re-executed
-2026-11-20 (Asia/Tokyo) after the R05 fixes, which this record now describes.
-R05's findings and their dispositions are in
-`reviews/M1-avatar-002/resolution.md`.
+2026-11-20 (Asia/Tokyo) after the R05 fixes and again after the R06 fixes,
+which this record now describes. Both reviews' findings and their
+dispositions are in `reviews/M1-avatar-002/resolution.md`.
 
 This is the second half of M1. `validation/audio_spike.md` covers the
 controller side: the clock, the recorder and the deadline-gated output. This
@@ -55,7 +55,8 @@ deliberately not in this snapshot - the application shell is M4 work under
 `goal.md` §12 - and `asset-provenance.json` now names it as the closure root.
 The only in-snapshot consumer, `tools/avatar_clock_check.html`, imports
 `GLTFLoader` alone; the other five are carried so M4 need not re-resolve the
-closure. Following the six addons' following their relative imports transitively gives 11 files totalling
+closure. Following the six addons' relative imports transitively gives 11
+files totalling
 158 KB, against 29 MB for the whole `vendor` tree. The entry points are
 `GLTFLoader`, `RoomEnvironment`, `EffectComposer`, `OutputPass`, `RenderPass`
 and `ShaderPass`; the pulled-in files are `MaskPass`, `Pass`, `CopyShader`,
@@ -116,7 +117,9 @@ other two came from review R05:
   audible start is unknown. The controller used to publish that window as
   "not playing", which the adapter read as a stop for the whole clip. It now
   publishes it as playing at file time 0 with the device latency as pre-roll,
-  so the adapter holds the mouth closed instead (R05-F05).
+  so the adapter holds file time 0 - the track's first pose, which is not
+  necessarily a closed mouth - until the sound starts (R05-F05). That pose
+  is bounded in time by the output-stall fault below.
 - **The audible end.** The last block is handed to the device one output
   latency before it is heard. The controller used to flip to "not playing" at
   write completion, closing the mouth early and handing M3 an end that was
@@ -124,8 +127,19 @@ other two came from review R05:
   defect. It now keeps publishing `playing: true` through that tail, publishes
   `audible_end_s` (seconds until the clip is fully audible), and
   `OutputPlayer.audible_end` gives the controller-time instant, which is the
-  value `goal.md` §6's "instruction audible end" needs (R05-F06). An explicit
-  stop still reports stopped at once.
+  value `goal.md` §6's "instruction audible end" needs (R05-F06). It is also
+  written to the timing ledger as `output_clip_finished`, and a later stop on
+  a player that has already finished the clip no longer erases it (R06-F04).
+  An explicit stop that cuts a clip or its tail still reports stopped at
+  once.
+- **An output stall.** The snapshots can be fresh while the audio clock behind
+  them has stopped, so the adapter's own staleness fault cannot see it. If a
+  loaded clip (starting, playing or in its tail) gets no output callback for
+  longer than `OutputPlayer.stall_bound_s` - the larger of four blocks, twice
+  the reported latency and 50 ms, well under the adapter's 250 ms - the
+  controller publishes not-playing with `ended_reason: "output_stall_fault"`,
+  which the adapter stops on as a fault, and records one fatal
+  `output_stalled` fault for the clip (R06-F02).
 
 ## Executed checks
 
@@ -146,7 +160,10 @@ python tools/verify_snapshot.py --baseline
 | §7 explicit stale-update fault | `a stale clock stops the mouth instead of extrapolating forever` | PASS |
 | §7 stale fault when no first snapshot arrives (R05-F04) | `no first snapshot after arm is a stale fault, not a parked mouth`, `the staleness clock restarts at arm, not at construction` | PASS |
 | §7 a clip that is starting is not a stop (R05-F05) | Python `test_a_clip_that_has_not_reached_a_callback_is_starting_not_stopped`; JS `an idle snapshot before the clip starts is not a stop`, `the controller clip-starting snapshot holds position at zero` | PASS |
-| §6/§7 clip end is the audible end (R05-F06) | Python `test_the_clip_is_playing_until_its_audible_end`; JS `the mouth keeps moving through the audible tail of a clip` | PASS |
+| §6/§7 clip end is the audible end (R05-F06) | Python `test_the_clip_is_playing_until_its_audible_end`, and the regenerated cross-language trace (tail frames 45-46 asserted, first not-playing frame at 0.47 s). The JS test `the mouth keeps moving through the audible tail of a clip` only shows the adapter extrapolates through a playing tail snapshot; it passes against the pre-fix adapter too, so it is not evidence for F06 (R06-F05a) | PASS |
+| §6/§7 a stalled audio clock is a fault, not a parked mouth (R06-F02) | Python `test_a_clip_whose_stream_stalls_before_its_first_callback_is_a_fault`, `test_a_stream_that_stalls_mid_clip_is_a_fault`, `test_an_idle_stream_with_no_clip_is_not_a_stall`; JS `an output stall published by the controller is a fault stop` | PASS |
+| §6 an unseen clip end is not invented as a fault (R06-F03) | `with its generation armed, an unseen clip end is a clip end, not a fault` | PASS |
+| §6 the audible end survives and is ledgered (R06-F04) | `test_a_stop_during_the_audible_tail_reports_stopped_at_once`, `test_a_stop_after_the_clip_was_heard_keeps_its_audible_end`, `test_the_audible_end_is_written_to_the_ledger` | PASS |
 | §6 stops are terminal until re-armed (R05-F08) | `a stop is latched: a same-generation snapshot cannot undo it`, `a stale stop recovers only through an explicit arm` | PASS |
 | §6 no position leaks between clips (R05-F09) | `arm clears the previous clip position so it cannot leak`, `after arm, a late snapshot or stop from the previous clip is refused` | PASS |
 | §7 stale clock must not hold the mouth open | `a stale clock holds its last position rather than jumping` | PASS |
@@ -162,10 +179,10 @@ python tools/verify_snapshot.py --baseline
 | §7 malformed input is a fault, not animation | `a malformed snapshot is rejected and faulted, not animated` | PASS |
 | §7 stop fires once | `stop fires exactly once however many times it is triggered` | PASS |
 | mouth must not stutter backwards | `position never runs backwards inside one clip` | PASS |
-| §12 snapshot provenance verifiable, as a closure | `tools/verify_snapshot.py --baseline`; `tests/test_snapshot.py` | PASS |
+| §12 snapshot provenance verifiable, as a closure | `tools/verify_snapshot.py --baseline`; `tests/test_snapshot.py`, including the exit status for an unexpected file (R06-F05c) | PASS |
 | the cross-language fixture matches the current controller (R05-F07) | `test_the_committed_position_trace_matches_the_current_controller` | PASS |
 
-**30 JavaScript tests, 180 Python tests — 210 total, all passing.**
+**32 JavaScript tests, 190 Python tests — 222 total, all passing.**
 
 Every test added for an R05 finding was also run against the code with that
 fix reverted, in a scratch copy, and failed there; the reverts and their
@@ -232,6 +249,14 @@ and been wrong together.
   about 12 ms on WASAPI, and the pre-roll inherits that uncertainty either way.
 - The audible end has the same basis and the same uncertainty: it is the
   per-block DAC time of the last block plus its length, not a measurement.
+- Before a clip's first callback, `pre_roll_s` is the reported latency alone.
+  It ignores the wait for the next callback, up to one block (10 ms), so on
+  real hardware the mouth can lead the sound at clip start by up to one
+  block, and the monotonic guard holds it there rather than correcting it.
+  That is inside D5's ~12 ms estimator disagreement and the frozen 30 ms lead.
+- The output-stall bound is a second setting that must agree with the
+  adapter's `staleAfterMs` (it must stay well under it), alongside the
+  snapshot cadence. Nothing enforces either relationship yet.
 - Nothing binds `staleAfterMs` (250 ms) to a required snapshot cadence. The
   fixture publishes every 50 ms; a server publishing much more slowly would
   fault every clip. M3/M4's transport design must state the cadence.

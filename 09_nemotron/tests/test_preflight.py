@@ -12,11 +12,19 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from audio_io import FakeBackend, write_wav, tone_clip  # noqa: E402
+import preflight  # noqa: E402
+from audio_io import (  # noqa: E402
+    PROBE_COMMITTED_LATE,
+    AudioFault,
+    FakeBackend,
+    tone_clip,
+    write_wav,
+)
 from preflight import (  # noqa: E402
     BLOCKED,
     FAIL,
@@ -427,6 +435,49 @@ class ProbeLoopTest(PreflightHarness):
         self.assertEqual(check.data["failed_trial"], 0)
         self.assertIn("probe 0", check.detail)
         self.assertIn("had not finished", check.detail)
+
+
+class ProbeCallerTest(PreflightHarness):
+    """R06-F01: the caller's halves of the probe fix - the AudioFault wrapper
+    and the late-commit accounting - each guarded by a test of its own."""
+
+    def _cfg(self, sid):
+        return PreflightConfig(session_id=sid, output_device_key=WASAPI_KEY,
+                               commit_trials=3, samplerate=RATE,
+                               blocksize=BLOCK)
+
+    def test_an_audio_fault_in_a_probe_is_a_reported_blocking_failure(self):
+        real = preflight.run_commit_probe
+
+        def faulty(player, clip, trial_id, **kw):
+            if trial_id == "preflight-1":
+                raise AudioFault("device vanished")
+            return real(player, clip, trial_id, **kw)
+
+        with mock.patch.object(preflight, "run_commit_probe", faulty):
+            report = self._run(self._cfg("c1"))
+        check = self._check(report, "commit_timing")
+        self.assertEqual(check.status, FAIL)
+        self.assertTrue(check.blocks_session)
+        self.assertEqual(check.data["failed_trial"], 1)
+        self.assertEqual(check.data["committed"], 1)
+        self.assertIn("device vanished", check.detail)
+
+    def test_a_late_commit_is_counted_and_disclosed(self):
+        real = preflight.run_commit_probe
+
+        def late(player, clip, trial_id, **kw):
+            result = real(player, clip, trial_id, **kw)
+            if trial_id == "preflight-0":
+                result.outcome = PROBE_COMMITTED_LATE
+            return result
+
+        with mock.patch.object(preflight, "run_commit_probe", late):
+            report = self._run(self._cfg("c2"))
+        delay = self._check(report, "commit_delay")
+        self.assertEqual(delay.data["n"], 3)
+        self.assertEqual(delay.data["committed_late"], 1)
+        self.assertIn("1 committed only in the timeout race", delay.detail)
 
 
 class ProbeReportingTest(unittest.TestCase):

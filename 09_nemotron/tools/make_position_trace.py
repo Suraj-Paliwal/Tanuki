@@ -56,7 +56,7 @@ FIXTURE = (Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 def render(trace: dict) -> str:
     """The exact bytes written to the fixture.
 
-    ``tests/test_timing.py`` regenerates the trace and compares it with the
+    ``tests/test_audio_io.py`` regenerates the trace and compares it with the
     committed file through this function, so a code change that alters what
     the controller publishes fails the suite until the fixture is regenerated
     (R05-F07): the fixture is a standing guard, not a one-time discovery.

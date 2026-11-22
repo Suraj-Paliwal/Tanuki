@@ -423,3 +423,86 @@ test('a recorded controller trace replays to the positions it recorded', async (
   assert.ok(trace.expect_stops.length > 0, 'trace expects no stop');
   assert.deepEqual(stops, trace.expect_stops);
 });
+
+test('an output stall published by the controller is a fault stop', () => {
+  // R06-F02: OutputPlayer.position() publishes output_stall_fault when a
+  // loaded clip's callbacks stop; that must stop the mouth as a fault, both
+  // mid-clip and while the clip was still only starting.
+  for (const first of [snap({ file_time: 0.3, generation: 2 }),
+                       snap({ file_time: 0, pre_roll_s: 0.02, generation: 2 })]) {
+    const { adapter, stops } = harness();
+    adapter.arm();
+    adapter.accept(first);
+    adapter.accept(snap({ file_time: 0, duration: 0, rate: 0, playing: false,
+                          generation: 2, ended_reason: 'output_stall_fault' }));
+    assert.deepEqual(stops.map((s) => s.reason), [STOP_FAULT]);
+  }
+});
+
+test('with its generation armed, an unseen clip end is a clip end, not a fault', () => {
+  // R06-F03: a clip so short its first delivered snapshot is already
+  // clip_end, or an operator stop before the first callback.
+  const a = harness();
+  a.adapter.arm({ generation: 1 });
+  a.adapter.accept(snap({ file_time: 0, duration: 0, rate: 0, playing: false,
+                          generation: 1, ended_reason: 'clip_end' }));
+  assert.deepEqual(a.stops.map((s) => s.reason), [STOP_CLIP_END]);
+  assert.equal(a.faults.length, 0);
+
+  const b = harness();
+  b.adapter.arm({ generation: 1 });
+  b.adapter.accept(snap({ file_time: 0, duration: 0, rate: 0, playing: false,
+                          generation: 2, ended_reason: 'operator' }));
+  assert.deepEqual(b.stops.map((s) => s.reason), [STOP_REQUESTED]);
+  assert.equal(b.faults.length, 0);
+
+  // An idle snapshot with no reason is still not a stop (R05-F05).
+  const c = harness();
+  c.adapter.arm({ generation: 1 });
+  assert.equal(c.adapter.accept(snap({ file_time: 0, duration: 0, rate: 0,
+                                       playing: false, generation: 1 })), false);
+  assert.equal(c.stops.length, 0);
+});
+
+test('the controller\'s stall reason, read from audio_io.py, is a fault stop', async () => {
+  // R07-F01: the contract between the two languages is "the published stall
+  // reason maps to STOP_FAULT". Read the real constant rather than a copy of
+  // it, so renaming it in Python cannot silently turn a stall into an
+  // operator-style stop.
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../audio_io.py', import.meta.url), 'utf8');
+  const m = src.match(/^OUTPUT_STALL_FAULT\s*=\s*["']([^"']+)["']/m);
+  assert.ok(m, 'OUTPUT_STALL_FAULT not found in audio_io.py');
+  const reason = m[1];
+  assert.equal(endedReasonToStop(reason), STOP_FAULT);
+
+  const { adapter, stops } = harness();
+  adapter.arm({ generation: 2 });
+  adapter.accept(snap({ file_time: 0.3, generation: 2 }));
+  adapter.accept(snap({ file_time: 0, duration: 0, rate: 0, playing: false,
+                        generation: 2, ended_reason: reason }));
+  assert.deepEqual(stops.map((s) => s.reason), [STOP_FAULT]);
+});
+
+test('with its generation armed, a newer clip playing before any snapshot of the armed one is superseded', () => {
+  // R07-F03: clip 5 ended with none of its snapshots delivered and clip 6
+  // began; clip 6's position must not drive clip 5's track.
+  const { adapter, stops, c } = harness();
+  adapter.arm({ generation: 5 });
+  assert.equal(adapter.accept(snap({ file_time: 0.2, generation: 6 })), false);
+  assert.deepEqual(stops.map((s) => s.reason), [STOP_SUPERSEDED]);
+  c.advance(100);
+  assert.equal(adapter.fileTime(), 0);
+
+  // The armed clip itself is still accepted, and without a named generation
+  // the first playing clip is taken as before.
+  const a = harness();
+  a.adapter.arm({ generation: 5 });
+  assert.equal(a.adapter.accept(snap({ file_time: 0.2, generation: 5 })), true);
+  assert.equal(a.stops.length, 0);
+  const b = harness();
+  b.adapter.arm({ generation: 5 });
+  b.adapter.arm();
+  assert.equal(b.adapter.accept(snap({ file_time: 0.2, generation: 6 })), true);
+  assert.equal(b.stops.length, 0);
+});

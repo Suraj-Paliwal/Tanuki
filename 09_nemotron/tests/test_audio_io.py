@@ -28,6 +28,7 @@ from audio_io import (  # noqa: E402
     CANCEL_NOTHING_ARMED,
     CANCEL_REMOVED,
     CANCEL_TOO_LATE,
+    OUTPUT_STALL_FAULT,
     PROBE_COMMITTED,
     PROBE_COMMITTED_LATE,
     PROBE_STUCK,
@@ -688,6 +689,93 @@ class AvatarClockTest(unittest.TestCase):
         self.assertFalse(snap.playing)
         self.assertEqual(snap.ended_reason, "operator")
         self.assertIsNone(self.player.audible_end)
+
+    def test_a_clip_whose_stream_stalls_before_its_first_callback_is_a_fault(self):
+        """R06-F02, pending case: fresh snapshots of a stopped audio clock must
+        not read as a clip that is starting forever."""
+        clip = tone_clip(1.0, samplerate=RATE)
+        self.player.play(clip)
+        self.assertTrue(self.player.position().playing)
+        self.stream.pump(int(self.player.stall_bound_s / BLOCK_S) + 2,
+                         drop=True)
+        snap = self.player.position()
+        self.assertFalse(snap.playing)
+        self.assertEqual(snap.rate, 0.0)
+        self.assertEqual(snap.ended_reason, OUTPUT_STALL_FAULT)
+        stalls = [f for f in self.player.faults if f.kind == "output_stalled"]
+        self.assertEqual(len(stalls), 1)
+        self.assertTrue(stalls[0].fatal)
+        self.player.position()
+        self.assertEqual(len([f for f in self.player.faults
+                              if f.kind == "output_stalled"]), 1,
+                         "recorded once per clip, not once per snapshot")
+
+    def test_a_stream_that_stalls_mid_clip_is_a_fault(self):
+        """R06-F02, mid-clip case: file_time froze while playing stayed true."""
+        clip = tone_clip(1.0, samplerate=RATE)
+        self.player.play(clip)
+        self.stream.pump(30)
+        self.assertTrue(self.player.position().playing)
+        self.stream.pump(2, drop=True)              # inside the bound: jitter
+        self.assertTrue(self.player.position().playing)
+        self.stream.pump(int(self.player.stall_bound_s / BLOCK_S) + 2,
+                         drop=True)
+        snap = self.player.position()
+        self.assertFalse(snap.playing)
+        self.assertEqual(snap.ended_reason, OUTPUT_STALL_FAULT)
+
+    def test_an_idle_stream_with_no_clip_is_not_a_stall(self):
+        self.stream.pump(50, drop=True)
+        snap = self.player.position()
+        self.assertFalse(snap.playing)
+        self.assertNotEqual(snap.ended_reason, OUTPUT_STALL_FAULT)
+        self.assertEqual(self.player.faults, [])
+
+    def test_a_stop_during_the_audible_tail_reports_stopped_at_once(self):
+        """R06-F04: the tail case of an explicit stop, which the mid-clip test
+        could not reach because the audible end is unset mid-clip."""
+        clip = tone_clip(0.1, samplerate=RATE)
+        self.player.play(clip)
+        while self.player.state != "idle":
+            self.stream.pump(1)
+        self.assertTrue(self.player.position().playing)   # in the tail
+        self.player.stop("operator_in_tail")
+        snap = self.player.position()
+        self.assertFalse(snap.playing)
+        self.assertEqual(snap.ended_reason, "operator_in_tail")
+        self.assertIsNone(self.player.audible_end)
+
+    def test_a_stop_after_the_clip_was_heard_keeps_its_audible_end(self):
+        """R06-F04: a defensive stop on an idle player cuts nothing, so the
+        instruction's audible end - recall time zero - survives it."""
+        clip = tone_clip(0.1, samplerate=RATE)
+        self.player.play(clip)
+        while self.player.state != "idle":
+            self.stream.pump(1)
+        self.stream.pump(5)
+        end = self.player.audible_end
+        self.assertIsNotNone(end)
+        self.player.stop("session_moving_on")
+        self.assertEqual(self.player.audible_end, end)
+
+    def test_the_audible_end_is_written_to_the_ledger(self):
+        ledger = TimingLedger(clock=self.clock)
+        player = OutputPlayer(backend=self.backend, clock=self.clock,
+                              samplerate=RATE, blocksize=BLOCK, ledger=ledger)
+        player.open()
+        try:
+            player.begin_attempt("ledger")
+            stream = self.backend.streams[-1]
+            player.play(tone_clip(0.1, samplerate=RATE))
+            while player.state != "idle":
+                stream.pump(1)
+            events = ledger.of_kind("output_clip_finished")
+            self.assertEqual(len(events), 1)
+            self.assertAlmostEqual(events[0]["audible_end"],
+                                   player.audible_end, places=9)
+            self.assertEqual(events[0]["method"], ESTIMATED)
+        finally:
+            player.close()
 
     def test_the_committed_position_trace_matches_the_current_controller(self):
         """R05-F07: the JS cross-check reads a committed, generated fixture.

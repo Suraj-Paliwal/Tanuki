@@ -58,7 +58,7 @@ __all__ = [
     "ContinuousRecorder", "RecordingResult", "OutputPlayer", "WaveSink",
     "CancelOutcome", "CANCEL_REMOVED", "CANCEL_ALREADY_CANCELLED",
     "CANCEL_TOO_LATE", "CANCEL_NOTHING_ARMED",
-    "ProbeResult", "run_commit_probe", "PROBE_COMMITTED",
+    "OUTPUT_STALL_FAULT", "ProbeResult", "run_commit_probe", "PROBE_COMMITTED",
     "PROBE_COMMITTED_LATE", "PROBE_TIMED_OUT", "PROBE_STUCK",
     "SoundDeviceBackend", "FakeBackend", "FakeStream",
     "CAPTURE_RATE", "VAD_RATE", "DEFAULT_BLOCKSIZE",
@@ -1059,6 +1059,11 @@ _PLAYING = "playing"
 #: armed" with "too late, it is already audible", and the controller's
 #: one-prompt allowance depends on telling those apart: only a committed
 #: prompt consumes it.
+#: ``ended_reason`` published while a loaded clip's output callbacks have
+#: stopped. The browser adapter maps any reason containing "fault" to a fault
+#: stop.
+OUTPUT_STALL_FAULT = "output_stall_fault"
+
 CANCEL_REMOVED = "removed"                    # taken out before commitment
 CANCEL_ALREADY_CANCELLED = "already_cancelled"  # a guard veto got there first
 CANCEL_TOO_LATE = "too_late_committed"        # committed; allowance consumed
@@ -1148,6 +1153,11 @@ class OutputPlayer:
         self._playing_candidate: PromptCandidate | None = None
         self._pos = 0                      # frames of the active clip emitted
         self._started_at: float | None = None   # audible time of clip frame 0
+        # Controller time the current clip was loaded (play or commit), and
+        # the generation whose output stall has already been recorded as a
+        # fault. Used by position()'s callback-liveness bound (R06-F02).
+        self._loaded_at: float | None = None
+        self._stall_reported: int | None = None
         self._last_block: BlockTiming | None = None
         self._finished: list[dict] = []
 
@@ -1281,6 +1291,7 @@ class OutputPlayer:
             self._started_at = None
             self._ended_reason = None
             self._audible_end = None
+            self._loaded_at = self.clock.now()
             self.state = _PLAYING
             gen = self.generation
         self._log("output_play_requested", clip=clip.as_record(), purpose=kind,
@@ -1375,6 +1386,9 @@ class OutputPlayer:
                 removed = cand.cancel(self.clock.now(), reason)
             clip_id = self._clip.clip_id if self._clip else None
             played = self._pos
+            now = self.clock.now()
+            cutting = self._clip is not None or (
+                self._audible_end is not None and now < self._audible_end)
             self._clip = None
             self._candidate = None
             self._candidate_clip = None
@@ -1386,8 +1400,11 @@ class OutputPlayer:
             # the device buffer will still be heard - goal.md section 6 makes
             # that explicit and promises no perfect cancellation - but the
             # mouth must not keep animating a clip the controller has
-            # abandoned.
-            self._audible_end = None
+            # abandoned. A stop on a player whose last clip has already been
+            # heard in full cuts nothing, so that clip's audible end - which
+            # M3 needs as recall time zero - is kept (R06-F04).
+            if cutting:
+                self._audible_end = None
             self.state = _IDLE
             self.generation += 1
             # Only true when what was actually playing is this attempt's
@@ -1442,6 +1459,14 @@ class OutputPlayer:
                 self._audible_end = (timing.first_frame_time
                                      + take / self.samplerate)
                 self._ended_duration = clip.duration
+                # Durable, not only in memory: the timing log must be able to
+                # reconstruct the instruction's audible end (R06-F04).
+                self._log("output_clip_finished", clip_id=clip.clip_id,
+                          generation=self.generation,
+                          written_at=timing.entry_time,
+                          audible_end=self._audible_end,
+                          method=ESTIMATED,
+                          timing_method=timing.method)
                 self._clip = None
                 self._playing_candidate = None
                 self._pos = 0
@@ -1516,6 +1541,7 @@ class OutputPlayer:
         self._clip = clip
         self._pos = 0
         self._started_at = None
+        self._loaded_at = now
         self.state = _PLAYING
         self._candidate = None
         self._candidate_clip = None
@@ -1541,6 +1567,13 @@ class OutputPlayer:
         with self._lock:
             clip = self._clip
             now = self.clock.now()
+
+            stall = self._output_stall(now)
+            if stall is not None:
+                return PlaybackPosition(file_time=0.0, controller_time=now,
+                                        rate=0.0, playing=False, duration=0.0,
+                                        generation=self.generation,
+                                        ended_reason=OUTPUT_STALL_FAULT)
 
             if clip is None:
                 # Either nothing is playing, or the last clip has been fully
@@ -1592,6 +1625,52 @@ class OutputPlayer:
                                     pre_roll_s=pre_roll,
                                     audible_end_s=max(
                                         0.0, self._started_at + clip.duration - now))
+
+    @property
+    def stall_bound_s(self) -> float:
+        """How long without an output callback before a clip counts as stalled.
+
+        The stream emits silence when idle, so callbacks arrive continuously
+        whether or not a clip is loaded; their absence is a stopped audio clock,
+        not a quiet one. The bound is the larger of four blocks, twice the
+        reported latency and 50 ms, so ordinary scheduling jitter does not trip
+        it. It must stay well under the browser adapter's 250 ms staleAfterMs,
+        or a stall would read as a stale transport instead of a fault.
+        """
+        return max(4 * self.blocksize / self.samplerate, 2 * self.latency_s,
+                   0.050)
+
+    def _output_stall(self, now: float) -> float | None:
+        """Seconds since the last callback, if a loaded clip has stalled.
+
+        Called with the lock held. Without this a stalled stream kept
+        publishing ``playing`` at rate 1.0 with fresh timestamps, so the
+        adapter's stale fault could never fire and the mouth stayed parked on a
+        silent Tanuki (R06-F02). A clip loaded more recently than the last
+        callback is measured from its load time instead.
+        """
+        in_tail = (self._clip is None and self._audible_end is not None
+                   and now < self._audible_end)
+        if self._clip is None and not in_tail:
+            return None
+        refs = []
+        if self._last_block is not None:
+            refs.append(self._last_block.entry_time)
+        if self._clip is not None and self._loaded_at is not None:
+            refs.append(self._loaded_at)
+        if not refs:
+            return None
+        silent = now - max(refs)
+        if silent <= self.stall_bound_s:
+            return None
+        if self._stall_reported != self.generation:
+            self._stall_reported = self.generation
+            self._fault(
+                "output_stalled",
+                f"no output callback for {silent * 1000:.0f} ms with a clip "
+                f"loaded (bound {self.stall_bound_s * 1000:.0f} ms)",
+                fatal=True)
+        return silent
 
     @property
     def finished(self) -> list[dict]:

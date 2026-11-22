@@ -14,7 +14,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
-from verify_snapshot import unexpected_files  # noqa: E402
+import hashlib  # noqa: E402
+import io  # noqa: E402
+import json  # noqa: E402
+from contextlib import redirect_stderr, redirect_stdout  # noqa: E402
+
+from verify_snapshot import main, unexpected_files  # noqa: E402
 
 
 class ClosureTest(unittest.TestCase):
@@ -46,6 +51,39 @@ class ClosureTest(unittest.TestCase):
             root = Path(tmp)
             self._tree(root, ["src/extra.js"])
             self.assertEqual(unexpected_files(root, []), [])
+
+
+class ExitCodeTest(unittest.TestCase):
+    """R06-F05c: the exit status is what a release check gates on."""
+
+    def _snapshot(self, root: Path, extra: list[str]) -> None:
+        asset = root / "model" / "a.gltf"
+        asset.parent.mkdir(parents=True)
+        asset.write_bytes(b"model")
+        manifest = {"snapshot_version": "t", "created": "t", "assets": [{
+            "path": "model/a.gltf", "source": "model/a.gltf",
+            "sha256": hashlib.sha256(b"model").hexdigest(), "bytes": 5,
+            "tracked_in_git": False}]}
+        (root / "asset-provenance.json").write_text(json.dumps(manifest),
+                                                    encoding="utf-8")
+        for rel in extra:
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x")
+
+    def _main(self, root):
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            return main(["--quiet"], root=root)
+
+    def test_a_complete_snapshot_exits_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._snapshot(Path(tmp), [])
+            self.assertEqual(self._main(Path(tmp)), 0)
+
+    def test_an_unexpected_file_exits_non_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._snapshot(Path(tmp), ["vendor/three/addons/stray.js"])
+            self.assertEqual(self._main(Path(tmp)), 1)
 
 
 if __name__ == "__main__":

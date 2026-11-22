@@ -17,6 +17,13 @@ Updated: 2026-11-20 (Japan time).
 - **The avatar clock adapter and renderer snapshot now exist**
   (`M1-avatar-002`): the piece `goal.md` §7 requires, whose absence R01, R02
   and R03 all gave as the reason M1 could not be complete.
+- **`M1-audio-001` is complete.** Fresh review R06 returned PASS_FOR_SCOPE
+  on 2026-11-20. Its one Minor was closed with tests only. Real-device runs
+  after the probe refactor are still NOT_RUN.
+- **`M1-avatar-002` is complete.** Fresh review R07 returned PASS_FOR_SCOPE
+  on 2026-11-20, after three iterations: R05, R06, R07. Four Minors
+  (R07-F01..F04) are open and carried forward, unfixed, to keep the tree at
+  the reviewed snapshot.
 - **R05 returned NEEDS_FIXES on both scopes; all 13 findings are fixed**
   (`reviews/M1-avatar-002/resolution.md`). Scope A: the probe loop is now one
   shared helper (`audio_io.run_commit_probe`) with loop-level tests. Scope B:
@@ -26,8 +33,8 @@ Updated: 2026-11-20 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **210 tests pass**: 180 Python (77 timing, 65 audio I/O, 35 preflight,
-  3 snapshot) and 30 JavaScript (avatar clock adapter, Node's test runner).
+- **222 tests pass**: 190 Python (77 timing, 71 audio I/O, 37 preflight,
+  5 snapshot) and 32 JavaScript (avatar clock adapter, Node's test runner).
   Every R05 fix was also reverted in a scratch copy and its test failed.
   Executed evidence is in `validation/audio_spike.md`,
   `validation/avatar_clock.md` and `validation/preflight_wasapi.json`.
@@ -51,7 +58,7 @@ Updated: 2026-11-20 (Japan time).
 | `tools/verify_snapshot.py` | Verifies the snapshot against its provenance record |
 | `tools/make_position_trace.py` | Records a real `OutputPlayer` trace so the JS adapter is checked against actual controller output |
 | `tools/avatar_clock_check.html` | Bench harness for the real renderer. **Not yet opened** |
-| `tests/` | 210 tests: 180 Python on the fake backend with a manual clock, 30 JavaScript on an injected clock |
+| `tests/` | 222 tests: 190 Python on the fake backend with a manual clock, 32 JavaScript on an injected clock |
 | `validation/` | Executed evidence, including what was NOT_RUN and why |
 
 ### Measured facts about this PC, not worked around
@@ -76,41 +83,36 @@ Updated: 2026-11-20 (Japan time).
 
 ## Active checkpoint
 
-Fix verification of every R05 finding, both scopes, under one packet
-(`reviews/M1-avatar-002/packet-round-2.md`):
+None in review. Both M1 checkpoints have passed fresh review for their
+scopes:
 
-- **Scope A — `M1-audio-001`.** R05-F01 (Major) and F02, F03. The bounded loop
-  had reached its cap; on 2026-11-20 the user chose one more fix cycle over
-  carrying F01 into M3.
-- **Scope B — `M1-avatar-002`.** R05-F04 … F12; F13 (packet hygiene) is met by
-  the packet itself.
+- **`M1-audio-001`** (R06);
+- **`M1-avatar-002`** (R07).
 
-Reviewer `R06` dispatched 2026-11-20, fresh context, **two separate verdicts
-requested**. Target files must not be edited until the report is in; the
-digests in the packet are the authority.
+Records are in `reviews/INDEX.md` and `reviews/M1-avatar-002/resolution.md`.
 
-- R05's report: `reviews/M1-avatar-002/goldfish-combined-R05-round-1.md` →
-  scope A **NEEDS_FIXES** (1 Major, 2 Minor), scope B **NEEDS_FIXES**
-  (4 Major, 6 Minor).
-- Findings, fixes and revert checks: `reviews/M1-avatar-002/resolution.md`;
-  pointer from round 4 of `reviews/M1-audio-001/resolution.md`.
-- Earlier rounds of `M1-audio-001` (R01-R04) are unchanged in
-  `reviews/M1-audio-001/`.
-- Unresolved, deferred to M3 with the developer as owner: **C12** (`.partial`
-  reports zero frames after an abrupt kill), **C16** (nothing binds
-  `PromptCandidate.deadline` to the `PauseTimer`), **C18** (publication is
-  atomic but not `fsync`-durable). All three leave the M3/M6 crash-recovery
-  gate unpassed. Also for M3/M4's transport design: nothing binds the
-  adapter's 250 ms `staleAfterMs` to a required snapshot cadence.
+M1 as a milestone is still **not** fully accepted. It has no measured
+acoustic onset, no verified visual synchronisation, an unopened bench page,
+no real-device run since the probe refactor, and no microphone on this PC.
+
+Open and carried forward (owner: developer):
+
+- **R07-F01..F04**, Minors on the stall contract, stall latching, an adapter
+  arm edge case and wording. They are for the next checkpoint that touches
+  these files.
+- Deferred to M3: **C12** (`.partial` reports zero frames after an abrupt
+  kill), **C16** (nothing binds `PromptCandidate.deadline` to the
+  `PauseTimer`) and **C18** (publication atomic but not `fsync`-durable). All
+  three leave the M3/M6 crash-recovery gate unpassed.
+- For M3/M4's transport design: neither the snapshot cadence nor
+  `OutputPlayer.stall_bound_s` is bound to the adapter's 250 ms
+  `staleAfterMs`. On MME and DirectSound the stall bound exceeds it
+  (R07-F04).
 
 ## Next action
 
-1. Collect R06's report
-   (`reviews/M1-avatar-002/goldfish-fix-verification-R06-round-2.md`), recheck
-   the packet digests, and record the outcome in
-   `reviews/M1-avatar-002/resolution.md` and `reviews/INDEX.md`. Mark a scope
-   complete only if its verdict passes. If scope A fails again, it is the
-   user's call whether to carry it into M3. The loop is past its cap.
+1. Decide with the user whether to fix R07-F01..F04 now, as a small new
+   checkpoint with proportionate review, or fold them into M3.
 2. Open `tools/avatar_clock_check.html` in a browser on this PC and record the
    result in `validation/avatar_clock.md`. It is the only check that exercises
    the adapter against the real renderer, it needs an operator, and it plays no

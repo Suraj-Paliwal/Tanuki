@@ -25,7 +25,11 @@
  * snapshot that arrives before this arm has seen its clip playing is ignored
  * rather than read as a stop: nothing has started for it to end, and the
  * staleness clock still runs from `arm()`, so a controller that never starts
- * the clip is still a fault. Construction counts as an arm.
+ * the clip is still a fault. The exception is `arm({ generation })`: when the
+ * UI names the clip's generation, a stated end of that clip (or the
+ * controller's stop of it) is honoured even unseen, so a very short clip or an
+ * early operator stop is not recorded as a fault. Construction counts as an
+ * arm.
  *
  * Three things this has to get right, and they are the whole reason it exists.
  *
@@ -109,6 +113,7 @@ export class PlaybackClockAdapter {
     this.arrivedAt = 0;         // local time it arrived, ms
     this.generation = null;     // controller generation of the driven clip
     this.minGeneration = null;  // oldest generation this arm will take
+    this.armedGeneration = null; // generation named explicitly by arm()
     this.seenPlaying = false;   // has this arm seen its clip playing?
     this.armedAt = this._now(); // staleness origin until a snapshot arrives
     this.stopped = false;
@@ -129,15 +134,22 @@ export class PlaybackClockAdapter {
    *
    * @param {object} [o]
    * @param {number} [o.generation] the controller generation to drive, when
-   *        known. Snapshots older than it are refused. Pass the current
-   *        generation to resume the same clip after a stale stop. When omitted,
-   *        anything newer than the last clip this adapter drove is accepted.
+   *        known - `OutputPlayer.play()` returns it, so pass it whenever the UI
+   *        has it. Snapshots older than it are refused, and a stated end of
+   *        this clip is honoured even if no playing snapshot was delivered
+   *        first. Pass the current generation to resume the same clip after a
+   *        stale stop. When omitted, anything newer than the last clip this
+   *        adapter drove is accepted, and a not-playing snapshot before the
+   *        clip is seen playing is ignored (so an unseen end becomes a stale
+   *        fault after staleAfterMs).
    */
   arm({ generation } = {}) {
     if (typeof generation === 'number' && Number.isFinite(generation)) {
       this.minGeneration = generation;
-    } else if (this.generation !== null) {
-      this.minGeneration = this.generation + 1;
+      this.armedGeneration = generation;
+    } else {
+      if (this.generation !== null) this.minGeneration = this.generation + 1;
+      this.armedGeneration = null;
     }
     this.generation = null;
     this.snapshot = null;
@@ -198,11 +210,22 @@ export class PlaybackClockAdapter {
     // not-playing snapshot is still the end of this clip.
     if (!snapshot.playing || snapshot.rate === 0) {
       if (!this.seenPlaying) {
-        // Nothing has started for this to end: an idle controller before the
-        // clip starts, or a previous clip's stop arriving late. Reading it as
-        // a stop tore the mouth down for a whole clip (R05-F05).
-        this.ignored++;
-        return false;
+        // With the clip's generation named at arm(), a stated end of that clip
+        // (or the controller's own stop, which bumps the generation) is real
+        // even if no playing snapshot was delivered first: a very short clip,
+        // or an operator stop before the first callback. Ignoring it turned a
+        // completion or a Stop into a stale_clock fault (R06-F03).
+        const statedEnd = this.armedGeneration !== null
+          && g >= this.armedGeneration
+          && snapshot.ended_reason !== null
+          && snapshot.ended_reason !== undefined;
+        if (!statedEnd) {
+          // Nothing has started for this to end: an idle controller before
+          // the clip starts, or a previous clip's stop arriving late. Reading
+          // it as a stop tore the mouth down for a whole clip (R05-F05).
+          this.ignored++;
+          return false;
+        }
       }
       this.snapshot = snapshot;
       this.arrivedAt = this._now();
@@ -211,10 +234,16 @@ export class PlaybackClockAdapter {
       return true;
     }
 
-    if (this.generation !== null && g > this.generation) {
-      // A different clip is now playing. The renderer still holds this clip's
-      // track, so following the new position would animate the wrong track.
-      // The UI arms again and calls playTrack with the new track.
+    // A different clip is now playing. The renderer still holds this clip's
+    // track, so following the new position would animate the wrong track.
+    // The UI arms again and calls playTrack with the new track. With the
+    // clip's generation named at arm(), that is detectable even before any
+    // snapshot of the armed clip arrived: a newer playing generation means
+    // the armed clip ended unseen and the next one began (R07-F03).
+    const newer = this.generation !== null
+      ? g > this.generation
+      : this.armedGeneration !== null && g > this.armedGeneration;
+    if (newer) {
       this._stop(STOP_SUPERSEDED);
       return false;
     }

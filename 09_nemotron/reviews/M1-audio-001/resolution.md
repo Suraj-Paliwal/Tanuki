@@ -545,3 +545,18 @@ late-commit outcome and a reported stuck-clip outcome. Both callers turn any
 probe failure into a blocking FAIL, and new loop-level tests fail on each
 revert. `M1-audio-001` stays **not complete** until fresh review verifies this
 snapshot.
+
+## Outcome — R06: PASS_FOR_SCOPE
+
+Fresh-context review
+[R06](../M1-avatar-002/goldfish-fix-verification-R06-round-2.md) verified
+R05-F01, F02 and F03 fixed on the snapshot in
+[packet-round-2](../M1-avatar-002/packet-round-2.md). It reproduced every
+listed revert and confirmed the four invariants. **`M1-audio-001` is
+complete** for that scope and snapshot.
+
+R06's one Minor (R06-F01, the callers' wrappers untested) was closed with
+tests only; `preflight.py` and `tools/check_audio.py` are unchanged since the
+reviewed snapshot. The pass is not participant approval. It does not cover a
+real-device run after the refactor (NOT_RUN), any acoustic figure, or the
+deferred C12/C16/C18, which remain gates on the M3/M6 release.
