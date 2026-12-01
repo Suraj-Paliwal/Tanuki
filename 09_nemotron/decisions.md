@@ -189,13 +189,51 @@ offset and the clip leading silence instead of summing them into one number.
 **Not yet established.** These are estimates from PortAudio own latency
 reporting, not acoustic measurements, and the two available reports still
 disagree on WASAPI: `stream.latency` says 22.0 ms where the per-block DAC
-offset says 10.00 ms. Resolving that needs the acoustic reference channel,
-which needs a microphone this PC does not have. The device identity must also
+offset says 10.00 ms. Resolving that needs the acoustic reference channel.
+When this was written, the PC had no microphone; one was attached on
+2026-11-22, and the measurement below is the first result. The device identity must also
 be pinned in configuration and re-checked at session start, because PortAudio
 indices move when a Bluetooth headset connects - and these measurements were
 taken over a TeamViewer session, which can itself redirect or claim audio
 endpoints, so they must be repeated at the physical machine with the final
 speakers and microphone attached.
+
+**First acoustic measurement (2026-11-22, `M1-fixes-003`).** Measured at the
+physical machine with a wired USB microphone
+(`validation/hardware_2026-11-22.md`). Clicks played through the
+deadline-gated prompt path on the monitor's HDMI speaker were heard:
+
+| Path | Median after the deadline | p95 | Net of the click's 10 ms lead (median / p95) | Estimate was short by |
+|---|---|---|---|---|
+| VZ239 HDMI, WASAPI | 111.6 ms | 114.9 ms | 101.6 / 104.9 ms | 83–88 ms |
+| VZ239 HDMI, MME | 273.7 ms | 274.6 ms | 263.7 / 264.6 ms | 64 ms |
+
+- **WASAPI stands.** On the same speaker it is 140.5 ms faster than MME from
+  commit to sound, and 162 ms faster from the deadline, a figure that also
+  includes MME's longer commit delay with the microphone open (28.1 ms
+  against 6.3 ms).
+- **The device-latency estimate is not a usable stand-in for the audible
+  onset on this output.** The measured residual mixes output-side delay
+  (HDMI transport and the monitor's audio processing are likely) with
+  input-timestamp error. This setup cannot say in what proportion; the
+  difference between the two host APIs' residuals cannot be assigned to
+  either side (HW-2).
+- On this speaker, WASAPI misses the 100 ms candidate target by about 5 ms,
+  net of the click's lead. Choosing
+  the output device is now an open item (HW-3), and each session's onset
+  figures need a measured offset for the output actually used.
+
+**Output-stall bound per host API (R07-F04).** `OutputPlayer.stall_bound_s`
+is the larger of four blocks, twice the reported latency and 50 ms:
+
+- WASAPI: 50 ms;
+- MME: 360 ms;
+- DirectSound: 480 ms.
+
+On the last two, a stalled output parks the avatar's mouth for longer than
+the adapter's 250 ms staleness limit before the fault stop. The preflight now
+warns when that is the case (`output_stall_bound`). It is a further reason
+not to fall back from WASAPI.
 
 ## D6 — int16 at 48 kHz, written through a queue, published by rename
 
@@ -374,6 +412,30 @@ did not say it:
   recorded once as a fatal `output_stalled` fault. Deferring this to an M3
   output watchdog was the alternative; it was not taken because the published
   position is exactly where the false "playing" came from.
+  - **The stall is latched for its generation (R07-F02).** If callbacks
+    resume, the clip is not published as playing again: a fatal fault was
+    recorded, and a healthy-looking snapshot would invite the UI to re-arm a
+    faulted clip. Only `play()`, a commit or `stop()` clears it.
+  - **The player does not stop output on a stall; the controller does.** M3's
+    `on_fault` handler must call `stop(OUTPUT_STALL_FAULT)` on
+    `output_stalled`, or `stop()` with any reason containing "fault". The stop
+    starts a new generation, and from then on the published reason is the
+    one passed to `stop()`. A plain `stop()` would turn the fault into an
+    operator-style stop for every snapshot after the first (R08-F05). The
+    handler must not call `close()`, because it runs with the player lock
+    held.
+  - **The tail is covered.** Normally a tail is shorter than the bound. It
+    outlasts the bound when the per-block offset exceeds the reported
+    latency, the disagreement D5 records, and a test covers that case
+    (R07-F01).
+  - **The reason string is a cross-language contract.** The adapter maps a
+    reason to a fault only if it contains "fault". The JS tests read the
+    constant from `audio_io.py` rather than a copy (R07-F01).
+- *An armed generation also guards the start (R07-F03).* With the clip's
+  generation named at `arm()`, a newer generation *playing* before any
+  snapshot of the armed clip means the armed clip ended unseen. The adapter
+  stops as `superseded` rather than drive the old track with the new clip's
+  position.
 
 **Still unestablished.** `pre_roll_s` and the audible end inherit the
 device-latency uncertainty recorded in D5 (two estimators that disagree by
@@ -381,6 +443,78 @@ about 12 ms on WASAPI). Mid-clip both come from the per-block DAC time, not the
 reported latency. Visual synchronisation is unverified;
 `tools/avatar_clock_check.html` exists to check the adapter against the real
 renderer and has not been opened.
+
+---
+
+## D11 — The experiment runs in Safari on the participant's iPad (2026-11-22)
+
+**Decided by the developer**, recorded in `goal.md` 0.4. The participant's
+iPad runs the trial controller in the browser: playback, continuous recording,
+speech detection, the pause timer and the prompt decision. The intended clock
+is one `AudioContext` shared by playback and capture; that this works on the
+iPad is a hypothesis for M1, not an established fact. A local server on the room network serves the site over
+HTTPS, stores recordings and relays the researcher's actions from a second
+device. Output is a loudspeaker: participants are older adults who may not
+accept anything worn.
+
+**Why the timing stays on the iPad.** The developer chose an option
+described as "the iPad's browser plays, records and times". A design in
+which the server decided when the prompt plays was not offered; it would put
+Wi-Fi between the pause deadline and the sound. `goal.md`
+section 5 already forbade timing-critical playback that depends on Wi-Fi.
+Researcher actions still cross the network; their delay is measured, not
+assumed (`goal.md` section 9).
+
+**Alternatives considered.**
+
+The developer was offered these in two steps. First, in the coordinator's
+reply on 2026-11-22, option A (keep 0.3) or option B (the iPad does
+everything); the developer answered "option b as i needed it all to be runned
+in an ipad or on a website". Then, in two questions, where it runs and how the
+researcher controls it:
+
+- Keep 0.3 (native audio on a Windows PC, the iPad only as a display).
+  Rejected, in the developer's words above.
+- Everything on the iPad, with no server. Not chosen.
+- An internet-hosted website. Not chosen. It would send participant audio off
+  the local network and needs approval first.
+- For the researcher, a hidden control mode on the participant's iPad. Not
+  chosen; the researcher uses a second device.
+
+**What it changes in this record.**
+
+- **D5 (WASAPI) no longer applies to the deployment.** Its measurements
+  describe the development PC. The iPad's output delay must be measured on
+  the iPad; Safari's reported output latency is an estimate until then.
+- **D9 and D10 (network snapshots to the renderer)** were built for a renderer
+  in another process. On the iPad the renderer shares the controller's clock,
+  so the snapshot transport, its staleness fault and the transport-latency
+  bias are not needed for the participant display. They may still serve an
+  observer view.
+- **D10's lesson carries over, though its transport does not:** a clip is
+  audible until one output delay after its scheduled end. Recall time zero is
+  the instruction's *audible* end (`goal.md` section 6), so it must add the
+  measured output delay to the scheduled end on the iPad too.
+- **D1, D3, D4 and D7 carry over as rules**, to be reimplemented on the audio
+  clock and re-tested: commit at the deadline and never before it; gaps are
+  timeline gaps, not padding; the threshold is added once; precedence is
+  re-checked at the commit instant. D3's gap test compared the device clock
+  with the frame count; Safari has no direct equivalent of PortAudio's
+  device timestamps, so how an `AudioWorklet` capture detects dropped frames
+  is an M1 question. In Web Audio a clip is scheduled with
+  `start(when)`; where the "last moment to cancel" lies is not documented and
+  must be measured, as D1 required for PortAudio.
+- **D2, D6 and D8** carry over in spirit: a long-lived output, int16 48 kHz
+  storage on the server (the iPad's capture rate must be checked; it may not
+  be 48 kHz), and fake-clock tests.
+
+**What would overturn it.** M1 on the iPad showing that Safari cannot hold a
+continuous recording for a whole trial, cannot be kept from suspending audio
+during a supervised session, or cannot meet the frozen timing tolerance
+through any loudspeaker. Also: capture and playback cannot share a usable
+clock, or loudspeaker sound reaching the nearby microphone cannot be told
+apart from the participant's speech. Any of those returns the platform
+question to the developer and the research director.
 
 ---
 
@@ -392,8 +526,8 @@ in `goal.md` section 14.
 | Engineering decision | Depends on research confirming |
 |---|---|
 | D1 | That the prompt may be audible shortly *after* the threshold |
-| D4 | The detector profile (frame size, hangover) as part of the frozen manipulation |
-| D5 | The final PC/speaker/microphone configuration and the frozen timing tolerance |
+| D4 | The detector profile (frame size, hangover) as part of the frozen manipulation; which reading of "where speech ended" the live deadline counts from (`run_end` or `last_strong`), and the lateness budget beyond which a deadline becomes a deviation |
+| D5 | Superseded for deployment by D11; kept for the development PC |
+| D11 | The final iPad/speaker/microphone configuration, the frozen timing tolerance and the approved data flow |
 | D7 | The event precedence table and the rearming rule in `goal.md` section 6 |
 | D9, D10 | Nothing research-owned. Both are engineering choices about where a number is computed; neither changes the manipulation |
-| D4 | Which reading of "where speech ended" the live deadline counts from (`run_end` or `last_strong`), and the lateness budget beyond which a deadline becomes a deviation |

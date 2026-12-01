@@ -82,6 +82,10 @@ BLOCKED = "BLOCKED"
 #: Statuses that stop a session when the check is marked blocking.
 _BAD = (FAIL, BLOCKED)
 
+#: Mirror of ``DEFAULT_STALE_AFTER_MS`` in src/clock-adapter.js; a test reads
+#: the JS source and keeps the two equal.
+ADAPTER_STALE_AFTER_MS = 250
+
 
 @dataclass(frozen=True)
 class CheckResult:
@@ -721,6 +725,28 @@ class SessionPreflight:
                   }}))
         return out
 
+    @staticmethod
+    def _report_stall_bound(bound_s: float) -> CheckResult:
+        """How long the avatar mouth can stay parked on a stalled output.
+
+        ``OutputPlayer.stall_bound_s`` grows with the reported latency. On a
+        high-latency host API it exceeds the browser adapter's staleAfterMs,
+        so a stall parks the mouth for longer than any other clock failure
+        would (R07-F04). A warning, not a failure: the fault still fires.
+        """
+        bound_ms = bound_s * 1000
+        ok = bound_ms < ADAPTER_STALE_AFTER_MS
+        return CheckResult(
+            "output_stall_bound", PASS if ok else WARN,
+            f"output-stall bound {bound_ms:.0f} ms "
+            + (f"< the avatar adapter's {ADAPTER_STALE_AFTER_MS} ms staleness "
+               "limit" if ok else
+               f">= the avatar adapter's {ADAPTER_STALE_AFTER_MS} ms staleness "
+               "limit: a stalled output parks the mouth that long before the "
+               "fault stop. Use a lower-latency host API (WASAPI)"),
+            data={"stall_bound_ms": bound_ms,
+                  "adapter_stale_after_ms": ADAPTER_STALE_AFTER_MS})
+
     def measure_output(self, device_index) -> list[CheckResult]:
         """Open the output stream, measure its cadence and its commit timing.
 
@@ -766,6 +792,7 @@ class SessionPreflight:
                 f"device-reported latency {latency * 1000:.1f} ms",
                 data={"reported_output_latency_ms": latency * 1000,
                       "block_timing_method": sorted(methods)}))
+            out.append(self._report_stall_bound(player.stall_bound_s))
 
             clip = tone_clip(0.05, amplitude=cfg.probe_amplitude,
                              lead_silence=cfg.probe_lead_ms / 1000.0,

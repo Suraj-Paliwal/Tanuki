@@ -364,3 +364,7 @@ DirectSound paths this PC offers, the stall bound exceeds the adapter's
 `stale_clock` fault rather than an `output_stall_fault`. The mouth still
 stops; the recorded reason differs. WASAPI, the proposed path in D5, is
 unaffected.
+
+**Update 2026-11-22.** R07-F01..F04 were taken up in checkpoint
+[`M1-fixes-003`](../M1-fixes-003/resolution.md). Their dispositions and
+verification are recorded there. This scope's PASS_FOR_SCOPE is unchanged.

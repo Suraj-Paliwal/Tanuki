@@ -16,8 +16,8 @@ Python 3.13 with `pip install -r requirements.txt` (numpy, sounddevice). From
 this folder:
 
 ```text
-python -m unittest discover -s tests -p "test_*.py"   # 190 tests, no devices
-node --test tests/test_clock_adapter.mjs              # 32 tests, avatar clock
+python -m unittest discover -s tests -p "test_*.py"   # 245 tests, no devices
+node --test tests/test_clock_adapter.mjs tests/test_bench_onset.mjs   # 64 tests: avatar clock, iPad bench analysis
 python tools/check_audio.py                           # device inventory + synthetic
 python tools/verify_snapshot.py --baseline            # renderer snapshot provenance
 python preflight.py --config config/experiment.json   # session preflight
@@ -37,14 +37,20 @@ beyond querying it, and neither records. The preflight does open the configured
 output stream and plays a faint probe tone. The remaining modes of
 `tools/check_audio.py` touch hardware too: `--survey` and `--commit-trials N`
 open an output stream and emit silence, `--playback` plays an audible test
-tone, and `--duplex --allow-microphone` would open the microphone.
+tone, `--duplex --allow-microphone` records the microphone (temporary
+file, deleted), and `--acoustic-onset N --allow-microphone` plays N audible
+clicks while recording, to time when each is actually heard.
 
-Two measured facts about this PC, recorded in
-[validation/audio_spike.md](validation/audio_spike.md):
+Measured facts about this PC, recorded in
+[validation/audio_spike.md](validation/audio_spike.md) and
+[validation/hardware_2026-11-22.md](validation/hardware_2026-11-22.md):
 
-- **No input device is attached.** Continuous recording cannot be opened here,
-  so microphone-side behaviour is currently verified only on the fake backend
-  and acoustic onset measurement is `NOT_RUN`.
+- **A wired USB microphone is attached since 2026-11-22.** On WASAPI its
+  capture is not yet continuous by the recorder's own test (open item HW-1).
+- **On the monitor's HDMI speaker over WASAPI, a click is measured about
+  102 ms after the deadline** (p95 105 ms, net of the click's own 10 ms
+  lead), 83–88 ms later than the device-latency estimate. The estimate alone
+  is not trustworthy on that output (HW-2, HW-3).
 - **The Windows default output device is too slow** for the candidate timing
   target: estimated onset delay p95 ≈ 191 ms on MME against ≈ 30 ms on WASAPI,
   where 100 ms is the proposal in `goal.md` §7. Device choice is recorded as

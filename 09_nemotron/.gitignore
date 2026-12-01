@@ -26,3 +26,7 @@ model/
 
 # Scratch patch scripts used during development.
 .patch_tmp*.py
+
+# Local bench certificate authority and server key (tools/bench_server.py).
+# The CA key can issue certificates the iPad trusts; never commit it.
+.bench-cert/

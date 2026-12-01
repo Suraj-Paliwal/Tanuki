@@ -1,0 +1,214 @@
+{
+  "session_id": "unnamed-session",
+  "started_at_utc": "2026-11-22T04:52:17Z",
+  "environment": {
+    "python": "3.13.9",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "numpy": "2.3.5",
+    "sounddevice": "0.5.5",
+    "portaudio": "PortAudio V19.7.0-devel, revision unknown",
+    "config": {
+      "session_id": "unnamed-session",
+      "is_participant_session": false,
+      "samplerate": 48000,
+      "blocksize": 480,
+      "channels": 1,
+      "output_device_key": null,
+      "input_device_key": null,
+      "output_device_index": 14,
+      "input_device_index": null,
+      "max_onset_delay_ms": 100.0,
+      "max_onset_delay_is_frozen_tolerance": false,
+      "timing_blocking": false,
+      "commit_trials": 20,
+      "check_capture": false,
+      "capture_seconds": 2.0,
+      "detector_profile": {
+        "detector": "unset",
+        "sample_rate": 16000.0,
+        "frame_ms": 32.0,
+        "speech_threshold": 0.5,
+        "exit_threshold": 0.35,
+        "min_speech_ms": 96.0,
+        "hangover_ms": 150.0
+      },
+      "thresholds": [
+        0.5,
+        1.0,
+        2.0
+      ],
+      "data_root": null,
+      "min_free_gb": 5.0,
+      "stimulus_manifest": null
+    }
+  },
+  "checks": [
+    {
+      "check": "output_device",
+      "status": "PASS",
+      "detail": "using explicit index 14: Windows WASAPI|Headphones (OnePlus Nord Buds 3 Pro)|0in/2out",
+      "blocking": false,
+      "blocks_session": false,
+      "device_index": 14,
+      "device_key": "Windows WASAPI|Headphones (OnePlus Nord Buds 3 Pro)|0in/2out",
+      "pinned": false,
+      "hostapi": "Windows WASAPI"
+    },
+    {
+      "check": "input_device",
+      "status": "NOT_RUN",
+      "detail": "capture check disabled; no input device was resolved or opened",
+      "blocking": false,
+      "blocks_session": false
+    },
+    {
+      "check": "device_inventory",
+      "status": "PASS",
+      "detail": "7 input / 21 output devices",
+      "blocking": false,
+      "blocks_session": false,
+      "warnings": [],
+      "default_capture_available": true,
+      "capture_possible": true
+    },
+    {
+      "check": "participant_configuration",
+      "status": "NOT_RUN",
+      "detail": "development session: participant configuration gates are not applied. Set is_participant_session for a session that records a participant",
+      "blocking": false,
+      "blocks_session": false
+    },
+    {
+      "check": "detector_profile",
+      "status": "PASS",
+      "detail": "hangover 150 ms + 10 ms decision budget < shortest threshold 0.5 s",
+      "blocking": false,
+      "blocks_session": false,
+      "profile": {
+        "detector": "unset",
+        "sample_rate": 16000.0,
+        "frame_ms": 32.0,
+        "speech_threshold": 0.5,
+        "exit_threshold": 0.35,
+        "min_speech_ms": 96.0,
+        "hangover_ms": 150.0
+      },
+      "thresholds": [
+        0.5,
+        1.0,
+        2.0
+      ],
+      "note": "band dwell is data-dependent and is bounded at runtime by the pause timer's lateness budget, not by this static check"
+    },
+    {
+      "check": "disk_space",
+      "status": "NOT_RUN",
+      "detail": "no research-data root configured; sessions must write outside the repository and the web root (goal.md section 10)",
+      "blocking": false,
+      "blocks_session": false
+    },
+    {
+      "check": "stimulus_hashes",
+      "status": "NOT_RUN",
+      "detail": "no stimulus manifest configured; frozen materials are M2 and the research materials are not finalized",
+      "blocking": false,
+      "blocks_session": false
+    },
+    {
+      "check": "output_stream",
+      "status": "PASS",
+      "detail": "48000 Hz, blocksize 480, device-reported latency 22.0 ms",
+      "blocking": false,
+      "blocks_session": false,
+      "reported_output_latency_ms": 22.0,
+      "block_timing_method": [
+        "device_time"
+      ]
+    },
+    {
+      "check": "no_early_output",
+      "status": "PASS",
+      "detail": "0 of 20 commitments landed before their deadline",
+      "blocking": true,
+      "blocks_session": false,
+      "early": 0,
+      "trials": 20
+    },
+    {
+      "check": "commit_delay",
+      "status": "PASS",
+      "detail": "n=20 median 8.57 ms, p95 10.42 ms, max 11.44 ms",
+      "blocking": false,
+      "blocks_session": false,
+      "n": 20,
+      "median_ms": 8.565450028982013,
+      "p95_ms": 10.421400074847043,
+      "max_ms": 11.443000053986907,
+      "committed_late": 0
+    },
+    {
+      "check": "device_offset",
+      "status": "PASS",
+      "detail": "median 10.00 ms (buffer time minus commit instant)",
+      "blocking": false,
+      "blocks_session": false,
+      "median_ms": 10.000000009313226,
+      "max_ms": 10.000000009313226,
+      "method": "estimated"
+    },
+    {
+      "check": "onset_delay_target",
+      "status": "PASS",
+      "detail": "estimated p95 onset delay 30.42 ms vs the 100 ms configured target (within target; this is a device-latency estimate, not an acoustic measurement, and the target is a proposal rather than a frozen tolerance)",
+      "blocking": false,
+      "blocks_session": false,
+      "p95_ms": 30.421400093473494,
+      "median_ms": 28.565450047608465,
+      "max_ms": 31.44300007261336,
+      "target_ms": 100.0,
+      "meets_target": true,
+      "method": "estimated",
+      "skipped_no_onset": 0,
+      "components_median_ms": {
+        "commit_delay": 8.565450028982013,
+        "device_offset": 10.000000009313226,
+        "clip_leading_silence": 10.0
+      }
+    },
+    {
+      "check": "callback_cadence",
+      "status": "PASS",
+      "detail": "329 callbacks, median 10.52 ms, max 24.02 ms (nominal 10.00 ms)",
+      "blocking": false,
+      "blocks_session": false,
+      "callbacks": 329,
+      "median_interval_ms": 10.524299985263497,
+      "max_interval_ms": 24.01530009228736,
+      "nominal_interval_ms": 10.0,
+      "underruns": 0
+    },
+    {
+      "check": "acoustic_onset",
+      "status": "NOT_RUN",
+      "detail": "no acoustic reference channel configured: every onset figure in this session is an estimate from the device latency report, not a measurement (goal.md section 7)",
+      "blocking": false,
+      "blocks_session": false
+    },
+    {
+      "check": "capture_stream",
+      "status": "NOT_RUN",
+      "detail": "capture check disabled in configuration; the microphone was not opened",
+      "blocking": false,
+      "blocks_session": false
+    }
+  ],
+  "summary": {
+    "PASS": 9,
+    "NOT_RUN": 6
+  },
+  "verdict": "INCOMPLETE",
+  "may_start": true,
+  "blocking_checks": [],
+  "warning_checks": []
+}

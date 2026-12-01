@@ -382,6 +382,38 @@ class StimulusAndStorageTest(PreflightHarness):
         self.assertTrue(check.blocks_session)
 
 
+class StallBoundTest(PreflightHarness):
+    """R07-F04: on a high-latency host API the output-stall bound exceeds the
+    avatar adapter's staleness limit, and the preflight says so."""
+
+    def _cfg(self, sid):
+        return PreflightConfig(session_id=sid, output_device_key=WASAPI_KEY,
+                               commit_trials=2, samplerate=RATE,
+                               blocksize=BLOCK)
+
+    def test_a_low_latency_stream_passes(self):
+        check = self._check(self._run(self._cfg("sb1"), output_latency=0.022),
+                            "output_stall_bound")
+        self.assertEqual(check.status, PASS)
+        self.assertAlmostEqual(check.data["stall_bound_ms"], 50.0, places=6)
+
+    def test_an_mme_latency_stream_warns_without_blocking(self):
+        report = self._run(self._cfg("sb2"), output_latency=0.180)
+        check = self._check(report, "output_stall_bound")
+        self.assertEqual(check.status, WARN)
+        self.assertAlmostEqual(check.data["stall_bound_ms"], 360.0, places=6)
+        self.assertFalse(check.blocks_session)
+        self.assertIn("output_stall_bound", [c.name for c in report.warnings])
+
+    def test_the_mirrored_limit_matches_the_adapter_source(self):
+        src = (Path(__file__).resolve().parents[1] / "src"
+               / "clock-adapter.js").read_text(encoding="utf-8")
+        import re
+        m = re.search(r"DEFAULT_STALE_AFTER_MS\s*=\s*(\d+)", src)
+        self.assertIsNotNone(m)
+        self.assertEqual(int(m.group(1)), preflight.ADAPTER_STALE_AFTER_MS)
+
+
 class ProbeLoopTest(PreflightHarness):
     """The commit-timing loop itself, on the hardware failures it must report.
 

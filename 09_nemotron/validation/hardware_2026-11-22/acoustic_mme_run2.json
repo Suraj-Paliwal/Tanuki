@@ -1,0 +1,728 @@
+{
+  "tool": "tools/check_audio.py",
+  "audio_io_module": "audio_io.py",
+  "environment": {
+    "python": "3.13.9",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "numpy": "2.3.5",
+    "timestamp_utc": "2026-11-22T05:13:00Z",
+    "sounddevice": "0.5.5",
+    "soundfile": "0.13.1",
+    "onnxruntime": "1.24.4"
+  },
+  "inventory": {
+    "available": true,
+    "portaudio": "PortAudio V19.7.0-devel, revision unknown",
+    "sounddevice": "0.5.5",
+    "hostapis": [
+      {
+        "index": 0,
+        "name": "MME",
+        "default_input_device": 1,
+        "default_output_device": 3
+      },
+      {
+        "index": 1,
+        "name": "Windows DirectSound",
+        "default_input_device": 6,
+        "default_output_device": 8
+      },
+      {
+        "index": 2,
+        "name": "Windows WASAPI",
+        "default_input_device": 15,
+        "default_output_device": 12
+      },
+      {
+        "index": 3,
+        "name": "Windows WDM-KS",
+        "default_input_device": 25,
+        "default_output_device": 21
+      }
+    ],
+    "devices": [
+      {
+        "index": 0,
+        "name": "Microsoft Sound Mapper - Input",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 2,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "MME|Microsoft Sound Mapper - Input|2in/0out"
+      },
+      {
+        "index": 1,
+        "name": "Microphone (AmazonBasics Deskto",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "MME|Microphone (AmazonBasics Deskto|1in/0out"
+      },
+      {
+        "index": 2,
+        "name": "Microsoft Sound Mapper - Output",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|Microsoft Sound Mapper - Output|0in/2out"
+      },
+      {
+        "index": 3,
+        "name": "VZ239 (NVIDIA High Definition A",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|VZ239 (NVIDIA High Definition A|0in/2out"
+      },
+      {
+        "index": 4,
+        "name": "Digital Output (High Definition",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|Digital Output (High Definition|0in/2out"
+      },
+      {
+        "index": 5,
+        "name": "PHL 224E5 (NVIDIA High Definiti",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|PHL 224E5 (NVIDIA High Definiti|0in/2out"
+      },
+      {
+        "index": 6,
+        "name": "Primary Sound Capture Driver",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 2,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Primary Sound Capture Driver|2in/0out"
+      },
+      {
+        "index": 7,
+        "name": "Microphone (AmazonBasics Desktop Mini Mic)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out"
+      },
+      {
+        "index": 8,
+        "name": "Primary Sound Driver",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Primary Sound Driver|0in/2out"
+      },
+      {
+        "index": 9,
+        "name": "VZ239 (NVIDIA High Definition Audio)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|VZ239 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 10,
+        "name": "Digital Output (High Definition Audio Device)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Digital Output (High Definition Audio Device)|0in/2out"
+      },
+      {
+        "index": 11,
+        "name": "PHL 224E5 (NVIDIA High Definition Audio)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|PHL 224E5 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 12,
+        "name": "VZ239 (NVIDIA High Definition Audio)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|VZ239 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 13,
+        "name": "Digital Output (High Definition Audio Device)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|Digital Output (High Definition Audio Device)|0in/2out"
+      },
+      {
+        "index": 14,
+        "name": "PHL 224E5 (NVIDIA High Definition Audio)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|PHL 224E5 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 15,
+        "name": "Microphone (AmazonBasics Desktop Mini Mic)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 2,
+        "max_output_channels": 0,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|Microphone (AmazonBasics Desktop Mini Mic)|2in/0out"
+      },
+      {
+        "index": 16,
+        "name": "SPDIF Out (HD Audio SPDIF out)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|SPDIF Out (HD Audio SPDIF out)|0in/2out"
+      },
+      {
+        "index": 17,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 1,
+        "default_samplerate": 8000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))|0in/1out"
+      },
+      {
+        "index": 18,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 8000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))|1in/0out"
+      },
+      {
+        "index": 19,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 1,
+        "default_samplerate": 16000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))|0in/1out"
+      },
+      {
+        "index": 20,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 16000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))|1in/0out"
+      },
+      {
+        "index": 21,
+        "name": "Output (NVIDIA High Definition Audio)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Output (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 22,
+        "name": "Output (NVIDIA High Definition Audio)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Output (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 23,
+        "name": "Headphones ()",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Headphones ()|0in/2out"
+      },
+      {
+        "index": 24,
+        "name": "Headphones ()",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WDM-KS|Headphones ()|0in/2out"
+      },
+      {
+        "index": 25,
+        "name": "Microphone (AmazonBasics Desktop Mini Mic)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out"
+      }
+    ],
+    "default_input_device": 1,
+    "default_output_device": 3,
+    "input_device_count": 8,
+    "output_device_count": 18,
+    "capture_available": true,
+    "default_capture_available": true,
+    "capture_possible": true,
+    "playback_available": true,
+    "default_playback_available": true,
+    "playback_possible": true,
+    "input_devices": [
+      "MME|Microsoft Sound Mapper - Input|2in/0out",
+      "MME|Microphone (AmazonBasics Deskto|1in/0out",
+      "Windows DirectSound|Primary Sound Capture Driver|2in/0out",
+      "Windows DirectSound|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out",
+      "Windows WASAPI|Microphone (AmazonBasics Desktop Mini Mic)|2in/0out",
+      "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))|1in/0out",
+      "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))|1in/0out",
+      "Windows WDM-KS|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out"
+    ],
+    "warnings": []
+  },
+  "checks": [
+    {
+      "check": "detector_profile_serves_shortest_threshold",
+      "status": "PASS",
+      "detail": "hangover 150 ms + 10 ms decision budget < 0.5 s"
+    },
+    {
+      "check": "pause_deadline_0.5s",
+      "status": "PASS",
+      "detail": "deadline 0.8200000000000001, expected 0.820000 (offset 0.320s + 0.5s)",
+      "detector_delay_s": 0.15
+    },
+    {
+      "check": "pause_deadline_1.0s",
+      "status": "PASS",
+      "detail": "deadline 1.32, expected 1.320000 (offset 0.320s + 1.0s)",
+      "detector_delay_s": 0.15
+    },
+    {
+      "check": "pause_deadline_2.0s",
+      "status": "PASS",
+      "detail": "deadline 2.3200000000000003, expected 2.320000 (offset 0.320s + 2.0s)",
+      "detector_delay_s": 0.15
+    },
+    {
+      "check": "no_prompt_before_deadline",
+      "status": "PASS",
+      "detail": "output stayed silent until the deadline"
+    },
+    {
+      "check": "prompt_commits_after_deadline",
+      "status": "PASS",
+      "detail": "committed_at - deadline = 0.00 ms",
+      "commit_delay_ms": 2.220446049250313e-13,
+      "audible_onset": {
+        "seconds": 0.5200000000000002,
+        "method": "estimated",
+        "uncertainty_s": 0.01,
+        "source": "device_latency:device_time;reported=0.0200;per_block=0.0200"
+      }
+    },
+    {
+      "check": "recording_continuous_through_prompt",
+      "status": "PASS",
+      "detail": "38400 frames written, gaps=0",
+      "integrity": {
+        "name": "microphone",
+        "sample_rate": 48000.0,
+        "frames_written": 38400,
+        "frames_persisted": 38400,
+        "device_frames": 38400,
+        "frames_lost_estimate": 0,
+        "gaps": [],
+        "segments": 1,
+        "status_flags": {},
+        "clock_anomalies": [],
+        "measured_rate": null,
+        "drift_ppm": null,
+        "empty": false,
+        "all_frames_persisted": true,
+        "blocks_with_device_time": 80,
+        "blocks_without_device_time": 0,
+        "device_to_controller_offset_s": -0.01,
+        "offset_steps": [],
+        "gap_basis": "device_clock",
+        "undetectable_gap_s": 0.002,
+        "continuity_supported_by_basis": true,
+        "continuous": true
+      }
+    },
+    {
+      "check": "recording_finalized_atomically",
+      "status": "PASS",
+      "detail": "published=True sha256=8b02dac662c374bc..."
+    },
+    {
+      "check": "playback_stream",
+      "status": "NOT_RUN",
+      "detail": "run with --playback to open the real output device"
+    },
+    {
+      "check": "duplex_capture",
+      "status": "NOT_RUN",
+      "detail": "run with --duplex --allow-microphone"
+    },
+    {
+      "check": "acoustic_onset_detection",
+      "status": "PASS",
+      "detail": "click found in 20 of 20 committed trials",
+      "trials": [
+        {
+          "trial": 0,
+          "outcome": "committed",
+          "deadline": 902434.3330709,
+          "committed_at": 902434.3424622,
+          "estimated_onset": 902434.5234773167,
+          "measured_onset": 902434.5878268228,
+          "threshold": 300.0,
+          "residual_ms": 64.34950605034828,
+          "suspect": false
+        },
+        {
+          "trial": 1,
+          "outcome": "committed",
+          "deadline": 902434.8246582999,
+          "committed_at": 902434.8524547,
+          "estimated_onset": 902435.0334671168,
+          "measured_onset": 902435.0975436749,
+          "threshold": 300.0,
+          "residual_ms": 64.07655810471624,
+          "suspect": false
+        },
+        {
+          "trial": 2,
+          "outcome": "committed",
+          "deadline": 902435.3334874,
+          "committed_at": 902435.3624081,
+          "estimated_onset": 902435.5434496,
+          "measured_onset": 902435.607291497,
+          "threshold": 300.0,
+          "residual_ms": 63.84189706295729,
+          "suspect": false
+        },
+        {
+          "trial": 3,
+          "outcome": "committed",
+          "deadline": 902435.8439056999,
+          "committed_at": 902435.8724799,
+          "estimated_onset": 902436.0534582833,
+          "measured_onset": 902436.117660292,
+          "threshold": 300.0,
+          "residual_ms": 64.20200865250081,
+          "suspect": false
+        },
+        {
+          "trial": 4,
+          "outcome": "committed",
+          "deadline": 902436.3549666,
+          "committed_at": 902436.3824099,
+          "estimated_onset": 902436.5634232666,
+          "measured_onset": 902436.6279819446,
+          "threshold": 300.0,
+          "residual_ms": 64.55867795739323,
+          "suspect": false
+        },
+        {
+          "trial": 5,
+          "outcome": "committed",
+          "deadline": 902436.8633592,
+          "committed_at": 902436.8888728,
+          "estimated_onset": 902437.0734202333,
+          "measured_onset": 902437.1379122601,
+          "threshold": 300.0,
+          "residual_ms": 64.49202680960298,
+          "suspect": false
+        },
+        {
+          "trial": 6,
+          "outcome": "committed",
+          "deadline": 902437.3709067999,
+          "committed_at": 902437.3724037,
+          "estimated_onset": 902437.5533948833,
+          "measured_onset": 902437.617636205,
+          "threshold": 300.0,
+          "residual_ms": 64.2413217574358,
+          "suspect": false
+        },
+        {
+          "trial": 7,
+          "outcome": "committed",
+          "deadline": 902437.8544003,
+          "committed_at": 902437.8823705,
+          "estimated_onset": 902438.0633852667,
+          "measured_onset": 902438.127641914,
+          "threshold": 300.0,
+          "residual_ms": 64.2566472524777,
+          "suspect": false
+        },
+        {
+          "trial": 8,
+          "outcome": "committed",
+          "deadline": 902438.3633418999,
+          "committed_at": 902438.3924115,
+          "estimated_onset": 902438.5733778499,
+          "measured_onset": 902438.6378982139,
+          "threshold": 300.0,
+          "residual_ms": 64.52036404516548,
+          "suspect": false
+        },
+        {
+          "trial": 9,
+          "outcome": "committed",
+          "deadline": 902438.8747559,
+          "committed_at": 902438.9023658,
+          "estimated_onset": 902439.0833749167,
+          "measured_onset": 902439.1478580874,
+          "threshold": 300.0,
+          "residual_ms": 64.48317074682564,
+          "suspect": false
+        },
+        {
+          "trial": 10,
+          "outcome": "committed",
+          "deadline": 902439.3832263,
+          "committed_at": 902439.4123681,
+          "estimated_onset": 902439.5933521334,
+          "measured_onset": 902439.6575655375,
+          "threshold": 300.0,
+          "residual_ms": 64.21340408269316,
+          "suspect": false
+        },
+        {
+          "trial": 11,
+          "outcome": "committed",
+          "deadline": 902439.8929422,
+          "committed_at": 902439.9226903,
+          "estimated_onset": 902440.1033470501,
+          "measured_onset": 902440.1676182989,
+          "threshold": 300.0,
+          "residual_ms": 64.27124876063317,
+          "suspect": false
+        },
+        {
+          "trial": 12,
+          "outcome": "committed",
+          "deadline": 902440.4033529,
+          "committed_at": 902440.4322992,
+          "estimated_onset": 902440.6133129167,
+          "measured_onset": 902440.6776994502,
+          "threshold": 300.0,
+          "residual_ms": 64.38653345685452,
+          "suspect": false
+        },
+        {
+          "trial": 13,
+          "outcome": "committed",
+          "deadline": 902440.9142673999,
+          "committed_at": 902440.942282,
+          "estimated_onset": 902441.1233167499,
+          "measured_onset": 902441.1878427932,
+          "threshold": 300.0,
+          "residual_ms": 64.52604325022548,
+          "suspect": false
+        },
+        {
+          "trial": 14,
+          "outcome": "committed",
+          "deadline": 902441.4239432999,
+          "committed_at": 902441.4522748,
+          "estimated_onset": 902441.6332883167,
+          "measured_onset": 902441.6975549139,
+          "threshold": 300.0,
+          "residual_ms": 64.26659727003425,
+          "suspect": false
+        },
+        {
+          "trial": 15,
+          "outcome": "committed",
+          "deadline": 902441.9343485,
+          "committed_at": 902441.9622416,
+          "estimated_onset": 902442.1432822,
+          "measured_onset": 902442.2076121205,
+          "threshold": 300.0,
+          "residual_ms": 64.32992056943476,
+          "suspect": false
+        },
+        {
+          "trial": 16,
+          "outcome": "committed",
+          "deadline": 902442.4441263999,
+          "committed_at": 902442.4722506,
+          "estimated_onset": 902442.6532637667,
+          "measured_onset": 902442.7179002205,
+          "threshold": 300.0,
+          "residual_ms": 64.63645386975259,
+          "suspect": false
+        },
+        {
+          "trial": 17,
+          "outcome": "committed",
+          "deadline": 902442.9537919,
+          "committed_at": 902442.9822754,
+          "estimated_onset": 902443.1632620333,
+          "measured_onset": 902443.2276627535,
+          "threshold": 300.0,
+          "residual_ms": 64.40072029363364,
+          "suspect": false
+        },
+        {
+          "trial": 18,
+          "outcome": "committed",
+          "deadline": 902443.4641319,
+          "committed_at": 902443.4922343,
+          "estimated_onset": 902443.6732510666,
+          "measured_onset": 902443.7375950369,
+          "threshold": 300.0,
+          "residual_ms": 64.34397026896477,
+          "suspect": false
+        },
+        {
+          "trial": 19,
+          "outcome": "committed",
+          "deadline": 902443.9728711,
+          "committed_at": 902444.0022569,
+          "estimated_onset": 902444.1832418332,
+          "measured_onset": 902444.2473191081,
+          "threshold": 300.0,
+          "residual_ms": 64.07727487385273,
+          "suspect": false
+        }
+      ]
+    },
+    {
+      "check": "acoustic_onset_distribution",
+      "status": "INCONCLUSIVE",
+      "detail": "n=20 measured onset after the deadline: median 273.7 ms, p95 274.6 ms, max 274.7 ms; measured minus device-latency estimate: median +64.3 ms, range +63.8..+64.6 ms. Microphone path, including its own timestamp error and the acoustic distance; capture continuity cannot be confirmed: this host API gave no device timestamps (basis callback_time), so a loss under 80 ms is invisible; use a WASAPI input",
+      "measured_onset_ms": [
+        254.755922826007,
+        272.8853749576956,
+        273.8040970871225,
+        273.7545920535922,
+        273.01534463185817,
+        274.55306018237025,
+        246.72940513119102,
+        273.24161399155855,
+        274.5563139906153,
+        273.1021874351427,
+        274.3392374832183,
+        274.6760989539325,
+        274.3465502280742,
+        273.5753932502121,
+        273.6116140149534,
+        273.2636205619201,
+        273.773820605129,
+        273.870853590779,
+        273.4631368657574,
+        274.44800816010684
+      ],
+      "residual_vs_estimate_ms": [
+        64.34950605034828,
+        64.07655810471624,
+        63.84189706295729,
+        64.20200865250081,
+        64.55867795739323,
+        64.49202680960298,
+        64.2413217574358,
+        64.2566472524777,
+        64.52036404516548,
+        64.48317074682564,
+        64.21340408269316,
+        64.27124876063317,
+        64.38653345685452,
+        64.52604325022548,
+        64.26659727003425,
+        64.32992056943476,
+        64.63645386975259,
+        64.40072029363364,
+        64.34397026896477,
+        64.07727487385273
+      ],
+      "suspect_detections": 0,
+      "capture_integrity": {
+        "name": "microphone",
+        "sample_rate": 48000.0,
+        "frames_written": 534240,
+        "frames_persisted": 534240,
+        "device_frames": 534240,
+        "frames_lost_estimate": 0,
+        "gaps": [],
+        "segments": 1,
+        "status_flags": {},
+        "clock_anomalies": [],
+        "measured_rate": 48086.942662158006,
+        "drift_ppm": 1811.3054616251247,
+        "empty": false,
+        "all_frames_persisted": true,
+        "blocks_with_device_time": 0,
+        "blocks_without_device_time": 1113,
+        "device_to_controller_offset_s": null,
+        "offset_steps": [],
+        "gap_basis": "callback_time",
+        "undetectable_gap_s": 0.08,
+        "continuity_supported_by_basis": false,
+        "continuous": false
+      },
+      "method": "measured_microphone_loopback"
+    },
+    {
+      "check": "meets_candidate_onset_target_acoustic",
+      "status": "FAIL",
+      "detail": "measured p95 onset delay 274.6 ms vs the 100 ms candidate target (a proposal, not a research-approved tolerance)"
+    }
+  ],
+  "summary": {
+    "PASS": 9,
+    "NOT_RUN": 2,
+    "INCONCLUSIVE": 1,
+    "FAIL": 1
+  },
+  "verdict": "FAIL"
+}

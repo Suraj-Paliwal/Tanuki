@@ -1,0 +1,1069 @@
+{
+  "tool": "tools/check_audio.py",
+  "audio_io_module": "audio_io.py",
+  "environment": {
+    "python": "3.13.9",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "numpy": "2.3.5",
+    "timestamp_utc": "2026-11-22T05:10:16Z",
+    "sounddevice": "0.5.5",
+    "soundfile": "0.13.1",
+    "onnxruntime": "1.24.4"
+  },
+  "inventory": {
+    "available": true,
+    "portaudio": "PortAudio V19.7.0-devel, revision unknown",
+    "sounddevice": "0.5.5",
+    "hostapis": [
+      {
+        "index": 0,
+        "name": "MME",
+        "default_input_device": 1,
+        "default_output_device": 3
+      },
+      {
+        "index": 1,
+        "name": "Windows DirectSound",
+        "default_input_device": 6,
+        "default_output_device": 8
+      },
+      {
+        "index": 2,
+        "name": "Windows WASAPI",
+        "default_input_device": 15,
+        "default_output_device": 12
+      },
+      {
+        "index": 3,
+        "name": "Windows WDM-KS",
+        "default_input_device": 25,
+        "default_output_device": 21
+      }
+    ],
+    "devices": [
+      {
+        "index": 0,
+        "name": "Microsoft Sound Mapper - Input",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 2,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "MME|Microsoft Sound Mapper - Input|2in/0out"
+      },
+      {
+        "index": 1,
+        "name": "Microphone (AmazonBasics Deskto",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "MME|Microphone (AmazonBasics Deskto|1in/0out"
+      },
+      {
+        "index": 2,
+        "name": "Microsoft Sound Mapper - Output",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|Microsoft Sound Mapper - Output|0in/2out"
+      },
+      {
+        "index": 3,
+        "name": "VZ239 (NVIDIA High Definition A",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|VZ239 (NVIDIA High Definition A|0in/2out"
+      },
+      {
+        "index": 4,
+        "name": "Digital Output (High Definition",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|Digital Output (High Definition|0in/2out"
+      },
+      {
+        "index": 5,
+        "name": "PHL 224E5 (NVIDIA High Definiti",
+        "hostapi": 0,
+        "hostapi_name": "MME",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "MME|PHL 224E5 (NVIDIA High Definiti|0in/2out"
+      },
+      {
+        "index": 6,
+        "name": "Primary Sound Capture Driver",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 2,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Primary Sound Capture Driver|2in/0out"
+      },
+      {
+        "index": 7,
+        "name": "Microphone (AmazonBasics Desktop Mini Mic)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out"
+      },
+      {
+        "index": 8,
+        "name": "Primary Sound Driver",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Primary Sound Driver|0in/2out"
+      },
+      {
+        "index": 9,
+        "name": "VZ239 (NVIDIA High Definition Audio)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|VZ239 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 10,
+        "name": "Digital Output (High Definition Audio Device)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|Digital Output (High Definition Audio Device)|0in/2out"
+      },
+      {
+        "index": 11,
+        "name": "PHL 224E5 (NVIDIA High Definition Audio)",
+        "hostapi": 1,
+        "hostapi_name": "Windows DirectSound",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows DirectSound|PHL 224E5 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 12,
+        "name": "VZ239 (NVIDIA High Definition Audio)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|VZ239 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 13,
+        "name": "Digital Output (High Definition Audio Device)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|Digital Output (High Definition Audio Device)|0in/2out"
+      },
+      {
+        "index": 14,
+        "name": "PHL 224E5 (NVIDIA High Definition Audio)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|PHL 224E5 (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 15,
+        "name": "Microphone (AmazonBasics Desktop Mini Mic)",
+        "hostapi": 2,
+        "hostapi_name": "Windows WASAPI",
+        "max_input_channels": 2,
+        "max_output_channels": 0,
+        "default_samplerate": 48000.0,
+        "key": "Windows WASAPI|Microphone (AmazonBasics Desktop Mini Mic)|2in/0out"
+      },
+      {
+        "index": 16,
+        "name": "SPDIF Out (HD Audio SPDIF out)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|SPDIF Out (HD Audio SPDIF out)|0in/2out"
+      },
+      {
+        "index": 17,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 1,
+        "default_samplerate": 8000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))|0in/1out"
+      },
+      {
+        "index": 18,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 8000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))|1in/0out"
+      },
+      {
+        "index": 19,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 1,
+        "default_samplerate": 16000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))|0in/1out"
+      },
+      {
+        "index": 20,
+        "name": "Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 16000.0,
+        "key": "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))|1in/0out"
+      },
+      {
+        "index": 21,
+        "name": "Output (NVIDIA High Definition Audio)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Output (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 22,
+        "name": "Output (NVIDIA High Definition Audio)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Output (NVIDIA High Definition Audio)|0in/2out"
+      },
+      {
+        "index": 23,
+        "name": "Headphones ()",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Headphones ()|0in/2out"
+      },
+      {
+        "index": 24,
+        "name": "Headphones ()",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48000.0,
+        "key": "Windows WDM-KS|Headphones ()|0in/2out"
+      },
+      {
+        "index": 25,
+        "name": "Microphone (AmazonBasics Desktop Mini Mic)",
+        "hostapi": 3,
+        "hostapi_name": "Windows WDM-KS",
+        "max_input_channels": 1,
+        "max_output_channels": 0,
+        "default_samplerate": 44100.0,
+        "key": "Windows WDM-KS|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out"
+      }
+    ],
+    "default_input_device": 1,
+    "default_output_device": 3,
+    "input_device_count": 8,
+    "output_device_count": 18,
+    "capture_available": true,
+    "default_capture_available": true,
+    "capture_possible": true,
+    "playback_available": true,
+    "default_playback_available": true,
+    "playback_possible": true,
+    "input_devices": [
+      "MME|Microsoft Sound Mapper - Input|2in/0out",
+      "MME|Microphone (AmazonBasics Deskto|1in/0out",
+      "Windows DirectSound|Primary Sound Capture Driver|2in/0out",
+      "Windows DirectSound|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out",
+      "Windows WASAPI|Microphone (AmazonBasics Desktop Mini Mic)|2in/0out",
+      "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(YYK-Q80.))|1in/0out",
+      "Windows WDM-KS|Headset (@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0  ;(OnePlus Nord Buds 3 Pro))|1in/0out",
+      "Windows WDM-KS|Microphone (AmazonBasics Desktop Mini Mic)|1in/0out"
+    ],
+    "warnings": []
+  },
+  "checks": [
+    {
+      "check": "detector_profile_serves_shortest_threshold",
+      "status": "PASS",
+      "detail": "hangover 150 ms + 10 ms decision budget < 0.5 s"
+    },
+    {
+      "check": "pause_deadline_0.5s",
+      "status": "PASS",
+      "detail": "deadline 0.8200000000000001, expected 0.820000 (offset 0.320s + 0.5s)",
+      "detector_delay_s": 0.15
+    },
+    {
+      "check": "pause_deadline_1.0s",
+      "status": "PASS",
+      "detail": "deadline 1.32, expected 1.320000 (offset 0.320s + 1.0s)",
+      "detector_delay_s": 0.15
+    },
+    {
+      "check": "pause_deadline_2.0s",
+      "status": "PASS",
+      "detail": "deadline 2.3200000000000003, expected 2.320000 (offset 0.320s + 2.0s)",
+      "detector_delay_s": 0.15
+    },
+    {
+      "check": "no_prompt_before_deadline",
+      "status": "PASS",
+      "detail": "output stayed silent until the deadline"
+    },
+    {
+      "check": "prompt_commits_after_deadline",
+      "status": "PASS",
+      "detail": "committed_at - deadline = 0.00 ms",
+      "commit_delay_ms": 2.220446049250313e-13,
+      "audible_onset": {
+        "seconds": 0.5200000000000002,
+        "method": "estimated",
+        "uncertainty_s": 0.01,
+        "source": "device_latency:device_time;reported=0.0200;per_block=0.0200"
+      }
+    },
+    {
+      "check": "recording_continuous_through_prompt",
+      "status": "PASS",
+      "detail": "38400 frames written, gaps=0",
+      "integrity": {
+        "name": "microphone",
+        "sample_rate": 48000.0,
+        "frames_written": 38400,
+        "frames_persisted": 38400,
+        "device_frames": 38400,
+        "frames_lost_estimate": 0,
+        "gaps": [],
+        "segments": 1,
+        "status_flags": {},
+        "clock_anomalies": [],
+        "measured_rate": null,
+        "drift_ppm": null,
+        "empty": false,
+        "all_frames_persisted": true,
+        "blocks_with_device_time": 80,
+        "blocks_without_device_time": 0,
+        "device_to_controller_offset_s": -0.01,
+        "offset_steps": [],
+        "gap_basis": "device_clock",
+        "undetectable_gap_s": 0.002,
+        "continuity_supported_by_basis": true,
+        "continuous": true
+      }
+    },
+    {
+      "check": "recording_finalized_atomically",
+      "status": "PASS",
+      "detail": "published=True sha256=8b02dac662c374bc..."
+    },
+    {
+      "check": "playback_stream",
+      "status": "NOT_RUN",
+      "detail": "run with --playback to open the real output device"
+    },
+    {
+      "check": "duplex_capture",
+      "status": "NOT_RUN",
+      "detail": "run with --duplex --allow-microphone"
+    },
+    {
+      "check": "acoustic_onset_detection",
+      "status": "PASS",
+      "detail": "click found in 20 of 20 committed trials",
+      "trials": [
+        {
+          "trial": 0,
+          "outcome": "committed",
+          "deadline": 902270.2120562999,
+          "committed_at": 902270.2120614,
+          "estimated_onset": 902270.2320614,
+          "measured_onset": 902270.3188492177,
+          "threshold": 366.4467778895607
+        },
+        {
+          "trial": 1,
+          "outcome": "committed",
+          "deadline": 902270.7138491999,
+          "committed_at": 902270.7156305,
+          "estimated_onset": 902270.7356305,
+          "measured_onset": 902270.819435284,
+          "threshold": 313.3060108109265
+        },
+        {
+          "trial": 2,
+          "outcome": "committed",
+          "deadline": 902271.2158431,
+          "committed_at": 902271.2169212,
+          "estimated_onset": 902271.2369212001,
+          "measured_onset": 902271.2650194153,
+          "threshold": 300.0
+        },
+        {
+          "trial": 3,
+          "outcome": "committed",
+          "deadline": 902271.7148685,
+          "committed_at": 902271.7214673,
+          "estimated_onset": 902271.7414673,
+          "measured_onset": 902271.8296130962,
+          "threshold": 300.0
+        },
+        {
+          "trial": 4,
+          "outcome": "committed",
+          "deadline": 902272.2241047999,
+          "committed_at": 902272.225866,
+          "estimated_onset": 902272.2458660001,
+          "measured_onset": 902272.3291838844,
+          "threshold": 300.0
+        },
+        {
+          "trial": 5,
+          "outcome": "committed",
+          "deadline": 902272.7288511,
+          "committed_at": 902272.7348358,
+          "estimated_onset": 902272.7548358,
+          "measured_onset": 902272.8396630511,
+          "threshold": 351.46518228549235
+        },
+        {
+          "trial": 6,
+          "outcome": "committed",
+          "deadline": 902273.238882,
+          "committed_at": 902273.2442016,
+          "estimated_onset": 902273.2642016,
+          "measured_onset": 902273.3495889717,
+          "threshold": 359.93831380333734
+        },
+        {
+          "trial": 7,
+          "outcome": "committed",
+          "deadline": 902273.7461226999,
+          "committed_at": 902273.7528525,
+          "estimated_onset": 902273.7728525,
+          "measured_onset": 902273.8593181384,
+          "threshold": 300.0
+        },
+        {
+          "trial": 8,
+          "outcome": "committed",
+          "deadline": 902274.2555507,
+          "committed_at": 902274.2620632,
+          "estimated_onset": 902274.2820632,
+          "measured_onset": 902274.369533173,
+          "threshold": 387.23907694255723
+        },
+        {
+          "trial": 9,
+          "outcome": "committed",
+          "deadline": 902274.7657877,
+          "committed_at": 902274.7758943,
+          "estimated_onset": 902274.7958943,
+          "measured_onset": 902274.8790799043,
+          "threshold": 300.0
+        },
+        {
+          "trial": 10,
+          "outcome": "committed",
+          "deadline": 902275.2802082,
+          "committed_at": 902275.2826505,
+          "estimated_onset": 902275.3026505,
+          "measured_onset": 902275.3893090709,
+          "threshold": 300.0
+        },
+        {
+          "trial": 11,
+          "outcome": "committed",
+          "deadline": 902275.7872950999,
+          "committed_at": 902275.7951211,
+          "estimated_onset": 902275.8151211,
+          "measured_onset": 902275.899757388,
+          "threshold": 300.0
+        },
+        {
+          "trial": 12,
+          "outcome": "committed",
+          "deadline": 902276.2977515999,
+          "committed_at": 902276.3036619,
+          "estimated_onset": 902276.3236619,
+          "measured_onset": 902276.4097352934,
+          "threshold": 335.36940214849045
+        },
+        {
+          "trial": 13,
+          "outcome": "committed",
+          "deadline": 902276.8062820999,
+          "committed_at": 902276.8112307,
+          "estimated_onset": 902276.8312307,
+          "measured_onset": 902276.919180264,
+          "threshold": 300.0
+        },
+        {
+          "trial": 14,
+          "outcome": "committed",
+          "deadline": 902277.3150777,
+          "committed_at": 902277.3216542,
+          "estimated_onset": 902277.3416542,
+          "measured_onset": 902277.4293441931,
+          "threshold": 300.0
+        },
+        {
+          "trial": 15,
+          "outcome": "committed",
+          "deadline": 902277.8246392,
+          "committed_at": 902277.8264254,
+          "estimated_onset": 902277.8464254,
+          "measured_onset": 902277.9294250647,
+          "threshold": 300.0
+        },
+        {
+          "trial": 16,
+          "outcome": "committed",
+          "deadline": 902278.3235308,
+          "committed_at": 902278.3347068,
+          "estimated_onset": 902278.3547068,
+          "measured_onset": 902278.4391098159,
+          "threshold": 300.0
+        },
+        {
+          "trial": 17,
+          "outcome": "committed",
+          "deadline": 902278.8386591,
+          "committed_at": 902278.8431485,
+          "estimated_onset": 902278.8631485,
+          "measured_onset": 902278.9495483622,
+          "threshold": 300.0
+        },
+        {
+          "trial": 18,
+          "outcome": "committed",
+          "deadline": 902279.3476759,
+          "committed_at": 902279.3518205,
+          "estimated_onset": 902279.3718205,
+          "measured_onset": 902279.4601974123,
+          "threshold": 300.0
+        },
+        {
+          "trial": 19,
+          "outcome": "committed",
+          "deadline": 902279.8559932,
+          "committed_at": 902279.8647326,
+          "estimated_onset": 902279.8847326001,
+          "measured_onset": 902279.9701381609,
+          "threshold": 300.0
+        }
+      ]
+    },
+    {
+      "check": "acoustic_onset_distribution",
+      "status": "INCONCLUSIVE",
+      "detail": "n=20 measured onset after the deadline: median 112.2 ms, p95 114.7 ms, max 115.6 ms; measured minus device-latency estimate: median +85.7 ms, range +28.1..+88.4 ms. Microphone path, including its own timestamp error and the acoustic distance; capture not continuous: 38 gap(s), ~3924 frames estimated lost; 19 clock anomalies (largest 2.9 ms)",
+      "measured_onset_ms": [
+        106.7929178243503,
+        105.5860840715468,
+        49.17631531134248,
+        114.74459618330002,
+        105.07908451836556,
+        110.81195110455155,
+        110.70697172544897,
+        113.19543852005154,
+        113.98247303441167,
+        113.29220433253795,
+        109.1008709045127,
+        112.46228811796755,
+        111.9836934376508,
+        112.89816407952458,
+        114.26649312488735,
+        104.78586470708251,
+        115.5790159245953,
+        110.88926217053086,
+        112.5215123174712,
+        114.14496088400483
+      ],
+      "residual_vs_estimate_ms": [
+        86.78781776688993,
+        83.80478399340063,
+        28.098215232603252,
+        88.14579620957375,
+        83.31788436044008,
+        84.82725103385746,
+        85.38737171329558,
+        86.46563848014921,
+        87.46997301932424,
+        83.18560430780053,
+        86.65857091546059,
+        84.63628799654543,
+        86.07339335139841,
+        87.94956398196518,
+        87.68999308813363,
+        82.99966470804065,
+        84.4030159059912,
+        86.39986219350249,
+        88.37691228836775,
+        85.40556079242378
+      ],
+      "capture_integrity": {
+        "name": "microphone",
+        "sample_rate": 48000.0,
+        "frames_written": 525600,
+        "frames_persisted": 525600,
+        "device_frames": 529524,
+        "frames_lost_estimate": 3924,
+        "gaps": [
+          {
+            "file_sample": 8160,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902269.8258969177,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 33120,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902270.3464962157,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 43200,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902270.5558980424,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 53280,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902270.7667683151,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 54240,
+            "frames_lost": 114,
+            "frames_lost_method": "estimated",
+            "controller_time": 902270.7863621354,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 55200,
+            "frames_lost": 106,
+            "frames_lost_method": "estimated",
+            "controller_time": 902270.8067490173,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 72000,
+            "frames_lost": 114,
+            "frames_lost_method": "estimated",
+            "controller_time": 902271.1558589486,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 83520,
+            "frames_lost": 98,
+            "frames_lost_method": "estimated",
+            "controller_time": 902271.3968926494,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 93120,
+            "frames_lost": 99,
+            "frames_lost_method": "estimated",
+            "controller_time": 902271.5965843628,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 119520,
+            "frames_lost": 123,
+            "frames_lost_method": "estimated",
+            "controller_time": 902272.1465773224,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 123840,
+            "frames_lost": 96,
+            "frames_lost_method": "estimated",
+            "controller_time": 902272.2363818185,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 126240,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902272.2866660844,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 164160,
+            "frames_lost": 100,
+            "frames_lost_method": "estimated",
+            "controller_time": 902273.0765652906,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 167040,
+            "frames_lost": 99,
+            "frames_lost_method": "estimated",
+            "controller_time": 902273.1364359973,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 175200,
+            "frames_lost": 98,
+            "frames_lost_method": "estimated",
+            "controller_time": 902273.3065478718,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 220320,
+            "frames_lost": 113,
+            "frames_lost_method": "estimated",
+            "controller_time": 902274.245934973,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 234720,
+            "frames_lost": 96,
+            "frames_lost_method": "estimated",
+            "controller_time": 902274.5465105042,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 287520,
+            "frames_lost": 123,
+            "frames_lost_method": "estimated",
+            "controller_time": 902275.6464128214,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 319680,
+            "frames_lost": 123,
+            "frames_lost_method": "estimated",
+            "controller_time": 902276.3161286267,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 333600,
+            "frames_lost": 98,
+            "frames_lost_method": "estimated",
+            "controller_time": 902276.6064047419,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 337440,
+            "frames_lost": 101,
+            "frames_lost_method": "estimated",
+            "controller_time": 902276.6866362174,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 346560,
+            "frames_lost": 105,
+            "frames_lost_method": "estimated",
+            "controller_time": 902276.8762110973,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 348960,
+            "frames_lost": 98,
+            "frames_lost_method": "estimated",
+            "controller_time": 902276.9265349187,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 349920,
+            "frames_lost": 100,
+            "frames_lost_method": "estimated",
+            "controller_time": 902276.9464585461,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 352800,
+            "frames_lost": 108,
+            "frames_lost_method": "estimated",
+            "controller_time": 902277.0064590872,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 364800,
+            "frames_lost": 98,
+            "frames_lost_method": "estimated",
+            "controller_time": 902277.2566073132,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 365760,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902277.2757578221,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 372000,
+            "frames_lost": 99,
+            "frames_lost_method": "estimated",
+            "controller_time": 902277.4064723931,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 377280,
+            "frames_lost": 109,
+            "frames_lost_method": "estimated",
+            "controller_time": 902277.5163450646,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 400320,
+            "frames_lost": 106,
+            "frames_lost_method": "estimated",
+            "controller_time": 902277.9965682846,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 401760,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902278.0266397608,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 415200,
+            "frames_lost": 100,
+            "frames_lost_method": "estimated",
+            "controller_time": 902278.3062124158,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 424800,
+            "frames_lost": 99,
+            "frames_lost_method": "estimated",
+            "controller_time": 902278.5064125289,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 466080,
+            "frames_lost": 123,
+            "frames_lost_method": "estimated",
+            "controller_time": 902279.3658100131,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 467520,
+            "frames_lost": 101,
+            "frames_lost_method": "estimated",
+            "controller_time": 902279.3964614123,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 474720,
+            "frames_lost": 97,
+            "frames_lost_method": "estimated",
+            "controller_time": 902279.5464690276,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 504000,
+            "frames_lost": 103,
+            "frames_lost_method": "estimated",
+            "controller_time": 902280.1566324148,
+            "kind": "discontinuity"
+          },
+          {
+            "file_sample": 514080,
+            "frames_lost": 98,
+            "frames_lost_method": "estimated",
+            "controller_time": 902280.3665737911,
+            "kind": "discontinuity"
+          }
+        ],
+        "segments": 39,
+        "status_flags": {},
+        "clock_anomalies": [
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902269.96659695,
+            "file_sample": 14880,
+            "jump_s": -0.0020822000224143267
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902270.6859740822,
+            "file_sample": 49440,
+            "jump_s": -0.0028952000429853797
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902270.77636226,
+            "file_sample": 53760,
+            "jump_s": -0.0024337000213563442
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902270.8164968772,
+            "file_sample": 55680,
+            "jump_s": -0.0024594999849796295
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902270.9067761109,
+            "file_sample": 60000,
+            "jump_s": -0.0020331001142039895
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902271.8258716929,
+            "file_sample": 104160,
+            "jump_s": -0.0024869999615475535
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902272.1565578901,
+            "file_sample": 120000,
+            "jump_s": -0.00258540001232177
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902273.1461275053,
+            "file_sample": 167520,
+            "jump_s": -0.002379300072789192
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902273.316552387,
+            "file_sample": 175680,
+            "jump_s": -0.002036500023677945
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902273.9358016646,
+            "file_sample": 205440,
+            "jump_s": -0.0020097000524401665
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902276.3261842853,
+            "file_sample": 320160,
+            "jump_s": -0.0025095000164583325
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902276.5358575312,
+            "file_sample": 330240,
+            "jump_s": -0.0024452999932691455
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902276.7062931791,
+            "file_sample": 338400,
+            "jump_s": -0.002015699981711805
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902276.8863583324,
+            "file_sample": 347040,
+            "jump_s": -0.002030199975706637
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902276.9364585485,
+            "file_sample": 349440,
+            "jump_s": -0.0021183000644668937
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902276.9565173576,
+            "file_sample": 350400,
+            "jump_s": -0.0020309999817982316
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902277.2657576919,
+            "file_sample": 365280,
+            "jump_s": -0.0028984000673517585
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902279.4060989012,
+            "file_sample": 468000,
+            "jump_s": -0.002473499975167215
+          },
+          {
+            "kind": "device_time_went_backwards",
+            "controller_time": 902280.4961543446,
+            "file_sample": 520320,
+            "jump_s": -0.0023804999655112624
+          }
+        ],
+        "measured_rate": 48364.75830220921,
+        "drift_ppm": 7599.131296025159,
+        "empty": false,
+        "all_frames_persisted": true,
+        "blocks_with_device_time": 1095,
+        "blocks_without_device_time": 0,
+        "device_to_controller_offset_s": 2.1445298716384956e-05,
+        "offset_steps": [],
+        "gap_basis": "device_clock",
+        "undetectable_gap_s": 0.002,
+        "continuity_supported_by_basis": true,
+        "continuous": false
+      },
+      "method": "measured_microphone_loopback"
+    },
+    {
+      "check": "meets_candidate_onset_target_acoustic",
+      "status": "FAIL",
+      "detail": "measured p95 onset delay 114.7 ms vs the 100 ms candidate target (a proposal, not a research-approved tolerance)"
+    }
+  ],
+  "summary": {
+    "PASS": 9,
+    "NOT_RUN": 2,
+    "INCONCLUSIVE": 1,
+    "FAIL": 1
+  },
+  "verdict": "FAIL"
+}

@@ -1,11 +1,22 @@
 # Development status
 
-Updated: 2026-11-20 (Japan time).
+Updated: 2026-11-22 (Japan time).
 
 ## Current state
 
-- `goal.md` version 0.3 describes the experiment-first system and the later
-  isolated conversation mode. Research-owned decisions in §14 remain open.
+- **Platform change, 2026-11-22.** `goal.md` is now version 0.4: the
+  experiment runs in Safari on the participant's iPad (playback, recording and
+  every timing decision on one audio clock), with a local server on the room
+  network for the site, the recordings and the researcher's second device.
+  Loudspeaker output, no headphones. The developer chose this; it is recorded
+  in `decisions.md` D11 and is under review as `M0-platform-004`.
+- **Everything below about M1 describes the Windows-native layer built under
+  `goal.md` 0.3.** It stays as tested reference rules (D1, D3, D4, D7) and
+  measurement methods. Its device figures describe the development PC and do
+  not transfer to the iPad.
+- Research-owned decisions in `goal.md` §14 remain open, with one added: the
+  0.4 data flow (audio held briefly on the iPad and sent over the room
+  network).
 - **M1 device/timing layer implemented and through two review rounds.** Round
   1 (R01/R02) found eight Majors, all fixed; round 2 (R03) verified seven of
   them, found the device-clock gap detector partially fixed with three new
@@ -21,9 +32,11 @@ Updated: 2026-11-20 (Japan time).
   on 2026-11-20. Its one Minor was closed with tests only. Real-device runs
   after the probe refactor are still NOT_RUN.
 - **`M1-avatar-002` is complete.** Fresh review R07 returned PASS_FOR_SCOPE
-  on 2026-11-20, after three iterations: R05, R06, R07. Four Minors
-  (R07-F01..F04) are open and carried forward, unfixed, to keep the tree at
-  the reviewed snapshot.
+  on 2026-11-20, after three iterations: R05, R06, R07. Its four Minors
+  (R07-F01..F04) were fixed in `M1-fixes-003`.
+- **`M1-fixes-003` is complete** (R10 PASS_FOR_SCOPE, 2026-11-22). It also
+  covers the microphone-check fixes and the first acoustic onset
+  measurement.
 - **R05 returned NEEDS_FIXES on both scopes; all 13 findings are fixed**
   (`reviews/M1-avatar-002/resolution.md`). Scope A: the probe loop is now one
   shared helper (`audio_io.run_commit_probe`) with loop-level tests. Scope B:
@@ -33,8 +46,10 @@ Updated: 2026-11-20 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **222 tests pass**: 190 Python (77 timing, 71 audio I/O, 37 preflight,
-  5 snapshot) and 32 JavaScript (avatar clock adapter, Node's test runner).
+- **309 tests pass**: 245 Python (77 timing, 75 audio I/O, 40 preflight,
+  34 check_audio, 14 bench server, 5 snapshot) and 64 JavaScript (34 avatar
+  clock adapter, 30 iPad bench analysis; Node's test runner), as of
+  `M1-ipad-005` round 3 (2026-12-01, in review).
   Every R05 fix was also reverted in a scratch copy and its test failed.
   Executed evidence is in `validation/audio_spike.md`,
   `validation/avatar_clock.md` and `validation/preflight_wasapi.json`.
@@ -50,15 +65,18 @@ Updated: 2026-11-20 (Japan time).
 | `audio_io.py` | Device inventory, PortAudio and fake backends, continuous recorder, output player with the deadline-gated prompt slot |
 | `preflight.py` | Session preflight: device pinning, timing measurement, disk, stimulus hashes, optional capture check |
 | `config/experiment.json` | Development configuration; every proposal is labelled as one |
-| `tools/check_audio.py` | Bench tool: inventory, synthetic checks, host-API survey, commit-timing distributions |
+| `tools/check_audio.py` | Bench tool: inventory, synthetic checks, host-API survey, commit-timing distributions, microphone capture check, acoustic onset measurement |
+| `validation/hardware_2026-11-22.md` | First real-device runs since the probe refactor, and the first acoustic onset measurement |
 | `requirements.txt` | Exact pins (`numpy==2.3.5`, `sounddevice==0.5.5`) |
-| `decisions.md` | Engineering decisions D1-D8 with alternatives and dependencies |
+| `decisions.md` | Engineering decisions D1-D11 with alternatives and dependencies; D11 is the iPad platform |
 | `src/clock-adapter.js` | Browser clock adapter: drives `playTrack` from the controller's playback clock, with a stale-update fault and `stop()` on every ending |
 | `src/` + `model/` + `vendor/` | Minimal renderer snapshot copied from the baseline; `asset-provenance.json` (tracked) records source paths and hashes, the 21 MB of assets are gitignored |
 | `tools/verify_snapshot.py` | Verifies the snapshot against its provenance record |
 | `tools/make_position_trace.py` | Records a real `OutputPlayer` trace so the JS adapter is checked against actual controller output |
 | `tools/avatar_clock_check.html` | Bench harness for the real renderer. **Not yet opened** |
-| `tests/` | 222 tests: 190 Python on the fake backend with a manual clock, 32 JavaScript on an injected clock |
+| `src/bench/onset.js`, `tools/ipad_bench/`, `tools/bench_server.py` | iPad audio bench (`M1-ipad-005`): click and capture tests in Safari, analysis module, local HTTPS server with a name-constrained bench CA. **Not yet run on the iPad** |
+| `validation/ipad_bench.md` | What the bench measures, its limits, and the run procedure; results go here |
+| `tests/` | 309 tests: 245 Python on the fake backend with a manual clock or loopback HTTP/HTTPS, 64 JavaScript on an injected clock or simulated captures |
 | `validation/` | Executed evidence, including what was NOT_RUN and why |
 
 ### Measured facts about this PC, not worked around
@@ -83,50 +101,45 @@ Updated: 2026-11-20 (Japan time).
 
 ## Active checkpoint
 
-None in review. Both M1 checkpoints have passed fresh review for their
-scopes:
+None in review. **`M1-ipad-005` is complete** (R16 PASS_FOR_SCOPE,
+2026-12-01). R14 and R15 had each found a Major in which a stopped or
+sleeping capture passed; both are fixed. The record is
+`reviews/M1-ipad-005/resolution.md`.
 
-- **`M1-audio-001`** (R06);
-- **`M1-avatar-002`** (R07).
+Carried forward to the next checkpoint, where the first iPad results are
+recorded: R16-F01..F04, all Minor. **F01 (late context-state events) and F04
+(wording of "continuous") must be fixed before the screen-lock result is
+interpreted.**
 
-Records are in `reviews/INDEX.md` and `reviews/M1-avatar-002/resolution.md`.
+- **Target:** iPad (A16) MD4A4J/A, iPadOS 27.2.1, built-in speaker and
+  microphone. The room server is this PC or the developer's Lenovo Legion;
+  the bench uses this PC.
+- **Built:**
+  - `src/bench/onset.js`: the click, the detector, a gap-aware capture
+    buffer and the trial analysis, ported from `check_audio.py`;
+  - `tools/ipad_bench/`: the page and its AudioWorklet;
+  - `tools/bench_server.py`: an HTTPS server with an allowlist, a token,
+    Host/Origin checks and a name-constrained local CA.
+- **Checks:** 45 of 45 scratch reverts fail. The p95 port was corrected to
+  Python's half-to-even rounding; JavaScript's `Math.round` picked a
+  different rank at n = 31, 71, ….
+- **Not run on the iPad.** No iPad figure exists yet. The pass covers the
+  tooling only.
 
-M1 as a milestone is still **not** fully accepted. It has no measured
-acoustic onset, no verified visual synchronisation, an unopened bench page,
-no real-device run since the probe refactor, and no microphone on this PC.
-
-Open and carried forward (owner: developer):
-
-- **R07-F01..F04**, Minors on the stall contract, stall latching, an adapter
-  arm edge case and wording. They are for the next checkpoint that touches
-  these files.
-- Deferred to M3: **C12** (`.partial` reports zero frames after an abrupt
-  kill), **C16** (nothing binds `PromptCandidate.deadline` to the
-  `PauseTimer`) and **C18** (publication atomic but not `fsync`-durable). All
-  three leave the M3/M6 crash-recovery gate unpassed.
-- For M3/M4's transport design: neither the snapshot cadence nor
-  `OutputPlayer.stall_bound_s` is bound to the adapter's 250 ms
-  `staleAfterMs`. On MME and DirectSound the stall bound exceeds it
-  (R07-F04).
+`M0-platform-004` is complete (R13). R13-F01 and R13-F02 are carried forward
+to M3.
 
 ## Next action
 
-1. Decide with the user whether to fix R07-F01..F04 now, as a small new
-   checkpoint with proportionate review, or fold them into M3.
-2. Open `tools/avatar_clock_check.html` in a browser on this PC and record the
-   result in `validation/avatar_clock.md`. It is the only check that exercises
-   the adapter against the real renderer, it needs an operator, and it plays no
-   audio. Serve the folder over `http://127.0.0.1` rather than `file://`, or
-   the module imports and the glTF fetch will be blocked.
-3. Re-run `tools/check_audio.py --commit-trials 20` and `preflight.py` on the
-   real device, at the physical machine rather than over TeamViewer. Both now
-   go through the shared probe helper and have not been executed on hardware
-   since the refactor.
-4. Then M2 (stimulus preparation against the local AivisSpeech engine, writing
-   only into `.preparation/`) or M3 (the experiment state machine), whichever
-   the user prefers. M3 has the larger dependency on decisions still open, and
-   it is where `OutputPlayer.audible_end` gets used as the recall time zero.
-5. Raise the microphone with the user as a hardware decision.
+1. **On the iPad, with the developer present**, follow
+   `validation/ipad_bench.md` "How to run it": certificate, click tests in
+   both modes, a 30 s capture, then a capture with a screen lock. Record the
+   results in that file. The microphone opens only on the developer's tap on
+   the iPad.
+2. Fix R16-F01..F04 in the checkpoint that records those results. Then,
+   depending on the figures: an external loudspeaker if the built-in
+   one misses the target or leaks too strongly into the microphone, and the
+   in-page VAD cost measurement.
 
 Do not install Nemotron; M7/M8 come after the experiment's engineering
 acceptance.
@@ -191,8 +204,8 @@ python preflight.py --config config/experiment.json --check-capture   # opens th
 
 | Milestone | Status | Evidence / pending condition |
 |---|---|---|
-| M0 specification/review | Development draft reviewed; research-owned decisions open | `goal.md`, historical design review |
-| M1 audio feasibility | Device/timing layer, preflight and avatar adapter all built; one combined review in flight | `validation/audio_spike.md`, `validation/avatar_clock.md`, `reviews/`; capture BLOCKED, acoustic onset and visual synchronisation NOT_RUN |
+| M0 specification/review | `goal.md` 0.4 (iPad platform) reviewed: `M0-platform-004` complete (R13); research-owned decisions open | `goal.md`, `decisions.md` D11, historical design review |
+| M1 audio feasibility | **Restarted for the iPad under 0.4.** iPad bench built and reviewed (`M1-ipad-005` complete, R16), not yet run on the iPad. The Windows-native layer (device/timing layer, preflight, avatar adapter) is built and reviewed, and is now PC reference only | `validation/audio_spike.md`, `validation/avatar_clock.md`, `validation/hardware_2026-11-22.md`, `reviews/`; capture FAIL on WASAPI (HW-1); acoustic onset measured on one output through the microphone path, without an electrical reference (HW-2); visual synchronisation NOT_RUN |
 | M2 materials/tooling | Candidate text only | No final ten-story manifest, frozen recordings or approved allocation. The preflight will hash-verify a manifest once one exists |
 | M3 controller | Not started | Device layer, guard contract and preflight now exist for it to build on; C12 and C16 land here |
 | M4 interface | Not started for new system | Reusable baseline exists in `08_avisspeech` |
@@ -206,12 +219,18 @@ python preflight.py --config config/experiment.json --check-capture   # opens th
 `goal.md` §14 is the decision list. Sharpened or added by M1 evidence and by
 round-1 review:
 
-- **Microphone and output device models.** No capture device is attached, and
-  the default output device fails the candidate target. Developer + research
-  director, M1/M6.
-- **Measured timing tolerance and calibration method.** Every onset figure is
-  an estimate from PortAudio latency reporting; an acoustic reference channel
-  is required before any tolerance can be verified. The preflight now
+- **iPad, speaker and microphone.** The iPad model, iPadOS/Safari version,
+  and built-in or external loudspeaker and microphone are not chosen.
+  Headphones are ruled out. Developer + research director, M1/M6. (The PC
+  findings HW-1..HW-5 are history under 0.4.)
+- **The 0.4 data flow.** Audio is buffered on the iPad and streamed over the
+  room network to the local server. Research director/university, before
+  collection.
+- **Measured timing tolerance and calibration method.** Onset figures are
+  estimates from PortAudio latency reporting, except the microphone-loopback
+  measurement of 2026-11-22 (`validation/hardware_2026-11-22.md`). That
+  measurement still lacks an electrical reference, so output and input error
+  cannot be separated (HW-2) before any tolerance can be verified. The preflight now
   accumulates per-session measurements that a tolerance could be frozen from.
 - **Detector profile** (`timing.DEFAULT_PROFILE`: 32 ms frames, 96 ms minimum
   speech, 150 ms hangover). Shapes where a speech offset lands; part of the

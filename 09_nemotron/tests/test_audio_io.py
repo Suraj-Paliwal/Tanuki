@@ -731,6 +731,120 @@ class AvatarClockTest(unittest.TestCase):
         self.assertNotEqual(snap.ended_reason, OUTPUT_STALL_FAULT)
         self.assertEqual(self.player.faults, [])
 
+    def test_the_stall_bound_is_pinned_and_under_the_adapter_stale_limit(self):
+        """R07-F01(2): the stall tests scale with the bound, so pin the
+        formula itself. On the configured WASAPI stream (480 frames at 48 kHz,
+        22 ms reported) it is 50 ms, below the adapter's staleAfterMs read
+        from the adapter source; at MME's 180 ms it is 360 ms, which is why
+        the preflight warns."""
+        src = (Path(__file__).resolve().parent.parent / "src"
+               / "clock-adapter.js").read_text(encoding="utf-8")
+        import re
+        m = re.search(r"DEFAULT_STALE_AFTER_MS\s*=\s*(\d+)", src)
+        self.assertIsNotNone(m)
+        stale_after_s = int(m.group(1)) / 1000
+        player = OutputPlayer(backend=self.backend, clock=self.clock,
+                              samplerate=48000, blocksize=480)
+        player.open()
+        try:
+            stream = self.backend.streams[-1]
+            stream.latency = 0.022
+            self.assertAlmostEqual(player.stall_bound_s, 0.050, places=9)
+            self.assertLess(player.stall_bound_s, stale_after_s)
+            stream.latency = 0.180
+            self.assertAlmostEqual(player.stall_bound_s, 0.360, places=9)
+            stream.latency = 0.0
+            self.assertAlmostEqual(player.stall_bound_s, 0.050, places=9)
+        finally:
+            player.close()
+
+    def test_a_stall_stays_latched_after_callbacks_resume(self):
+        """R07-F02: a fatally stalled clip is not published as healthy again
+        when callbacks come back, even after it finishes; only a new
+        generation clears the latch."""
+        clip = tone_clip(1.0, samplerate=RATE)
+        gen = self.player.play(clip)
+        self.stream.pump(30)
+        self.stream.pump(int(self.player.stall_bound_s / BLOCK_S) + 2,
+                         drop=True)
+        self.assertEqual(self.player.position().ended_reason,
+                         OUTPUT_STALL_FAULT)
+        self.stream.pump(3)                          # callbacks resume
+        snap = self.player.position()
+        self.assertFalse(snap.playing)
+        self.assertEqual(snap.ended_reason, OUTPUT_STALL_FAULT)
+        self.assertEqual(snap.generation, gen)
+        while self.player.state != "idle":           # the clip runs out
+            self.stream.pump(1)
+        self.stream.pump(10)                         # and its tail
+        self.assertEqual(self.player.position().ended_reason,
+                         OUTPUT_STALL_FAULT)
+        self.assertEqual(len([f for f in self.player.faults
+                              if f.kind == "output_stalled"]), 1)
+        # The controller's stop() is a new generation and clears the latch.
+        self.player.stop("fault_stop")
+        self.assertEqual(self.player.position().ended_reason, "fault_stop")
+        self.player.play(tone_clip(0.2, samplerate=RATE))
+        self.stream.pump(5)
+        self.assertTrue(self.player.position().playing)
+
+    def test_the_prescribed_stall_handler_keeps_the_fault_reason(self):
+        """R08-F05: D10 has M3's on_fault handler call stop() on a stall.
+        With stop(OUTPUT_STALL_FAULT), every snapshot after it still states
+        a fault, not only the one in which the stall was found."""
+        backend = FakeBackend(self.clock, output_latency=0.020)
+        holder = {}
+
+        def on_fault(rec):
+            if rec.kind == "output_stalled":
+                holder["player"].stop(OUTPUT_STALL_FAULT)
+
+        player = OutputPlayer(backend=backend, clock=self.clock,
+                              samplerate=RATE, blocksize=BLOCK,
+                              on_fault=on_fault)
+        holder["player"] = player
+        player.open()
+        try:
+            player.begin_attempt("handler")
+            stream = backend.streams[-1]
+            player.play(tone_clip(1.0, samplerate=RATE))
+            stream.pump(20)
+            stream.pump(int(player.stall_bound_s / BLOCK_S) + 2, drop=True)
+            first = player.position()
+            self.assertEqual(first.ended_reason, OUTPUT_STALL_FAULT)
+            self.assertEqual(player.state, "idle")
+            stream.pump(5)                            # callbacks resume
+            for _ in range(3):
+                later = player.position()
+                self.assertFalse(later.playing)
+                self.assertIn("fault", later.ended_reason)
+        finally:
+            player.close()
+
+    def test_a_stall_in_the_audible_tail_is_a_fault(self):
+        """R07-F01(3): when the per-block offset exceeds the reported latency
+        (the estimators disagree, R03-F10a), the tail outlasts the bound and a
+        stall inside it must still be a fault."""
+        backend = FakeBackend(self.clock, output_latency=0.300)
+        player = OutputPlayer(backend=backend, clock=self.clock,
+                              samplerate=RATE, blocksize=BLOCK)
+        player.open()
+        try:
+            player.begin_attempt("tail")
+            stream = backend.streams[-1]
+            stream.latency = 0.0                     # reported, not actual
+            player.play(tone_clip(0.1, samplerate=RATE))
+            while player.state != "idle":
+                stream.pump(1)
+            self.assertTrue(player.position().playing, "in the tail")
+            stream.pump(int(player.stall_bound_s / BLOCK_S) + 2, drop=True)
+            self.assertLess(self.clock.now(), player.audible_end)
+            snap = player.position()
+            self.assertFalse(snap.playing)
+            self.assertEqual(snap.ended_reason, OUTPUT_STALL_FAULT)
+        finally:
+            player.close()
+
     def test_a_stop_during_the_audible_tail_reports_stopped_at_once(self):
         """R06-F04: the tail case of an explicit stop, which the mid-clip test
         could not reach because the audible end is unset mid-clip."""

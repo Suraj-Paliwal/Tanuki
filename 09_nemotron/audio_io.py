@@ -1061,7 +1061,7 @@ _PLAYING = "playing"
 #: prompt consumes it.
 #: ``ended_reason`` published while a loaded clip's output callbacks have
 #: stopped. The browser adapter maps any reason containing "fault" to a fault
-#: stop.
+#: stop; tests/test_clock_adapter.mjs reads this line to check that (R07-F01).
 OUTPUT_STALL_FAULT = "output_stall_fault"
 
 CANCEL_REMOVED = "removed"                    # taken out before commitment
@@ -1459,8 +1459,9 @@ class OutputPlayer:
                 self._audible_end = (timing.first_frame_time
                                      + take / self.samplerate)
                 self._ended_duration = clip.duration
-                # Durable, not only in memory: the timing log must be able to
-                # reconstruct the instruction's audible end (R06-F04).
+                # Ledgered, not only held in player state, so the timing log
+                # can reconstruct the instruction's audible end (R06-F04). The
+                # ledger is in memory; durable storage is M3's (C18, R07-F04a).
                 self._log("output_clip_finished", clip_id=clip.clip_id,
                           generation=self.generation,
                           written_at=timing.entry_time,
@@ -1634,8 +1635,15 @@ class OutputPlayer:
         whether or not a clip is loaded; their absence is a stopped audio clock,
         not a quiet one. The bound is the larger of four blocks, twice the
         reported latency and 50 ms, so ordinary scheduling jitter does not trip
-        it. It must stay well under the browser adapter's 250 ms staleAfterMs,
-        or a stall would read as a stale transport instead of a fault.
+        it.
+
+        It is how long the mouth stays parked on a stopped clock before the
+        fault stop, so it should be short. During a stall the snapshots stay
+        fresh, so a longer bound does not turn the stall into a stale-clock
+        stop; it only parks the mouth for longer (R07-F04c). On the configured
+        WASAPI device (22 ms reported) it is 50 ms. On MME (180 ms) it is
+        360 ms and on DirectSound (240 ms) 480 ms, longer than the adapter's
+        250 ms staleAfterMs; the preflight warns when that happens.
         """
         return max(4 * self.blocksize / self.samplerate, 2 * self.latency_s,
                    0.050)
@@ -1648,7 +1656,28 @@ class OutputPlayer:
         adapter's stale fault could never fire and the mouth stayed parked on a
         silent Tanuki (R06-F02). A clip loaded more recently than the last
         callback is measured from its load time instead.
+
+        A stall is latched for its generation (R07-F02). Callbacks resuming
+        afterwards do not make the clip healthy again: a fatal fault has been
+        recorded for the attempt, and publishing ``playing`` once more would
+        invite a UI to re-arm and animate it. Only a new generation - from
+        ``play()``, a commit or ``stop()`` - clears it. The player does not stop
+        output itself; the controller's ``on_fault`` handler must call
+        ``stop(OUTPUT_STALL_FAULT)`` - or any reason containing "fault" - on
+        ``output_stalled`` (D10). The stop bumps the generation, so from then
+        on the published reason is the one passed to ``stop()``, and a plain
+        ``stop()`` would turn the fault into an operator-style stop (R08-F05).
+        The handler runs with the player lock held, so it must not call
+        ``close()``.
+
+        The tail is checked too. Its silent span is normally shorter than the
+        bound, because the bound is at least twice the *reported* latency, but
+        a device whose per-block offset exceeds its reported latency (the two
+        estimators disagree, R03-F10a) can stall inside it.
         """
+        if self._stall_reported == self.generation:
+            last = self._last_block.entry_time if self._last_block else now
+            return max(0.0, now - last)
         in_tail = (self._clip is None and self._audible_end is not None
                    and now < self._audible_end)
         if self._clip is None and not in_tail:

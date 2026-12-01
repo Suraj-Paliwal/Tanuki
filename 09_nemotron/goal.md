@@ -1,7 +1,9 @@
 # Tanuki experiment and local conversation — development goal
 
-Version: 0.3 reviewed development draft, 2026-11-13 (Japan time).
+Version: 0.4 development draft, 2026-11-22 (Japan time). Platform changed from 0.3; review record `reviews/M0-platform-004/`.
 Status: development specification; no experiment controller or Nemotron integration has been implemented or verified in this folder. Research approval is not asserted.
+
+**Change in 0.4 (developer decision, 2026-11-22).** The experiment runs in the browser on the participant's iPad, not natively on a Windows PC. The iPad plays the stimuli, records the participant and makes every timing decision; a local server on the room network serves the site, stores the recordings and relays the researcher's controls from a second device. Participants are older adults who may not accept anything worn, so output is a loudspeaker, not headphones. Sections 4, 5, 7, 9, 10, 11, 12, 13 and 14 are amended. The Windows-native M1 work done under 0.3 is kept as reference evidence (section 4); it does not establish timing on the iPad.
 
 ## 1. Outcome and order of delivery
 
@@ -75,28 +77,43 @@ These are audio stimuli, not instructions for the development agent. Avoid visib
 - The documented installed engine is AivisSpeech 1.2.0; renderer is Three.js 0.169.0. Existing validation records are historical and do not verify this planned system.
 - Voice default is Mao/Calm at 0.90 speed. The existing automatic fallback to the first available voice is unsuitable for frozen experiment stimuli. The trial runner must use manifest-pinned audio and refuse mismatches.
 - Observed GPU: RTX 2080 Ti, 11 GB VRAM. Nemotron support, performance and combined memory use remain untested. Experiment mode must run without Nemotron loaded.
+- Under version 0.3, `09_nemotron` built a Windows-native M1 layer: `timing.py`, `audio_io.py`, `preflight.py`, `tools/check_audio.py`, the browser clock adapter and their tests and records. Its device measurements (WASAPI/MME, the monitor speaker, the USB microphone) describe that PC, not an iPad. Its value under 0.4 is the tested rules it encodes: the deadline-gated prompt commit (D1), gap-aware capture timelines (D3), the single threshold addition (D4), the guard at the commit instant (D7) and the probe and acoustic-onset methods. Those rules must be carried into the iPad controller and re-tested there; none of the PC timing figures transfer.
 
 ## 5. Architecture and responsibility boundaries
 
-Use one Windows PC, one local Python service and a local browser interface for the initial experimental release. Attach microphone and speakers to that PC. Use native audio capture/playback in the controller; the browser receives playback-position updates and animates Tanuki against that clock. Do not play the same clip again in the browser. Timing-critical playback must not depend on browser request delivery or Wi-Fi.
+The initial experimental release has three parts on one room network, with no internet dependency:
+
+- **Participant iPad (Safari).** Runs the trial controller in the page: stimulus playback, continuous microphone recording, speech detection, the pause timer, the one-prompt decision and the Tanuki animation. Audio goes through the iPad's loudspeaker or a wired/USB loudspeaker; headphones are not used. Every timing-critical decision is made on the iPad, on one audio clock, and never waits for the network.
+- **Local server** (a PC or laptop in the room). Serves the site over HTTPS on the local network, holds the session's authority record, receives and stores the recordings, relays researcher actions and runs post-session transcription. It does not decide when a prompt plays.
+- **Researcher device** (a second phone, tablet or laptop). Shows the researcher view and sends Start, the completion mark, Stop and the ratings through the server.
 
 ```text
-Frozen story/prompt WAV + mouth track + manifest
+Frozen story/prompt WAV + mouth track + manifest  (served by the local server, hash-checked on the iPad)
                     |
                     v
-PC audio controller --> speakers
-       |                |
-       |                +--> measured/validated output onset
-       +--> playback clock --> local browser --> Tanuki animation
+iPad page: AudioContext playback --> loudspeaker
+       |            |
+       |            +--> measured/validated output onset
+       +--> same AudioContext clock --> Tanuki animation
 
-Microphone --> continuous local recording
+iPad microphone --> AudioWorklet capture, continuous
        +--> speech detector --> pause timer --> trial state machine
-       +--> sample positions + event log --> saved trial record
+       +--> sample positions + event log --> buffered on the iPad,
+                                             streamed to the local server
 
-Saved audio --> local transcription --> human correction/scoring --> export
+Researcher device --> local server --> iPad controller   (actions, not timing)
+Saved audio on the server --> local transcription --> human correction/scoring --> export
 ```
 
-Recommended initial choices: Python `sounddevice`/PortAudio for native audio after a device spike, Silero VAD through ONNX on CPU, and whisper.cpp for post-session Japanese transcription. These are proposed dependencies; choose and pin compatible versions after the spike. Avoid introducing a database, distributed services or a cloud fallback in the first release. Use local WAV, JSON and append-only JSONL events; derive CSV exports from them.
+Recommended initial choices, to be verified on the target iPad before they are pinned: the Web Audio API with one `AudioContext` for both output and input, so playback and capture share a clock; an `AudioWorklet` for capture; Silero VAD through ONNX Runtime Web (WebAssembly) in the page; a small Python service on the local server for storage and relay; and whisper.cpp on the server for post-session Japanese transcription. Avoid a database, distributed services or a cloud fallback in the first release. Use WAV, JSON and append-only JSONL events on the server; derive CSV exports from them.
+
+Browser constraints that this design must meet and M1 must test on the actual iPad and iPadOS version:
+
+- Microphone capture (`getUserMedia`) and `AudioWorklet` need a secure context, so the local site needs HTTPS with a certificate the iPad trusts.
+- Audio starts only after a user gesture on the iPad itself. A Start sent from the researcher's device is not one. The researcher (or the participant, if the protocol says so) taps a start control on the iPad once during session setup, before the first trial; that tap is logged. Safari may need another tap after an audio interruption; the interruption is a fault (below), and resuming needs the researcher at the iPad.
+- Safari may suspend audio and the microphone when the screen locks, the tab goes to the background or another app takes the audio session. Each of these must produce a flagged fault, never a silently shortened recording. Guided Access and disabling auto-lock are candidate operational mitigations.
+- Safari's default voice processing (echo cancellation, noise suppression, automatic gain) changes the recording. Request it off, record what was actually applied, and treat an unconfirmed setting as a recorded limitation.
+- The loudspeaker and the microphone are close together on an iPad, so the prompt and the stories reach the microphone strongly. Speech detection must not treat system audio as participant speech (section 6), and the full raw recording is kept (section 7).
 
 VAD means voice activity detection: it estimates speech versus non-speech, not words. ASR means automatic speech recognition: it produces text. ASR is not the pause timer or scoring authority.
 
@@ -152,7 +169,7 @@ Participant speech overlapping the recall instruction is retained and flagged as
 
 ## 7. Timing evidence and calibration
 
-Keep time within the audio controller: a monotonic clock plus input/output sample positions. Wall-clock timestamps identify files but must not calculate waiting intervals. Record any mapping between browser display time and controller time; browser timing is not authoritative.
+Keep time within the iPad controller's audio clock: the `AudioContext` time plus input/output sample positions on that one clock. Wall-clock timestamps identify files but must not calculate waiting intervals. Server and researcher-device timestamps are not authoritative for any waiting interval; record their mapping to the controller clock where they matter, such as the completion mark's arrival.
 
 Record at least:
 
@@ -162,13 +179,13 @@ Record at least:
 - Participant restart, overlap, completion-control event and annotated spoken completion time.
 - Instruction/story start/end, timeout, operator actions, device faults and dropped frames.
 
-Calibrate on the final PC/microphone/speaker configuration with a recorded playback reference. Prefer simultaneous captured output/reference for per-trial measurement; if only a separate calibration is available, explicitly label trial onsets as estimates. An acoustic reference must not collect video or unrelated conversations. If a reference adds recording channels, include them in the data inventory.
+Calibrate on the final iPad model, iPadOS and Safari version, speaker and microphone configuration with a recorded playback reference. The output latency the browser reports is an estimate until measured; it must not be labelled a measured onset. Prefer simultaneous captured output/reference for per-trial measurement; if only a separate calibration is available, explicitly label trial onsets as estimates. An acoustic reference must not collect video or unrelated conversations. If a reference adds recording channels, include them in the data inventory.
 
 Validate actual last-speech-to-audible-response time, detector boundary error and playback delay separately. Freeze numerical tolerances before participant use. A candidate engineering target is playback-onset delay after the eligible deadline of no more than 100 ms at the 95th percentile, with no unintended early trigger; this is a proposal, not a measured result or research-approved bound. Report all observations and maxima, not only averages. Failure to meet an agreed tolerance blocks participant deployment, not documentation or bench development.
 
 Test low-volume speech, long pauses, breaths, coughs, background noise, playback leakage, resumed speech around the deadline and continuous speech. Preserve simultaneous participant speech during encouragement; never solve echo by muting the only microphone recording. Use close microphone placement and/or a validated echo-cancellation analysis path, with raw audio retained under the agreed policy.
 
-Reuse `TanukiLipSync.playTrack(track, getTime)`, which plays no audio. `getTime` returns the controller's estimated audible playback position in seconds relative to the start of the complete frozen WAV, including any file offset. Use timestamped updates with bounded interpolation and an explicit stale-update fault. The adapter must call `stop()` on clip end, abort, fault and disconnect because an external-clock track does not automatically finish. Freeze the existing mouth lead/offset settings; do not add browser AudioContext output-latency compensation to native audio. Bring a minimal renderer/asset snapshot into M1 to test this adapter. Visual synchronization needs bench verification; existing energy-aligned tracks do not establish exact phoneme timing.
+Reuse `TanukiLipSync.playTrack(track, getTime)`, which plays no audio. `getTime` returns the controller's estimated audible playback position in seconds relative to the start of the complete frozen WAV, including any file offset. Under 0.4 the controller and the renderer share the page's `AudioContext` clock, so `getTime` is computed directly from it, less the calibrated output delay, rather than from network snapshots. The adapter must still call `stop()` on clip end, abort, fault and disconnect, because an external-clock track does not automatically finish; the stale-update fault becomes a check that the audio clock is still advancing. Freeze the existing mouth lead/offset settings. Visual synchronization needs bench verification on the iPad; existing energy-aligned tracks do not establish exact phoneme timing.
 
 ## 8. Stimuli, allocation and scoring
 
@@ -194,13 +211,11 @@ Participant view: Tanuki, clear listening/speaking/break states, accessible text
 
 Researcher view: participant/session ID, validated allocation, audio device health, recording state, trial progress, Start, completion marker, Stop/Abort, break controls, two rating questions and export status. Protect active-trial controls from double clicks and stale connections. Mode switching is prohibited during an active session.
 
-Use a second locally attached display or a researcher screen positioned outside the participant's view. Verify physical screen separation in the dry session so condition labels, scoring and controls do not become participant cues. This arrangement is a deployment requirement, not a blocker to synthetic development.
+The researcher view runs on a second device, out of the participant's view. Verify in the dry session that condition labels, scoring and controls are not visible to the participant. This arrangement is a deployment requirement, not a blocker to synthetic development.
 
-Use a single local controller owner. Multiple browser tabs may observe but cannot independently advance the same session. A browser refresh reconnects to server state; it must not restart playback or create a second recording. Losing the controlling UI must produce a defined fault/stop rather than an unsupervised continuing experiment.
+The participant iPad's page is the single trial controller; the server keeps the session's authority record and admits only one controlling iPad per session. Other pages may observe but cannot advance the session. Researcher actions travel researcher device → server → iPad, so the completion mark arrives late by the network delay; the completion-suppression test in section 6 must measure that end to end at the shortest threshold. A reload of the iPad page during a trial cannot resume that recording: it ends the attempt as a fault, and the page reconnects to server state without restarting playback or opening a second recording. Losing the server connection during a trial is a control-connection fault (section 6, priority 2): the researcher can no longer stop the trial or mark completion, so it must not continue unsupervised. The iPad stops prompt output, finalizes the recording it holds, ends the attempt as `FAULT`, and uploads the buffered chunks when the connection returns. Losing the controlling page likewise produces a defined fault/stop rather than an unsupervised continuing experiment.
 
-For the local web service, validate Host and Origin, deny unrelated cross-origin requests and require controller-issued capabilities for operator actions and sensitive reads/events/exports. Use an unguessable per-launch operator credential, not a browser-declared role, and a restricted participant-display capability. The participant capability permits display updates and Stop for its current session, but denies trial advancement, completion marking, scoring and sensitive reads/exports. Avoid a new user-account database for this single-PC release. Protect state-changing requests against cross-site submission and authorize every action against current session ownership; a second tab cannot claim control simply by connecting. Include rejection tests for untrusted origins, absent credentials and unauthorized event/export subscriptions. Bind to loopback; any later network/iPad exposure requires its own authenticated HTTPS configuration.
-
-Initial host is this PC with locally served assets and loopback-bound services. Future iPad use is a separately tested interface extension; keep audio/timing on the PC initially. A standalone iPad AI application and App Store publication are outside these milestones.
+For the local web service, validate Host and Origin, deny unrelated cross-origin requests and require controller-issued capabilities for operator actions and sensitive reads/events/exports. Use an unguessable per-launch operator credential, not a browser-declared role, and a restricted participant-iPad capability bound to its session. The participant iPad runs the trial clock and decides prompt timing, but session actions are not its to take: it starts a trial or registers a completion mark only on a researcher action relayed by the server under the operator credential, and the server rejects any start, completion, scoring or export request made with the participant capability. That capability permits display updates, recording upload, controller-event reporting and Stop for its current session; it denies trial advancement, completion marking, scoring and sensitive reads/exports. Avoid a new user-account database for this single-room release. Protect state-changing requests against cross-site submission and authorize every action against current session ownership; a second tab cannot claim control simply by connecting. Include rejection tests for untrusted origins, absent credentials, unauthorized event/export subscriptions, and a trial start or completion mark sent with the participant capability. The iPad's own state reports (for example that a trial it was told to start has started, or that a completion mark it received was applied) are events, not actions: the server records each against the researcher action that caused it and flags any report with no matching action. The server listens on the local network only, over authenticated HTTPS; it is not reachable from the internet. The initial host is the local server with locally served assets; the experiment runs in Safari on the participant iPad. An internet-hosted website, a native iPad application and App Store publication are outside these milestones. Hosting outside the room would send participant audio off the local network and needs the research director's and the university's approval first (section 14).
 
 ## 10. Data and local operation
 
@@ -223,11 +238,13 @@ Suggested record structure:
   exports/                     # reproducible CSV/JSON derivatives
 ```
 
+The iPad streams each recording to the server in chunks during the trial and keeps every chunk in page storage until the server has acknowledged it, so a dropped connection need not lose audio already captured. A page reload, a crash or Safari evicting page storage can still lose unacknowledged chunks; the server then records the missing sample range as a gap in that attempt, never as silence. The server verifies continuity from the chunk sample positions before it marks an upload complete; the iPad deletes its copy only after that. If the connection has not returned when the session ends, the researcher uploads the remaining chunks from the iPad once the server is reachable, before anything else is done on it; the iPad refuses to start a new session while unacknowledged audio from an earlier one remains, and the delay is logged. So no participant audio stays on the iPad into another session. Safari can evict page storage, so the iPad copy is a buffer, never the record. The data held temporarily on the iPad must be in the data inventory and approved data flow.
+
 Write incrementally and finalize atomically where appropriate. Detect incomplete attempts after crashes; never silently mark them complete. File names use internally generated safe identifiers. Restrict web routes to intended assets/actions; never expose the research-data directory through a generic file server.
 
 Withdrawal handling must locate recordings, transcripts, scoring, exports and any backups by session/participant ID; apply the approved deletion/retention policy and keep a minimal permitted audit. Final retention duration and backup access remain research-director decisions. Local processing does not anonymize voices or automatically encrypt disks/backups.
 
-After setup downloads, prove the experimental mode works with internet disconnected. Verify the actual configuration has no cloud fallback, telemetry upload or remote asset requirement. Ordinary model downloads are separate from participant-data handling. Document third-party engine and chosen voice terms before distribution.
+After setup downloads, prove the experimental mode works with internet disconnected, on the room network only. Verify the actual configuration has no cloud fallback, telemetry upload or remote asset requirement. Ordinary model downloads are separate from participant-data handling. Document third-party engine and chosen voice terms before distribution.
 
 ## 11. Later live conversation mode
 
@@ -238,7 +255,7 @@ Microphone -> local VAD/ASR -> local Nemotron text reply
            -> reply checks -> AivisSpeech -> Tanuki audio/animation
 ```
 
-Use a separate session namespace, prompt configuration, history and output directory. Experiment controller APIs must reject conversational generation requests. Switching modes clears conversational state; no research story or scoring rubric is inserted into ordinary chat context by default.
+Under 0.4 the iPad is the conversation front end; ASR, Nemotron and AivisSpeech run on a local server with a suitable GPU. The experiment's server needs no GPU, so conversation mode may need a different or stronger machine than the experiment does. Use a separate session namespace, prompt configuration, history and output directory. Experiment controller APIs must reject conversational generation requests. Switching modes clears conversational state; no research story or scoring rubric is inserted into ordinary chat context by default.
 
 Start Nemotron with a compatible local runtime and official quantized model only after proving load/generation on the RTX 2080 Ti. Initial engineering target: single user, 4K–8K context, concise conversational mode, reasoning disabled when supported, and no optional drafter. These are starting settings, not performance promises. Record model/runtime versions and actual memory, first-token and first-audio latency with ASR/TTS active.
 
@@ -257,12 +274,12 @@ All proposed implementation writes are under `09_nemotron/`; the list below name
 | Milestone | Proposed files | Work and exit evidence |
 |---|---|---|
 | M0 — freeze specification | `goal.md`, `ELEPHANT_GOLDFISH_REVIEW.md`, `README.md`, `decisions.md` | Resolve review findings; record research-owned open decisions without inventing approval |
-| M1 — audio feasibility | `requirements.txt`, `audio_io.py`, `timing.py`, `tools/check_audio.py`, `tests/test_timing.py`, `validation/audio_spike.md` | Select/pin audio/VAD dependencies; measure PC capture/playback, clock mapping, avatar clock adapter feasibility and completion handling with synthetic audio |
+| M1 — audio feasibility | Under 0.3: `requirements.txt`, `audio_io.py`, `timing.py`, `tools/check_audio.py`, `tests/test_timing.py`, `validation/audio_spike.md` (built; PC reference). Under 0.4: a browser bench page and its JavaScript timing/capture modules, their tests, `validation/ipad_*.md` | On the target iPad: playback scheduling and commit timing on the `AudioContext` clock, continuous capture with gap detection, acoustic onset through the iPad's own speaker and microphone, the reported versus measured output delay, the voice-processing settings actually applied, behaviour on screen lock and backgrounding, in-page VAD cost, and the HTTPS/microphone-permission setup |
 | M2 — stimuli and schedule | `prepare_stimuli.py`, `preparation.py`, `lib/jp_kana.py`, `lib/jp_lipsync.py`, `lib/align.py`, `.preparation/`, `stimuli/manifest.json`, `stimuli/audio/`, `stimuli/tracks/`, `stimuli/rubrics.json`, `config/allocation.json`, `tests/test_materials.py` | Implement preparation against the local engine with isolated scratch storage; validate synthetic assets/allocation first; freeze reviewed research materials later |
-| M3 — experiment core | `server.py`, `experiment.py`, `vad.py`, `storage.py`, `config/experiment.json`, `tests/test_experiment.py`, `tests/test_storage.py` | Implement state machine, continuous recording, one-prompt policy, reference trials, faults and durable records; fake-clock/audio tests verify boundaries |
-| M4 — usable local interface | `index.html`, `researcher.html`, `src/app.js`, `src/controller-client.js`, `src/tanuki-lipsync.js`, `src/body.js`, `src/bands.js`, `src/formants.js`, `src/quality.js`, `model/`, `vendor/`, `asset-provenance.json`, `setup.ps1`, `start.ps1`, `stop.ps1`, `.gitignore` | Copy/reuse renderer assets; adapt to native playback clock; operator ownership, reconnection and accessible UI verified; downloads/data excluded appropriately |
+| M3 — experiment core | iPad: the trial state machine, VAD, pause timer and recorder as JavaScript modules with fake-clock tests. Server: `server.py`, `storage.py`, upload and relay, `config/experiment.json`, `tests/test_storage.py` | Implement state machine, continuous recording, one-prompt policy, reference trials, faults, chunked upload with continuity checks and durable server records; fake-clock/audio tests verify boundaries |
+| M4 — usable local interface | `index.html` (participant iPad), `researcher.html` (second device), `src/app.js`, `src/controller-client.js`, `src/tanuki-lipsync.js`, `src/body.js`, `src/bands.js`, `src/formants.js`, `src/quality.js`, `model/`, `vendor/`, `asset-provenance.json`, setup and start/stop scripts including the local HTTPS certificate, `.gitignore` | Copy/reuse renderer assets; drive them from the page's audio clock; operator ownership, reconnection, the iPad certificate and permission setup, and an accessible UI verified; downloads/data excluded appropriately |
 | M5 — transcription/scoring/export | `transcribe.py`, `analyse_reference.py`, `scoring.py`, `export_results.py`, `tests/test_analysis.py`, `tests/fixtures/` | Offline transcript review, timestamped manual scoring and reference cuts; known-answer fixtures reproduce participant-level calculations |
-| M6 — experimental validation | `VALIDATION.md`, `run.md`, `validation/` | Execute full synthetic 10-story session, timing/echo/completion/failure tests and offline-network check; freeze version and document limitations; participant use requires research approvals/materials |
+| M6 — experimental validation | `VALIDATION.md`, `run.md`, `validation/` | Execute a full synthetic 10-story session on the target iPad, timing/echo/completion/failure tests (including screen lock, backgrounding, page reload and network loss) and the offline-network check; freeze the iPad model, iPadOS and Safari versions and document limitations; participant use requires research approvals/materials |
 | M7 — local conversation feasibility | `llm_client.py`, `config/conversation.json`, `prompts/conversation_ja.txt`, `validation/nemotron.md` | Prove model/runtime compatibility and resource use; text-only Japanese replies first |
 | M8 — voice conversation | `conversation.py`, `conversation.html`, `src/conversation.js`, `tests/test_conversation.py`, `validation/conversation.md` | Add ASR, short reply checks, TTS, interruption and mode separation; verify actual response latency and safety scenarios |
 
@@ -282,6 +299,7 @@ Configuration must record mode, versioned device IDs, detector settings, timing 
 - [ ] Full participant audio survives encouragement overlap; clock/sample mapping and dropped-frame detection are verified.
 - [ ] Actual timing evidence meets predeclared bounds on final hardware; completion suppression is validated at the shortest threshold.
 - [ ] Device loss, disk error, browser disconnect, repeated actions and service crash produce flagged recoverable attempts, not false completion.
+- [ ] On the iPad, screen lock, backgrounding, page reload, an audio interruption and loss of the server connection each produce a flagged attempt; no acknowledged recording chunk is lost, and any unacknowledged chunk that was lost is recorded as a gap with its sample range.
 - [ ] Source audio remains immutable through transcription, reference cuts and scoring; expected unit/participant calculations match fixtures.
 - [ ] Exports distinguish missing, aborted, timeout, deviation and complete outcomes; missing is not zero.
 - [ ] Operator can run a full dry session from documented setup, with internet disconnected and no participant data in repository/web assets/logs.
@@ -305,8 +323,10 @@ Documentation completion is not evidence that any of these software checks have 
 | Full nine-trial schedule and interpretation of six condition orders | Research director/researcher, before allocation freeze | Controller must not invent a counterbalancing scheme |
 | Recall cap origin, completion procedure, event precedence, rearming, early-speech and overlap policies | Research director, informed by M1 | These operational choices affect the experimental manipulation |
 | Primary scoring endpoint, initial-segment cutoff and handling of deviations/no-pause cases | Research director/analyst, before collection | Required for reproducible analysis |
-| Device models, measured timing tolerance and calibration method | Developer + research director, M1/M6 | Hardware feasibility and protocol fidelity are not yet proven |
+| iPad model, iPadOS/Safari version, loudspeaker and microphone (built-in or external), measured timing tolerance and calibration method | Developer + research director, M1/M6 | Hardware feasibility and protocol fidelity are not yet proven on the iPad |
+| The 0.4 data flow: participant audio held temporarily on the iPad and sent over the room network to the local server | Research director/university, before collection | It must match the approved data-flow and consent description |
 | Independent-scoring subset, agreement/adjudication procedure | Research team, before collection | Avoid retrospective selection |
+| How quickly a lost server connection becomes a fault: a short timeout voids trials on brief Wi-Fi drops, which cannot be replayed; a long one lets a completion mark arrive too late to suppress the prompt | Developer + research director, informed by M1/M6 network measurements, before collection | It decides when a trial is lost to the network rather than to the protocol |
 | Data storage, retention, access, backups and withdrawal process | Research director/university, before collection | No invented retention period or anonymization claim |
 | Reconciled ethics/consent description for local processing | Research director, before collection | Supplied drafts still describe external APIs |
 | Nemotron runtime compatibility and later conversation boundaries | Developer + user, M7 | Does not block the experiment release |

@@ -28,7 +28,20 @@ Three levels, deliberately separated by what they actually prove:
 
 ``duplex`` (``--duplex --allow-microphone``)
     Opens the microphone. Needs both flags, and refuses if no input device
-    exists. Nothing in the default or ``--playback`` path records audio.
+    exists. Nothing in the default or ``--playback`` path records audio. PASS
+    means the capture timeline confirms continuity; a host API that gives no
+    device timestamps cannot confirm it and is INCONCLUSIVE, and a drift figure
+    is only reported when the capture is long enough to support one.
+
+``acoustic`` (``--acoustic-onset N --allow-microphone``)
+    Opens the microphone *and* the output, plays N short sharp clicks through
+    the deadline-gated prompt path, and finds each click in the recording. The
+    measured onset is the microphone's timestamped first threshold crossing
+    relative to the eligibility deadline. It still depends on the input
+    stream's own timestamps (the ADC latency the driver reports) and on the
+    speaker-to-microphone distance (about 3 ms per metre), which this setup
+    cannot separate; an electrical loopback reference would be needed for
+    that. The recording is held in a temporary directory and deleted.
 """
 
 from __future__ import annotations
@@ -41,6 +54,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -78,7 +92,31 @@ from timing import (  # noqa: E402
 )
 
 PASS, FAIL, NOT_RUN, BLOCKED = "PASS", "FAIL", "NOT_RUN", "BLOCKED"
+#: Ran, but the evidence cannot support a pass or a fail - for example a
+#: capture whose timing basis could not have seen a lost block.
+INCONCLUSIVE = "INCONCLUSIVE"
 INCOMPLETE = "INCOMPLETE"
+
+#: Shortest capture over which a drift figure is reported. Block timestamps
+#: jitter by a few milliseconds, which over 2 s alone is >1000 ppm of
+#: apparent drift; over 10 s it is a few hundred, still only an upper bound.
+DRIFT_MIN_CAPTURE_S = 10.0
+
+
+def verdict(counts: dict[str, int]) -> str:
+    """The report's overall verdict from its status counts.
+
+    A report containing NOT_RUN, INCONCLUSIVE or BLOCKED checks is not a
+    pass. Stamping "PASS" on one invites exactly the misreading
+    EGM_WORKFLOW.md section 6 forbids: missing evidence is not evidence.
+    """
+    if counts.get(FAIL):
+        return FAIL
+    if counts.get(BLOCKED):
+        return BLOCKED
+    if counts.get(NOT_RUN) or counts.get(INCONCLUSIVE):
+        return INCOMPLETE
+    return PASS
 
 
 def _result(name: str, status: str, detail: str, **data) -> dict:
@@ -275,11 +313,8 @@ def playback_check(*, seconds: float = 1.0, amplitude: float = 0.08,
         else:
             out.append(_result("callback_cadence", FAIL,
                                f"only {len(entries)} callbacks observed"))
-        out.append(_result(
-            "acoustic_onset", NOT_RUN,
-            "no acoustic reference channel: audible onset is an estimate from "
-            "the device latency report, not a measurement. Needs a microphone "
-            "or loopback capture of the output (goal.md section 7)."))
+        # The onset above is an estimate from the device latency report; the
+        # report's single acoustic_onset entry says how to measure it.
     finally:
         player.stop("bench_complete")
         player.close()
@@ -534,37 +569,408 @@ def commit_distribution(*, trials: int = 30, device=None,
     return out
 
 
+def _capture_verdict(integrity: dict) -> tuple[str, str]:
+    """PASS only for a capture the timeline confirms continuous (R-cap-1).
+
+    Frames alone are not a pass: the integrity record already says whether a
+    gap, a clock anomaly or an unverifiable timing basis was seen.
+    """
+    if integrity.get("empty") or not integrity.get("frames_written"):
+        return FAIL, "no frames captured"
+    if integrity.get("continuous"):
+        return PASS, "continuous on the device clock"
+    if not integrity.get("continuity_supported_by_basis"):
+        basis = integrity.get("gap_basis")
+        what = ("this host API gave no device timestamps"
+                if basis == "callback_time" else
+                "only some blocks carried device timestamps")
+        return INCONCLUSIVE, (
+            f"continuity cannot be confirmed: {what} "
+            f"(basis {basis}), so a loss under "
+            f"{integrity.get('undetectable_gap_s', 0) * 1000:.0f} ms is "
+            f"invisible; use a WASAPI input")
+    reasons = []
+    if integrity.get("gaps"):
+        reasons.append(f"{len(integrity['gaps'])} gap(s), "
+                       f"~{integrity.get('frames_lost_estimate', 0)} frames "
+                       f"estimated lost")
+    if integrity.get("clock_anomalies"):
+        jumps = [abs(a.get("jump_s", 0.0)) * 1000
+                 for a in integrity["clock_anomalies"]
+                 if isinstance(a, dict)]
+        reasons.append(f"{len(integrity['clock_anomalies'])} clock anomal"
+                       f"{'y' if len(integrity['clock_anomalies']) == 1 else 'ies'}"
+                       + (f" (largest {max(jumps):.1f} ms)" if jumps else ""))
+    if not integrity.get("all_frames_persisted"):
+        reasons.append("not every frame reached the file")
+    return FAIL, "not continuous: " + "; ".join(reasons or ["see integrity"])
+
+
+def _drift_report(integrity: dict, captured_s: float) -> tuple[float | None, str]:
+    """The drift figure, or why none is reported (R-cap-3)."""
+    if integrity.get("gap_basis") != "device_clock":
+        return None, "drift not reported: no device timestamps"
+    if captured_s < DRIFT_MIN_CAPTURE_S:
+        return None, (f"drift not reported: {captured_s:.1f} s captured, "
+                      f"{DRIFT_MIN_CAPTURE_S:.0f} s needed for a meaningful "
+                      f"figure")
+    ppm = integrity.get("drift_ppm")
+    if ppm is None:
+        return None, "drift not reported: no rate baseline"
+    return ppm, f"drift {ppm:+.0f} ppm over {captured_s:.1f} s (an upper bound)"
+
+
 def duplex_check(*, allow_microphone: bool, seconds: float = 2.0,
-                 input_device=None) -> list[dict]:
+                 input_device=None, backend=None, clock=None,
+                 sleep: Callable[[float], None] = time.sleep,
+                 inventory_fn: Callable[[], dict] = inventory) -> list[dict]:
     if not allow_microphone:
         return [_result("duplex_capture", BLOCKED,
                         "live microphone capture needs --allow-microphone; "
                         "not run")]
-    info = inventory()
-    if input_device is None and not info.get("default_capture_available"):
-        return [_result("duplex_capture", BLOCKED,
-                        "no default input device; pass --input-device to use "
-                        "one of: " + ", ".join(info.get("input_devices", []))
-                        if info.get("capture_possible") else
-                        "no input-capable device: "
-                        + "; ".join(info.get("warnings", [])))]
-    clock = MonotonicClock()
+    if backend is None:
+        info = inventory_fn()
+        if input_device is None and not info.get("default_capture_available"):
+            return [_result("duplex_capture", BLOCKED,
+                            "no default input device; pass --input-device to "
+                            "use one of: "
+                            + ", ".join(info.get("input_devices", []))
+                            if info.get("capture_possible") else
+                            "no input-capable device: "
+                            + "; ".join(info.get("warnings", [])))]
+    clock = clock or MonotonicClock()
     ledger = TimingLedger(clock=clock)
-    backend = SoundDeviceBackend(clock)
+    backend = backend or SoundDeviceBackend(clock)
     with tempfile.TemporaryDirectory() as tmp:
         rec = ContinuousRecorder(Path(tmp) / "duplex.wav", backend=backend,
                                  clock=clock, samplerate=CAPTURE_RATE,
                                  blocksize=DEFAULT_BLOCKSIZE, ledger=ledger,
                                  device=input_device)
         rec.start()
-        time.sleep(seconds)
+        sleep(seconds)
         result = rec.finalize()
+    integrity = result.integrity
+    status, why = _capture_verdict(integrity)
+    captured_s = result.frames / CAPTURE_RATE
+    drift, drift_text = _drift_report(integrity, captured_s)
     return [_result(
-        "duplex_capture", PASS if result.frames else FAIL,
-        f"{result.frames} frames captured, gaps="
-        f"{len(result.integrity['gaps'])}, drift_ppm="
-        f"{result.integrity['drift_ppm']}",
-        integrity=result.integrity)]
+        "duplex_capture", status,
+        f"{result.frames} frames ({captured_s:.2f} s of {seconds:.1f} s "
+        f"requested); {why}; {drift_text}",
+        requested_s=seconds, captured_s=captured_s, drift_ppm_reported=drift,
+        integrity=integrity)]
+
+
+# --- acoustic onset -------------------------------------------------------------
+
+def click_clip(*, duration: float = 0.02, freq: float = 2000.0,
+               amplitude: float = 0.3, lead_silence: float = 0.010,
+               samplerate: int = CAPTURE_RATE) -> audio_io.Clip:
+    """A burst that starts at full level, for onset timing.
+
+    ``tone_clip`` fades in over 5 ms, which is right for a bench tone and
+    wrong for timing: a threshold crossing would land somewhere inside the
+    fade depending on the microphone gain. Only the end is faded.
+    """
+    lead = int(round(lead_silence * samplerate))
+    body = int(round(duration * samplerate))
+    t = np.arange(body, dtype=np.float64) / samplerate
+    # Cosine phase: the first sample is already at full amplitude.
+    wave_f = np.cos(2 * np.pi * freq * t) * amplitude
+    fade = min(int(0.005 * samplerate), body // 2)
+    if fade > 0:
+        wave_f[-fade:] *= np.linspace(1.0, 0.0, fade)
+    samples = np.zeros((lead + body, 1), np.int16)
+    samples[lead:, 0] = (wave_f * 32767).astype(np.int16)
+    return audio_io._clip_from_array("acoustic-click", samples, samplerate)
+
+
+def detect_onset(samples: np.ndarray, *, noise: tuple[int, int],
+                 search: tuple[int, int], k: float = 8.0,
+                 floor: float = 300.0,
+                 sustain: int = 96) -> tuple[int | None, float]:
+    """First sample in ``search`` where the click starts and keeps going.
+
+    The threshold is ``k`` times the RMS of the ``noise`` window, but never
+    below ``floor`` (int16 units), so a near-silent room does not set it at the
+    level of the noise itself. A crossing only counts if at least a quarter
+    of the next ``sustain`` samples (2 ms at 48 kHz) exceed half the
+    threshold: the click is 20 ms long, while a tap or a click of the room is
+    not, and the first wired run had such transients trigger before the click
+    (2026-11-22).
+    Returns the index (or ``None``) and the threshold used.
+    """
+    x = np.abs(samples.astype(np.float64).reshape(-1))
+    n0, n1 = max(0, noise[0]), max(0, min(noise[1], x.size))
+    rms = float(np.sqrt(np.mean(x[n0:n1] ** 2))) if n1 > n0 else 0.0
+    threshold = max(k * rms, floor)
+    s0, s1 = max(0, search[0]), min(search[1], x.size)
+    if s1 <= s0:
+        return None, threshold
+    for hit in np.nonzero(x[s0:s1] > threshold)[0]:
+        i = int(s0 + hit)
+        window = x[i:i + sustain]
+        # A sine at or above the threshold spends about two thirds of its
+        # time above half of it; a loud 0.2 ms tap covers a tenth of the
+        # window. RMS was fooled by a loud tap.
+        if window.size == sustain and \
+                float(np.mean(window > 0.5 * threshold)) >= 0.25:
+            return i, threshold
+    return None, threshold
+
+
+#: A click detected more than this *earlier* than the run's median residual
+#: is a suspect: a room transient that crossed the threshold before the click.
+#: The real path is stable to a few ms (2026-11-22: 17 of 20 clicks within
+#: 5 ms of each other). A *late* outlier is a real observation - an HDMI
+#: resync, say - and stays in the distribution and its maximum (R08-F02).
+SUSPECT_RESIDUAL_MS = 15.0
+
+#: Detection windows relative to the eligibility deadline ``d``. The search
+#: opens before ``d`` so that a detection mapped earlier than the commit - a
+#: physically impossible onset, from early input timestamps or a transient -
+#: is seen and flagged rather than clamped to the window start (R08-F03).
+#: The noise window ends before the search opens.
+NOISE_WINDOW_S = (-0.120, -0.055)
+SEARCH_FROM_S = -0.050
+
+
+def _read_wav(path: Path) -> np.ndarray:
+    import wave
+    with wave.open(str(path), "rb") as w:
+        data = w.readframes(w.getnframes())
+        ch = w.getnchannels()
+    return np.frombuffer(data, dtype=np.int16).reshape(-1, ch)[:, 0]
+
+
+def acoustic_onset_check(*, allow_microphone: bool, trials: int,
+                         device=None, input_device=None,
+                         blocksize: int = DEFAULT_BLOCKSIZE,
+                         amplitude: float = 0.3, gap_s: float = 0.4,
+                         target_ms: float = 100.0,
+                         backend=None, clock=None,
+                         sleep: Callable[[float], None] = time.sleep
+                         ) -> list[dict]:
+    """Measure when each prompt click is heard, through the microphone."""
+    if not allow_microphone:
+        return [_result("acoustic_onset", BLOCKED,
+                        "the acoustic measurement records the microphone; it "
+                        "needs --allow-microphone")]
+    clock = clock or MonotonicClock()
+    backend = backend or SoundDeviceBackend(clock)
+    click = click_clip(amplitude=amplitude, samplerate=CAPTURE_RATE)
+    rows: list[dict] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        rec = ContinuousRecorder(Path(tmp) / "acoustic.wav", backend=backend,
+                                 clock=clock, samplerate=CAPTURE_RATE,
+                                 blocksize=blocksize, device=input_device)
+        player = OutputPlayer(backend=backend, clock=clock,
+                              samplerate=CAPTURE_RATE, blocksize=blocksize,
+                              device=device)
+        rec.start()
+        try:
+            player.open()
+        except Exception:
+            rec.finalize(reason="output_open_failed")
+            raise
+        try:
+            sleep(0.5)                      # both streams settle
+            for i in range(trials):
+                probe = run_commit_probe(player, click, f"acoustic-{i}",
+                                         clock=clock, sleep=sleep,
+                                         threshold_s=0.5)
+                cand = probe.candidate
+                rows.append({
+                    "trial": i, "outcome": probe.outcome,
+                    "deadline": probe.deadline,
+                    "committed_at": cand.committed_at,
+                    "estimated_onset": (cand.audible_onset.seconds
+                                        if cand.audible_onset else None),
+                })
+                if not probe.player_reusable:
+                    break
+                sleep(gap_s)                # let the room go quiet again
+            sleep(0.3)
+        finally:
+            player.close()
+            result = rec.finalize()
+        samples = _read_wav(Path(result.path)) if result.frames else \
+            np.zeros(0, np.int16)
+
+    integrity = result.integrity
+    timeline = rec.timeline
+    lead_ms = (click.leading_silence_s or 0.0) * 1000
+    for row in rows:
+        row.update(measured_onset=None, threshold=None, suspect=False,
+                   suspect_reason=None, residual_ms=None)
+        if row["committed_at"] is None or not result.frames:
+            continue
+        d = row["deadline"]
+        est_delay = ((row["estimated_onset"] - d)
+                     if row["estimated_onset"] is not None else 0.0)
+        noise = (timeline.time_to_sample(d + NOISE_WINDOW_S[0])[0],
+                 timeline.time_to_sample(d + NOISE_WINDOW_S[1])[0])
+        search = (timeline.time_to_sample(d + SEARCH_FROM_S)[0],
+                  timeline.time_to_sample(d + max(0.6, 3 * est_delay))[0])
+        idx, threshold = detect_onset(samples, noise=noise, search=search)
+        row["threshold"] = threshold
+        if idx is None:
+            continue
+        row["measured_onset"] = timeline.sample_to_time(idx)
+        if row["estimated_onset"] is not None:
+            row["residual_ms"] = (row["measured_onset"]
+                                  - row["estimated_onset"]) * 1000
+        # The click's body cannot sound before the commit that put the clip
+        # in the device buffer plus the clip's own leading silence, and a
+        # detection on the first sample of the window was already loud when
+        # the window opened. Neither is a measured onset (R08-F03, R09-F01).
+        if idx <= search[0]:
+            row.update(suspect=True, suspect_reason="at_window_start")
+        elif row["measured_onset"] < row["committed_at"] + lead_ms / 1000:
+            row.update(suspect=True, suspect_reason="before_clip_body")
+
+    requested = trials
+    outcomes: dict[str, int] = {}
+    for r in rows:
+        outcomes[r["outcome"]] = outcomes.get(r["outcome"], 0) + 1
+    committed = [r for r in rows if r["committed_at"] is not None]
+    found = [r for r in committed if r["measured_onset"] is not None]
+    # goal.md section 7's target includes "no unintended early trigger". A
+    # commit before its deadline is a controller fact, measured without the
+    # microphone, so it is counted over every committed trial and fails the
+    # target on every path, detected or not (R09-F02, R10-F01).
+    early_commits = sum(1 for r in committed
+                        if r["committed_at"] < r["deadline"])
+    early_trigger = (f"early trigger: {early_commits} commit(s) before the "
+                     f"deadline")
+    out: list[dict] = []
+    # Every requested trial must have run, committed and finished. A stuck
+    # probe ends the run early and a timed-out one never played; both are
+    # playback failures this tool exists to surface, not a smaller sample
+    # (R08-F01). Same rule as commit_distribution.
+    shortfall = []
+    if len(rows) < requested:
+        shortfall.append(f"only {len(rows)} of {requested} trials ran")
+    if outcomes.get(PROBE_STUCK):
+        shortfall.append(f"{outcomes[PROBE_STUCK]} stuck")
+    if len(committed) < len(rows):
+        shortfall.append(f"{len(rows) - len(committed)} never committed")
+    detect_status = (PASS if not shortfall and committed
+                     and len(found) == len(committed) else FAIL)
+    detail = (f"click found in {len(found)} of {len(committed)} committed "
+              f"trials; {requested} requested; outcomes "
+              + ", ".join(f"{k}={v}" for k, v in sorted(outcomes.items())))
+    if shortfall:
+        detail += " - " + "; ".join(shortfall)
+    elif detect_status != PASS:
+        detail += (" - check the microphone is near the speaker and the "
+                   "volume is up")
+    out.append(_result("acoustic_onset_detection", detect_status, detail,
+                       requested_trials=requested, outcomes=outcomes,
+                       trials=rows))
+    if not found:
+        if early_commits:
+            out.append(_result(
+                "meets_candidate_onset_target_acoustic", FAIL,
+                early_trigger + "; no click detected to measure the onset",
+                early_commits=early_commits))
+        return out
+
+    # Early outliers relative to the plausible detections only.
+    plausible = [r["residual_ms"] for r in found
+                 if not r["suspect"] and r["residual_ms"] is not None]
+    centre = statistics.median(plausible) if plausible else None
+    for r in found:
+        if (not r["suspect"] and centre is not None
+                and r["residual_ms"] is not None
+                and r["residual_ms"] < centre - SUSPECT_RESIDUAL_MS):
+            r.update(suspect=True, suspect_reason="early_outlier")
+    kept = [r for r in found if not r["suspect"]]
+    suspects = [r for r in found if r["suspect"]]
+    cap_status, cap_why = _capture_verdict(integrity)
+    dist_status = (PASS if cap_status == PASS and detect_status == PASS
+                   and not suspects and kept else INCONCLUSIVE)
+    suspect_text = ("; suspect detection(s) left out: " + ", ".join(
+        f"trial {r['trial']} {r['suspect_reason']} "
+        f"{(r['measured_onset'] - r['deadline']) * 1000:+.1f} ms"
+        for r in suspects) if suspects else "")
+    cap_text = "" if cap_status == PASS else f"; capture {cap_why}"
+    if not kept:
+        out.append(_result(
+            "acoustic_onset_distribution", INCONCLUSIVE,
+            "no plausible detection" + suspect_text + cap_text,
+            suspect_detections=len(suspects), capture_integrity=integrity,
+            method="measured_microphone_loopback"))
+        out.append(_result(
+            "meets_candidate_onset_target_acoustic",
+            FAIL if early_commits else INCONCLUSIVE,
+            (early_trigger + "; " if early_commits else "")
+            + "no measured onset to compare with the target",
+            early_commits=early_commits))
+        return out
+
+    def ms(values):
+        return [v * 1000 for v in values]
+
+    measured = ms(r["measured_onset"] - r["deadline"] for r in kept)
+    residual = [r["residual_ms"] for r in kept if r["residual_ms"] is not None]
+    commit_ms = ms(r["committed_at"] - r["deadline"] for r in kept)
+    post_commit = ms(r["measured_onset"] - r["committed_at"] for r in kept)
+    med = statistics.median(measured)
+    p95 = _p95(measured)
+    # A sound measured before the deadline is microphone evidence (R09-F02).
+    early_onsets = sum(1 for v in measured if v < 0)
+    out.append(_result(
+        "acoustic_onset_distribution", dist_status,
+        f"n={len(measured)} measured onset of the click after the deadline: "
+        f"median {med:.1f} ms, p95 {p95:.1f} ms, min {min(measured):.1f} ms, "
+        f"max {max(measured):.1f} ms; early: {early_onsets} sound(s) and "
+        f"{early_commits} commit(s) before the deadline "
+        f"(the click has {lead_ms:.0f} ms of leading silence; net of it, "
+        f"median {med - lead_ms:.1f} ms, p95 {p95 - lead_ms:.1f} ms). "
+        f"Components, medians: commit delay "
+        f"{statistics.median(commit_ms):.1f} ms, commit to sound "
+        f"{statistics.median(post_commit):.1f} ms. Measured minus "
+        f"device-latency estimate: median {statistics.median(residual):+.1f} "
+        f"ms, range {min(residual):+.1f}..{max(residual):+.1f} ms. "
+        f"Microphone path, including its own timestamp error and the "
+        f"acoustic distance" + suspect_text + cap_text,
+        measured_onset_ms=measured, residual_vs_estimate_ms=residual,
+        commit_delay_ms=commit_ms, commit_to_sound_ms=post_commit,
+        clip_lead_ms=lead_ms, suspect_detections=len(suspects),
+        early_commits=early_commits, early_onsets=early_onsets,
+        capture_integrity=integrity,
+        method="measured_microphone_loopback"))
+    # The target verdict is only as good as the distribution behind it
+    # (R08-F02): a PASS or FAIL from an INCONCLUSIVE distribution would
+    # outrank the evidence. An early commit fails it regardless, because
+    # that does not depend on the microphone at all. A kept sound before the
+    # deadline needs one: it is after its commit plus the lead, or it would
+    # be a before_clip_body suspect, so the commit was more than the lead
+    # early. It is counted and printed, and judged through the commit.
+    early_text = ""
+    if early_commits:
+        target_status = FAIL
+        early_text = (f"; {early_trigger}, {early_onsets} sound(s) measured "
+                      f"before it")
+    elif dist_status != PASS:
+        target_status = INCONCLUSIVE
+    else:
+        target_status = PASS if p95 <= target_ms else FAIL
+    out.append(_result(
+        "meets_candidate_onset_target_acoustic", target_status,
+        f"measured p95 onset delay {p95:.1f} ms vs the {target_ms:.0f} ms "
+        f"candidate target, which also requires no early trigger (a "
+        f"proposal, not a research-approved tolerance)" + early_text
+        + ("" if dist_status == PASS or early_commits else
+           "; not judged, the distribution is inconclusive")))
+    return out
+
+
+def _p95(values: list[float]) -> float:
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1,
+                       max(0, int(round(0.95 * (len(ordered) - 1)))))]
 
 
 # --- main ---------------------------------------------------------------------
@@ -584,8 +990,13 @@ def main(argv=None) -> int:
                     help="open the microphone (also needs --allow-microphone)")
     ap.add_argument("--allow-microphone", action="store_true",
                     help="explicit consent to record from the live microphone")
-    ap.add_argument("--seconds", type=float, default=1.0,
-                    help="test tone length for --playback")
+    ap.add_argument("--seconds", type=float, default=None,
+                    help="test tone length for --playback (default 1 s) and "
+                         "capture length for --duplex (default 2 s; 10 s or "
+                         "more for a drift figure)")
+    ap.add_argument("--acoustic-onset", type=int, default=0, metavar="N",
+                    help="play N clicks and time them through the microphone "
+                         "(also needs --allow-microphone)")
     ap.add_argument("--blocksize", type=int, default=DEFAULT_BLOCKSIZE)
     ap.add_argument("--device", default=None,
                     help="output device index or name for --playback")
@@ -614,7 +1025,8 @@ def main(argv=None) -> int:
             trials=args.commit_trials, device=device, blocksize=args.blocksize))
     if args.playback:
         report["checks"].extend(playback_check(
-            seconds=args.seconds, device=device, blocksize=args.blocksize))
+            seconds=args.seconds if args.seconds is not None else 1.0,
+            device=device, blocksize=args.blocksize))
     else:
         report["checks"].append(_result(
             "playback_stream", NOT_RUN,
@@ -622,27 +1034,29 @@ def main(argv=None) -> int:
     input_device = args.input_device
     if input_device is not None and str(input_device).lstrip("-").isdigit():
         input_device = int(input_device)
-    report["checks"].extend(duplex_check(allow_microphone=args.allow_microphone,
-                                         input_device=input_device)
-                            if args.duplex else
-                            [_result("duplex_capture", NOT_RUN,
-                                     "run with --duplex --allow-microphone")])
+    report["checks"].extend(duplex_check(
+        allow_microphone=args.allow_microphone, input_device=input_device,
+        seconds=args.seconds if args.seconds is not None else 2.0)
+        if args.duplex else
+        [_result("duplex_capture", NOT_RUN,
+                 "run with --duplex --allow-microphone")])
+    if args.acoustic_onset:
+        report["checks"].extend(acoustic_onset_check(
+            allow_microphone=args.allow_microphone,
+            trials=args.acoustic_onset, device=device,
+            input_device=input_device, blocksize=args.blocksize))
+    else:
+        report["checks"].append(_result(
+            "acoustic_onset", NOT_RUN,
+            "no acoustic measurement: every onset figure above is an "
+            "estimate from the device latency report (goal.md section 7). "
+            "Run with --acoustic-onset N --allow-microphone"))
 
     counts: dict[str, int] = {}
     for check in report["checks"]:
         counts[check["status"]] = counts.get(check["status"], 0) + 1
     report["summary"] = counts
-    # A report containing NOT_RUN or BLOCKED checks is not a pass. Stamping
-    # "PASS" on one invites exactly the misreading EGM_WORKFLOW.md section 6
-    # forbids: missing evidence is not evidence.
-    if counts.get(FAIL):
-        report["verdict"] = FAIL
-    elif counts.get(BLOCKED):
-        report["verdict"] = BLOCKED
-    elif counts.get(NOT_RUN):
-        report["verdict"] = INCOMPLETE
-    else:
-        report["verdict"] = PASS
+    report["verdict"] = verdict(counts)
 
     text = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:

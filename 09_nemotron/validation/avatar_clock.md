@@ -135,11 +135,19 @@ other two came from review R05:
 - **An output stall.** The snapshots can be fresh while the audio clock behind
   them has stopped, so the adapter's own staleness fault cannot see it. If a
   loaded clip (starting, playing or in its tail) gets no output callback for
-  longer than `OutputPlayer.stall_bound_s` - the larger of four blocks, twice
-  the reported latency and 50 ms, well under the adapter's 250 ms - the
-  controller publishes not-playing with `ended_reason: "output_stall_fault"`,
-  which the adapter stops on as a fault, and records one fatal
-  `output_stalled` fault for the clip (R06-F02).
+  longer than `OutputPlayer.stall_bound_s`, the controller publishes
+  not-playing with `ended_reason: "output_stall_fault"`. The adapter stops on
+  that as a fault, and the controller records one fatal `output_stalled`
+  fault for the clip (R06-F02).
+  - The bound is the larger of four blocks, twice the reported latency and
+    50 ms. That is 50 ms on the configured WASAPI device, but 360 ms on MME
+    and 480 ms on DirectSound, longer than the adapter's 250 ms; the
+    preflight warns then (R07-F04).
+  - The stall stays published for that clip even if callbacks resume
+    (R07-F02).
+  - A tail normally ends inside the bound. It can outlast the bound only
+    when the per-block offset exceeds the reported latency, and a test
+    covers that case (R07-F01).
 
 ## Executed checks
 
@@ -182,7 +190,14 @@ python tools/verify_snapshot.py --baseline
 | §12 snapshot provenance verifiable, as a closure | `tools/verify_snapshot.py --baseline`; `tests/test_snapshot.py`, including the exit status for an unexpected file (R06-F05c) | PASS |
 | the cross-language fixture matches the current controller (R05-F07) | `test_the_committed_position_trace_matches_the_current_controller` | PASS |
 
-**32 JavaScript tests, 190 Python tests — 222 total, all passing.**
+| the stall reason the controller publishes is a fault stop, read from `audio_io.py` itself (R07-F01) | JS `the controller's stall reason, read from audio_io.py, is a fault stop` | PASS |
+| the stall bound is pinned, and under the stale limit on WASAPI (R07-F01) | `test_the_stall_bound_is_pinned_and_under_the_adapter_stale_limit` | PASS |
+| a stall in the audible tail is a fault (R07-F01) | `test_a_stall_in_the_audible_tail_is_a_fault` | PASS |
+| a stall stays latched after callbacks resume (R07-F02) | `test_a_stall_stays_latched_after_callbacks_resume` | PASS |
+| an armed clip is not driven by a newer clip's position (R07-F03) | JS `with its generation armed, a newer clip playing before any snapshot of the armed one is superseded` | PASS |
+
+**34 JavaScript tests, 231 Python tests — 265 total, all passing** (re-run
+for `M1-fixes-003`, 2026-11-22).
 
 Every test added for an R05 finding was also run against the code with that
 fix reverted, in a scratch copy, and failed there; the reverts and their
@@ -224,7 +239,7 @@ and been wrong together.
 | Item | Status | Why |
 |---|---|---|
 | Visual synchronisation against real speech | **NOT_RUN** | Needs audio playing against the rendered mouth and a human or a camera judging it. `goal.md` §7 explicitly says this needs bench verification and that energy-aligned tracks do not establish phoneme timing |
-| Acoustic onset, anywhere | **NOT_RUN** | No acoustic reference channel exists; this PC has no input device |
+| Acoustic onset | **Measured on one output, without an electrical reference** | A wired microphone was attached on 2026-11-22; the microphone-loopback results, and why they are not yet a calibrated measurement (HW-1, HW-2), are in `validation/hardware_2026-11-22.md` |
 | The adapter against the real renderer | **NOT_RUN** | `tools/avatar_clock_check.html` exists for exactly this and has **not been opened**. It needs an operator with a browser; it loads the model, drives it through a replayed trace, and checks that the mouth moves, closes on stop and closes on a stale clock. It plays no audio |
 | The real transport | **NOT_RUN** | There is no server yet (M3/M4). Snapshots came from a file, not a socket, so transport latency and its jitter are uncharacterised and the stated bias is unquantified |
 | `playTrack` under a real frame loop | **NOT_RUN** | Node tests call `getTime()` directly; `requestAnimationFrame` cadence, tab backgrounding and frame drops are untested |
@@ -254,9 +269,17 @@ and been wrong together.
   real hardware the mouth can lead the sound at clip start by up to one
   block, and the monotonic guard holds it there rather than correcting it.
   That is inside D5's ~12 ms estimator disagreement and the frozen 30 ms lead.
-- The output-stall bound is a second setting that must agree with the
-  adapter's `staleAfterMs` (it must stay well under it), alongside the
-  snapshot cadence. Nothing enforces either relationship yet.
+- The output-stall bound should stay under the adapter's `staleAfterMs`. That
+  holds on WASAPI but not on MME or DirectSound, where the preflight warns
+  (`output_stall_bound`) rather than refusing.
+- Real-device runs did not exercise the stall check, because neither tool
+  polls `position()` (`validation/hardware_2026-11-22.md`).
+- **On this PC's HDMI monitor speaker, the measured onset is 64–88 ms later
+  than the device-latency estimate** that `pre_roll_s` and the audible end
+  are built on. The measurement includes the microphone path's own
+  timestamp error, in unknown proportion (HW-2). On that output the mouth
+  could lead the sound by **up to** that much. Tightening this needs a
+  measured per-output offset.
 - Nothing binds `staleAfterMs` (250 ms) to a required snapshot cadence. The
   fixture publishes every 50 ms; a server publishing much more slowly would
   fault every clip. M3/M4's transport design must state the cadence.
