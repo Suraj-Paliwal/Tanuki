@@ -11,6 +11,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -82,10 +83,45 @@ class ServerTest(unittest.TestCase):
         saved = json.loads((self.out / name).read_text(encoding="utf-8"))
         self.assertEqual(saved["verdict"], "PASS")
         self.assertIn("src/bench/onset.js", saved["server"]["bench_files_sha256"])
-        # A second result in the same second does not overwrite the first.
-        name2 = json.loads(self.post({"kind": "ipad clicks/../x"})[2])["saved"]
-        self.assertNotEqual(name, name2)
-        self.assertEqual(len(list(self.out.iterdir())), 2)
+        # R18-F09: what was served is recorded as served (nothing was fetched
+        # in this test, so nothing is claimed).
+        self.assertEqual(saved["server"]["bench_files_served_sha256"], {})
+        # R17-F06: the server that saved it is identified too.
+        import hashlib
+        self.assertEqual(saved["server"]["server_sha256"],
+                         hashlib.sha256(Path(bench_server.__file__).read_bytes()).hexdigest())
+        # Results saved in the same second do not overwrite each other
+        # (R19-F05: the time is fixed, so this does not depend on timing).
+        from unittest import mock
+        fixed = bench_server.dt.datetime(2026, 12, 1, 7, 0, 0, tzinfo=bench_server.dt.timezone.utc)
+        with mock.patch.object(bench_server, "_now", return_value=fixed):
+            a = json.loads(self.post({"kind": "same"})[2])["saved"]
+            b = json.loads(self.post({"kind": "same"})[2])["saved"]
+        self.assertEqual(a, "20261201T070000Z-same.json")
+        self.assertEqual(b, "20261201T070000Z-same-2.json")
+        self.assertEqual(len(list(self.out.iterdir())), 3)
+
+    def test_served_files_are_digested_as_served(self):
+        """R18-F09: the digest of what the iPad loaded, taken when it was
+        served, travels with the next result."""
+        import hashlib
+        for path in ("/bench/", "/bench/bench.js", "/bench/onset.js"):
+            self.assertEqual(self.req("GET", path)[0], 200)
+        name = json.loads(self.post({"kind": "x"})[2])["saved"]
+        served = json.loads((self.out / name).read_text(encoding="utf-8"))["server"][
+            "bench_files_served_sha256"]
+        routes = bench_server.routes()
+        for path in ("/bench/", "/bench/bench.js", "/bench/onset.js"):
+            self.assertEqual(served[path], hashlib.sha256(routes[path][0].read_bytes()).hexdigest())
+
+    def test_the_server_digest_is_the_one_taken_at_start(self):
+        """R18-F08: recomputing the digest at save time would report an edited
+        file rather than the code that is running."""
+        from unittest import mock
+        with mock.patch.object(bench_server, "SERVER_SHA256", "started-as-this"):
+            name = json.loads(self.post({"kind": "x"})[2])["saved"]
+        saved = json.loads((self.out / name).read_text(encoding="utf-8"))
+        self.assertEqual(saved["server"]["server_sha256"], "started-as-this")
 
     def test_saving_needs_the_token_origin_and_json(self):
         self.assertEqual(self.post({"a": 1}, token="wrong")[0], 403)
@@ -215,9 +251,151 @@ class CertTest(unittest.TestCase):
         self.assertEqual(len(fp.split()), 32)
 
 
+class _TLSBase(unittest.TestCase):
+    """A real TLS server on loopback with a throwaway certificate. No tests
+    of its own, so subclasses do not run each other's."""
+
+    def setUp(self):
+        import ssl
+        self.tmp = tempfile.TemporaryDirectory()
+        self.paths = bench_server.make_certs(Path(self.tmp.name), ["127.0.0.1"], ["localhost"])
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(self.paths["crt"], self.paths["key"])
+        self.httpd = bench_server.make_server(bind="127.0.0.1", port=0, hosts=["x"], token="t",
+                                              out=Path(self.tmp.name) / "o", tls=tls,
+                                              quiet=True, read_timeout=1.0)
+        self.port = self.httpd.server_address[1]
+        self.host = f"127.0.0.1:{self.port}"
+        self.httpd.RequestHandlerClass.cfg["hosts"] = {self.host}
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.tmp.cleanup()
+
+    def get(self):
+        import ssl
+        import urllib.request
+        cli = ssl.create_default_context(cafile=str(self.paths["ca_crt"]))
+        with urllib.request.urlopen(f"https://{self.host}/bench/", context=cli, timeout=5) as r:
+            return r.read()
+
+
+
+class TLSServerTest(_TLSBase):
+    def test_an_idle_connection_is_dropped_by_the_handshake_timeout_and_logged(self):
+        """R16-F02: without the handshake timeout an idle socket held a
+        thread for ever. The failure is also logged, not dropped silently."""
+        import io
+        import socket
+        import time
+        from unittest import mock
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err):
+            s = socket.create_connection(("127.0.0.1", self.port))
+            s.settimeout(10)
+            t0 = time.monotonic()
+            data = s.recv(1024)                 # the server closes: b""
+            elapsed = time.monotonic() - t0
+            s.close()
+            time.sleep(0.2)
+        self.assertEqual(data, b"")
+        self.assertLess(elapsed, 4.0)
+        self.assertIn("tls handshake failed from 127.0.0.1", err.getvalue())
+
+    def test_served_tls_sockets_are_closed_not_left_to_the_collector(self):
+        """R16-F03: each good request used to leave an unclosed SSL socket."""
+        import gc
+        import warnings
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ResourceWarning)
+            for _ in range(5):
+                self.assertIn(b"iPad audio bench", self.get())
+            time.sleep(0.3)
+            gc.collect()
+        unclosed = [w for w in caught if issubclass(w.category, ResourceWarning)
+                    and "SSLSocket" in str(w.message)]
+        self.assertEqual(unclosed, [])
+
+
+class CAPageTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        paths = bench_server.make_certs(Path(self.tmp.name), ["127.0.0.1"], ["localhost"])
+        self.ca = paths["ca_crt"]
+        self.httpd = bench_server.make_ca_server(bind="127.0.0.1", port=0, ca_path=self.ca,
+                                                 read_timeout=1.0)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.tmp.cleanup()
+
+    def req(self, method, path):
+        from unittest import mock
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        with mock.patch.object(sys, "stderr", new=__import__("io").StringIO()):
+            c.request(method, path)
+            r = c.getresponse()
+            body = r.read()
+        c.close()
+        return r.status, r.getheader("Content-Type"), body
+
+    def test_it_serves_only_the_page_and_the_certificate(self):
+        """R17-F08: the unprotected page hands out nothing else."""
+        status, ctype, body = self.req("GET", "/ca.crt")
+        self.assertEqual(status, 200)
+        self.assertEqual(ctype, "application/x-x509-ca-cert")
+        self.assertEqual(body, self.ca.read_bytes())
+        self.assertEqual(self.req("GET", "/")[0], 200)
+        for path in ("/bench/", "/bench/bench.js", "/ca.key", "/server.key", "/../ca.key"):
+            self.assertEqual(self.req("GET", path)[0], 404, path)
+        self.assertNotEqual(self.req("POST", "/api/result")[0], 200)
+
+    def test_an_idle_connection_is_dropped(self):
+        """R17-F07: the page handler has a read timeout."""
+        import socket
+        s = socket.create_connection(("127.0.0.1", self.port))
+        s.settimeout(10)
+        t0 = time.monotonic()
+        data = s.recv(1024)
+        s.close()
+        self.assertEqual(data, b"")
+        self.assertLess(time.monotonic() - t0, 4.0)
+
+
+class FailingRequestTest(_TLSBase):
+    def test_the_tls_socket_is_closed_when_a_request_fails(self):
+        """R17-F08: the close in finish_request's finally also covers a
+        handler that raises."""
+        import gc
+        import io
+        import warnings
+        from unittest import mock
+
+        def boom(handler):
+            raise RuntimeError("handler failed")
+
+        with warnings.catch_warnings(record=True) as caught, \
+                mock.patch.object(self.httpd.RequestHandlerClass, "do_GET", boom), \
+                mock.patch.object(sys, "stderr", new=io.StringIO()):
+            warnings.simplefilter("always", ResourceWarning)
+            for _ in range(3):
+                with self.assertRaises(Exception):
+                    self.get()
+            time.sleep(0.3)
+            gc.collect()
+        unclosed = [w for w in caught if issubclass(w.category, ResourceWarning)
+                    and "SSLSocket" in str(w.message)]
+        self.assertEqual(unclosed, [])
+
+
 class CliTest(unittest.TestCase):
-    def test_the_ca_download_is_off_unless_asked_for(self):
-        """R14-F06: the unprotected download only runs with --serve-ca."""
+    def run_main(self, argv):
+        """Run main() with both servers stubbed; return (bench made, CA page made)."""
         from unittest import mock
 
         class FakeServer:
@@ -227,15 +405,48 @@ class CliTest(unittest.TestCase):
             def server_close(self):
                 pass
 
-        def run(argv):
-            with tempfile.TemporaryDirectory() as tmp,                     mock.patch.object(bench_server, "CERT_DIR", Path(tmp)),                     mock.patch.object(bench_server, "make_server", return_value=FakeServer()),                     mock.patch.object(bench_server, "make_ca_server") as ca,                     mock.patch("builtins.print"):
-                bench_server.make_certs(Path(tmp), ["127.0.0.1"], ["localhost"])
-                ca.return_value.serve_forever = lambda: None
-                self.assertEqual(bench_server.main(["--ip", "127.0.0.1"] + argv), 0)
-                return ca.called
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(bench_server, "CERT_DIR", Path(tmp)), \
+                mock.patch.object(bench_server, "make_server", return_value=FakeServer()) as bench, \
+                mock.patch.object(bench_server, "make_ca_server", return_value=FakeServer()) as ca, \
+                mock.patch("builtins.print"):
+            bench_server.make_certs(Path(tmp), ["127.0.0.1"], ["localhost"])
+            self.assertEqual(bench_server.main(["--ip", "127.0.0.1"] + argv), 0)
+            return bench, ca
 
-        self.assertFalse(run([]))
-        self.assertTrue(run(["--serve-ca"]))
+    def test_the_ca_download_is_off_unless_asked_for(self):
+        """R14-F06: the unprotected download only runs with --serve-ca, and
+        then it is all that runs: the bench is not served alongside it."""
+        bench, ca = self.run_main([])
+        self.assertTrue(bench.called)
+        self.assertFalse(ca.called)
+        bench, ca = self.run_main(["--serve-ca"])
+        self.assertTrue(ca.called)
+        self.assertFalse(bench.called)
+
+    def test_both_modes_default_to_port_8080(self):
+        """8443 did not reach this machine on the first room network."""
+        bench, _ = self.run_main([])
+        self.assertEqual(bench.call_args.kwargs["port"], 8080)
+        _, ca = self.run_main(["--serve-ca"])
+        self.assertEqual(ca.call_args.kwargs["port"], 8080)
+
+    def test_main_serves_with_a_token_from_make_token(self):
+        """R17-F08: the bench is started with make_token(), not some other token."""
+        from unittest import mock
+        with mock.patch.object(bench_server, "make_token", return_value="fixedtoken23"):
+            bench, _ = self.run_main([])
+        self.assertEqual(bench.call_args.kwargs["token"], "fixedtoken23")
+
+    def test_the_token_has_no_look_alike_characters(self):
+        """A hand-typed 1-for-l lost a whole set of runs on 2026-12-01."""
+        tokens = {bench_server.make_token() for _ in range(200)}
+        self.assertEqual(len(tokens), 200)
+        for t in tokens:
+            self.assertEqual(len(t), 12)
+            self.assertTrue(set(t) <= set(bench_server.TOKEN_ALPHABET))
+        self.assertFalse(set("l1IO0o") & set(bench_server.TOKEN_ALPHABET))
+        self.assertEqual(bench_server.TOKEN_ALPHABET, bench_server.TOKEN_ALPHABET.lower())
 
 
 if __name__ == "__main__":

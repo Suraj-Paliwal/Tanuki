@@ -20,7 +20,7 @@
   #mic.on { color: #fff; background: var(--on); }
   #mic.off { color: var(--muted); border: 1px solid var(--line); }
   label { margin-right: 12px; }
-  input { font: inherit; width: 4.5em; }
+  input { font: inherit; width: 4.5em; max-width: 100%; }
   pre { white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line);
     border-radius: 8px; padding: 10px; font-size: 13px; }
 </style>
@@ -31,6 +31,13 @@
 only the analysis is saved on the server.</p>
 
 <div id="mic" class="off">microphone off</div>
+<p><label>iPad volume for the next run (required, e.g. "16/16", "12/16", "8/16")
+  <input id="volume" type="text" style="width:8em" autocomplete="off"></label><br>
+<label>Notes (optional: Guided Access, iPad position, room)
+  <input id="notes" type="text" style="width:16em" autocomplete="off"></label></p>
+<p>The page cannot read the iPad's volume. Type it before each run (the box
+empties after every run, and a click run will not start without it), and do
+not change the volume during a run.</p>
 <div>
   <button id="start">Start audio and microphone</button>
   <button id="stop">Stop</button>

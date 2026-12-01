@@ -7,7 +7,12 @@ not a JSON object under 2 MB.
 
 Usage:
     python tools/bench_server.py --make-cert        # once per machine/address
+    python tools/bench_server.py --serve-ca         # once: certificate page only
     python tools/bench_server.py                    # serve; prints the iPad URL
+
+Both modes use port 8080 by default. On the first room network tried
+(2026-12-01) port 8443 never reached this machine from the iPad, while 8080
+did; one port for both modes means only one port has to get through.
 
 Safari allows the microphone and AudioWorklet only in a secure context, so
 the iPad must trust the certificate. --make-cert creates a small local
@@ -15,8 +20,8 @@ certificate authority in .bench-cert/ (gitignored) and a server certificate
 for this machine's address. The CA is name-constrained to those addresses, so
 even if its key leaked it could not impersonate other sites to the iPad.
 Install ca.crt on the iPad once and remove the profile when bench work ends.
-The certificate is handed out over plain HTTP only when --serve-ca is given,
-because nothing protects that download: before trusting the profile, compare
+The certificate is handed out over plain HTTP only in --serve-ca mode, which
+serves nothing else, because nothing protects that download: before trusting the profile, compare
 the SHA-256 fingerprint the iPad shows (profile > More Details) with the one
 this server prints. A mismatch means another machine substituted its own CA;
 delete that profile (R14-F06).
@@ -51,6 +56,11 @@ BENCH = ROOT / "tools" / "ipad_bench"
 CERT_DIR = ROOT / ".bench-cert"
 OUT_DIR = ROOT / "validation" / "ipad_runs"
 MAX_BODY = 2 * 1024 * 1024
+#: Digest of this file as it was when the server started: the code that
+#: actually served a run, recorded with each result (R17-F06). Taken at
+#: import, so a later edit on disk does not change what a running server
+#: reports.
+SERVER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 READ_TIMEOUT_S = 10.0   # a client that stops sending mid-body is dropped (R14-F05)
 CERT_DAYS = 397     # Apple rejects TLS server certificates valid for longer than 398 days
 
@@ -76,6 +86,11 @@ def bench_digests(root: Path = ROOT) -> dict[str, str]:
         out[str(src.relative_to(root)).replace("\\", "/")] = \
             hashlib.sha256(src.read_bytes()).hexdigest()
     return out
+
+
+def _now() -> dt.datetime:
+    """The save time; a function so a test can fix it (R19-F05)."""
+    return dt.datetime.now(dt.timezone.utc)
 
 
 def _safe_kind(kind) -> str:
@@ -123,7 +138,13 @@ class BenchHandler(BaseHTTPRequestHandler):
         if route is None:
             return self._send(404, b"not found")
         src, ctype = route
-        return self._send(200, src.read_bytes(), ctype)
+        body = src.read_bytes()
+        # What the iPad was actually given, by path, at the moment it was
+        # served; saved with the next result. A digest taken only at save time
+        # would hide an edit made between load and save (R18-F09).
+        with self.cfg["lock"]:
+            self.cfg["served"][path] = hashlib.sha256(body).hexdigest()
+        return self._send(200, body, ctype)
 
     do_HEAD = do_GET
 
@@ -163,10 +184,12 @@ class BenchHandler(BaseHTTPRequestHandler):
             return self._send(400, b"bad json")
         if not isinstance(data, dict):
             return self._send(400, b"json object only")
-        now = dt.datetime.now(dt.timezone.utc)
+        now = _now()
         data["server"] = {
             "received_utc": now.isoformat(), "host": socket.gethostname(),
-            "client": self.client_address[0], "bench_files_sha256": bench_digests(self.cfg["root"]),
+            "client": self.client_address[0], "server_sha256": SERVER_SHA256,
+            "bench_files_sha256": bench_digests(self.cfg["root"]),
+            "bench_files_served_sha256": dict(self.cfg["served"]),
         }
         out: Path = self.cfg["out"]
         out.mkdir(parents=True, exist_ok=True)
@@ -199,6 +222,18 @@ class TLSThreadingHTTPServer(ThreadingHTTPServer):
                 # not connect at all (2026-12-01).
                 sys.stderr.write(f"tls handshake failed from {client_address[0]}: {exc!r}\n")
                 return
+            try:
+                super().finish_request(request, client_address)
+            finally:
+                # The TLS wrapper is a new socket object; the server's own
+                # shutdown_request() only sees the detached original, so
+                # without this the socket waited for garbage collection
+                # (R16-F03).
+                try:
+                    request.close()
+                except OSError:
+                    pass
+            return
         super().finish_request(request, client_address)
 
 
@@ -209,7 +244,7 @@ def make_server(*, bind: str, port: int, hosts: list[str], token: str,
     scheme = "https" if tls else "http"
     cfg = {"hosts": set(hosts), "origins": {f"{scheme}://{h}" for h in hosts},
            "token": token, "out": out, "root": root, "routes": routes(root),
-           "lock": threading.Lock(), "quiet": quiet}
+           "lock": threading.Lock(), "quiet": quiet, "served": {}}
     # BaseHTTPRequestHandler applies `timeout` to the connection's socket.
     handler = type("Handler", (BenchHandler,), {"cfg": cfg, "timeout": read_timeout})
     httpd = TLSThreadingHTTPServer((bind, port), handler)
@@ -218,7 +253,8 @@ def make_server(*, bind: str, port: int, hosts: list[str], token: str,
     return httpd
 
 
-def make_ca_server(*, bind: str, port: int, ca_path: Path) -> ThreadingHTTPServer:
+def make_ca_server(*, bind: str, port: int, ca_path: Path,
+                   read_timeout: float = READ_TIMEOUT_S) -> ThreadingHTTPServer:
     """Plain-http page that hands out the CA certificate (public data only)."""
     page = (b"<!doctype html><meta charset=utf-8><meta name=viewport "
             b"content='width=device-width,initial-scale=1'><title>Bench Certificate</title>"
@@ -233,6 +269,9 @@ def make_ca_server(*, bind: str, port: int, ca_path: Path) -> ThreadingHTTPServe
             b"<p>Remove the profile when bench work ends.</p>")
 
     class CAHandler(BaseHTTPRequestHandler):
+        # Idle connections are dropped, as on the bench page (R17-F07).
+        timeout = read_timeout
+
         def log_message(self, fmt, *args):
             sys.stderr.write("ca %s %s\n" % (self.address_string(), fmt % args))
 
@@ -321,6 +360,18 @@ def make_certs(out: Path, ips: list[str], names: list[str], *,
     return paths
 
 
+#: Typed by hand on the iPad, so no look-alike characters (l/1, O/0) and no
+#: case. 12 characters from 31 give about 59 bits, ample for a token that
+#: lives for one bench session on the room network. A hand-typed 1-for-l
+#: made every save fail on 2026-12-01.
+TOKEN_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+TOKEN_LENGTH = 12
+
+
+def make_token() -> str:
+    return "".join(secrets.choice(TOKEN_ALPHABET) for _ in range(TOKEN_LENGTH))
+
+
 def fingerprint(crt: Path) -> str:
     """SHA-256 fingerprint of a PEM certificate, as iOS shows it (hex pairs)."""
     from cryptography import x509
@@ -350,11 +401,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ip", help="address the iPad will use (default: the default-route address)")
-    ap.add_argument("--port", type=int, default=8443)
+    ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--serve-ca", action="store_true",
-                    help="also hand out ca.crt over plain http (first install only); "
-                         "check its fingerprint on the iPad before trusting it")
-    ap.add_argument("--ca-port", type=int, default=8080)
+                    help="serve only the certificate page over plain http on --port "
+                         "(first install only); check its fingerprint on the iPad "
+                         "before trusting it")
     ap.add_argument("--make-cert", action="store_true", help="create .bench-cert/ and exit")
     ap.add_argument("--out", type=Path, default=OUT_DIR)
     return ap
@@ -372,6 +423,21 @@ def main(argv=None) -> int:
         print(f"CA SHA-256 fingerprint: {fingerprint(paths['ca_crt'])}")
         return 0
     crt, key = CERT_DIR / "server.crt", CERT_DIR / "server.key"
+    if args.serve_ca:
+        if not (CERT_DIR / "ca.crt").exists():
+            print("no certificate: run with --make-cert first", file=sys.stderr)
+            return 2
+        ca_srv = make_ca_server(bind=ip, port=args.port, ca_path=CERT_DIR / "ca.crt")
+        print(f"certificate page (first time only): http://{ip}:{args.port}/")
+        print(f"  check on the iPad that the CA fingerprint is: {fingerprint(CERT_DIR / 'ca.crt')}")
+        print("  then stop this (Ctrl+C) and start the bench without --serve-ca", flush=True)
+        try:
+            ca_srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            ca_srv.server_close()
+        return 0
     if not crt.exists():
         print("no certificate: run with --make-cert first", file=sys.stderr)
         return 2
@@ -383,15 +449,10 @@ def main(argv=None) -> int:
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(crt, key)
-    token = secrets.token_urlsafe(16)
+    token = make_token()
     hosts = [f"{ip}:{args.port}", f"{names[0]}:{args.port}"]
     httpd = make_server(bind=ip, port=args.port, hosts=hosts, token=token,
                         out=args.out, tls=tls)
-    if args.serve_ca:
-        ca_srv = make_ca_server(bind=ip, port=args.ca_port, ca_path=CERT_DIR / "ca.crt")
-        threading.Thread(target=ca_srv.serve_forever, daemon=True).start()
-        print(f"certificate page (first time only): http://{ip}:{args.ca_port}/")
-        print(f"  check on the iPad that the CA fingerprint is: {fingerprint(CERT_DIR / 'ca.crt')}")
     print(f"bench on the iPad:                  https://{ip}:{args.port}/bench/?t={token}")
     print(f"results are saved in {args.out}; Ctrl+C stops the server", flush=True)
     try:

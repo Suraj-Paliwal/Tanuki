@@ -54,8 +54,11 @@ function environment() {
 async function startAudio() {
   // This tap is the user gesture Safari needs to start audio (goal.md 5).
   try {
-    ctx = new AudioContext({ latencyHint: 'interactive' });
-    ctx.onstatechange = () => note('context_' + ctx.state);
+    const c = new AudioContext({ latencyHint: 'interactive' });
+    ctx = c;
+    // Name the event from this context, not the global one, which Stop may
+    // already have cleared; a close after Stop is then logged too (R16-F01).
+    c.onstatechange = () => note('context_' + c.state);
     await ctx.resume();
     stream = await navigator.mediaDevices.getUserMedia({ audio: {
       echoCancellation: false, noiseSuppression: false, autoGainControl: false,
@@ -163,8 +166,21 @@ async function endRun(run) {
   };
 }
 
+/** What the operator typed for this run. The page cannot read the iPad's
+ * volume, and on 2026-12-01 runs at different volumes could not be told
+ * apart afterwards. A click run needs the volume; a capture records it. */
+function operatorNote() {
+  return { volume: $('volume').value.trim(), notes: $('notes').value.trim() };
+}
+
 async function runClicks(mode) {
   if (busy || !ctx) return;
+  const operator = operatorNote();
+  if (!operator.volume) {
+    log('type the iPad volume first (for example 16/16); the run did not start');
+    $('volume').focus();
+    return;
+  }
   busy = true;
   try {
     const n = Number($('trials').value) || 20;
@@ -214,7 +230,7 @@ async function runClicks(mode) {
     const analysis = analyseTrials({ capture: run.cap, trials, requested: n,
       leadS: CLICK_DEFAULTS.lead, expect: cov.expect, clock: cov.clock });
     const problems = eventProblems(events.slice(run.firstEvent));
-    const result = { kind: `ipad_clicks_${mode}`,
+    const result = { kind: `ipad_clicks_${mode}`, operator,
       verdict: fault || problems.length ? 'FAIL' : verdict(analysis.checks), fault, problems,
       requested_trials: n,
       click: CLICK_DEFAULTS, environment: environment(), checks: analysis.checks,
@@ -222,6 +238,7 @@ async function runClicks(mode) {
       events: events.slice(run.firstEvent) };
     show(result);
     await post(result);
+    clearVolume();
   } finally {
     busy = false;
   }
@@ -245,7 +262,7 @@ async function runCapture() {
     if (trackEnded) problems.push('microphone track ended');
     if (run.cap.basis !== 'currentFrame') problems.push(`frame basis ${run.cap.basis}`);
     const result = {
-      kind: 'ipad_capture', requested_s: seconds,
+      kind: 'ipad_capture', requested_s: seconds, operator: operatorNote(),
       verdict: problems.length ? 'FAIL' : 'PASS', problems,
       capture_integrity: integ, coverage: cov,
       note: 'the clock lag compares the audio clock with the page wall clock to '
@@ -253,13 +270,20 @@ async function runCapture() {
       environment: environment(), events: events.slice(run.firstEvent) };
     show(result);
     await post(result);
+    clearVolume();                       // R19-F04: after every run
   } finally {
     busy = false;
   }
 }
 
+/** After each run the volume box is cleared, so the next run cannot reuse a
+ * stale value by accident (R18-F07). */
+function clearVolume() { $('volume').value = ''; }
+
 function show(result) {
   const lines = [`${result.kind}: ${result.verdict}`];
+  if (result.operator) lines.push(`volume noted: ${result.operator.volume || '(none)'}`
+    + (result.operator.notes ? `; notes: ${result.operator.notes}` : ''));
   if (result.fault) lines.push(`fault: ${result.fault}`);
   if (result.problems?.length) lines.push(`problems: ${result.problems.join('; ')}`);
   for (const c of result.checks || []) lines.push(`- ${c.check}: ${c.status} - ${c.detail}`);

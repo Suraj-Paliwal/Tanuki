@@ -1,0 +1,957 @@
+{
+ "kind": "ipad_clicks_scheduled",
+ "operator": {
+  "volume": "12/12",
+  "notes": "order check"
+ },
+ "verdict": "PASS",
+ "fault": null,
+ "problems": [],
+ "requested_trials": 20,
+ "click": {
+  "duration": 0.02,
+  "freq": 2000,
+  "amplitude": 0.3,
+  "lead": 0.01
+ },
+ "environment": {
+  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+  "page_time_iso": "2026-12-01T16:14:12.617Z",
+  "context": {
+   "sample_rate": 48000,
+   "base_latency_s": 0.0026666666666666666,
+   "output_latency_s": 0.008604166666666666,
+   "state": "running"
+  },
+  "track_settings": {
+   "deviceId": "0937B1390D3B0FAE1B22F9A17FAEB23EB5335440",
+   "echoCancellation": false,
+   "groupId": "99F109E74E2F6BF96DFE6C77FD40761875450DC7",
+   "sampleRate": 48000,
+   "volume": 1
+  },
+  "track_state": {
+   "ready_state": "live",
+   "muted": false
+  },
+  "supported_constraints": {
+   "aspectRatio": true,
+   "backgroundBlur": true,
+   "deviceId": true,
+   "displaySurface": true,
+   "echoCancellation": true,
+   "facingMode": true,
+   "frameRate": true,
+   "groupId": true,
+   "height": true,
+   "powerEfficient": true,
+   "sampleRate": true,
+   "sampleSize": true,
+   "torch": true,
+   "volume": true,
+   "whiteBalanceMode": true,
+   "width": true,
+   "zoom": true
+  },
+  "frame_basis": "currentFrame"
+ },
+ "checks": [
+  {
+   "check": "acoustic_onset_detection",
+   "status": "PASS",
+   "detail": "click found in 20 of 20 trials by the matched filter; 20 requested; the threshold detector found 0; matched-filter margin over its criterion: min 32.4 dB, median 45.6 dB",
+   "method": "matched_filter",
+   "cross_check": {
+    "trials_with_both": 0,
+    "threshold_minus_matched_ms": null,
+    "threshold_detector_found": 0
+   }
+  },
+  {
+   "check": "acoustic_onset_distribution",
+   "status": "PASS",
+   "detail": "n=20 round trip from the deadline to the click heard in the capture: median 88.5 ms, p95 88.5 ms, min 88.3 ms, max 88.5 ms (the click has 10 ms of leading silence; net of it, median 78.5 ms, p95 78.5 ms). Median start() call relative to the deadline -93.3 ms; median scheduled start after it 0.0 ms. Output plus capture delay, on the shared AudioContext clock: an upper bound on playback-onset delay; onsets from the threshold detector's leading edge: 0, from the matched filter alone: 20 (a matched-filter onset can be moved by strong reflections; see validation/ipad_bench.md)",
+   "round_trip_ms": [
+    88.47916666667288,
+    88.47916666667288,
+    88.47916666667288,
+    88.47916666667288,
+    88.25000000000216,
+    88.31250000000068,
+    88.50000000001046,
+    88.29166666667732,
+    88.50000000001046,
+    88.29166666667732,
+    88.50000000001046,
+    88.29166666667732,
+    88.50000000001046,
+    88.50000000001046,
+    88.50000000001046,
+    88.50000000001046,
+    88.50000000001046,
+    88.50000000001046,
+    88.50000000001046,
+    88.50000000001046
+   ],
+   "round_trip_net_ms": [
+    78.47916666667288,
+    78.47916666667288,
+    78.47916666667288,
+    78.47916666667288,
+    78.25000000000216,
+    78.31250000000068,
+    78.50000000001046,
+    78.29166666667732,
+    78.50000000001046,
+    78.29166666667732,
+    78.50000000001046,
+    78.29166666667732,
+    78.50000000001046,
+    78.50000000001046,
+    78.50000000001046,
+    78.50000000001046,
+    78.50000000001046,
+    78.50000000001046,
+    78.50000000001046,
+    78.50000000001046
+   ],
+   "call_delay_ms": [
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371,
+    -93.33333333333371
+   ],
+   "clip_lead_ms": 10,
+   "suspect_detections": 0,
+   "onset_methods": {
+    "threshold_leading_edge": 0,
+    "matched_filter": 20
+   },
+   "methods_disagree": 0,
+   "early_commits": 0
+  },
+  {
+   "check": "meets_candidate_onset_target_acoustic",
+   "status": "PASS",
+   "detail": "p95 78.5 ms net of the click's 10 ms lead (gross 88.5 ms) vs the 100 ms candidate target (a proposal, not a research-approved tolerance)",
+   "early_commits": 0,
+   "p95_net_ms": 78.50000000001046,
+   "p95_gross_ms": 88.50000000001046,
+   "judged_on": "net_of_lead"
+  }
+ ],
+ "capture_integrity": {
+  "frames_written": 996864,
+  "frames_spanned": 996864,
+  "gaps": 0,
+  "gap_frames": 0,
+  "no_input_quanta": 0,
+  "overlaps": 0,
+  "overflow": false,
+  "zero_runs": 0,
+  "zero_run_frames": 0,
+  "frame_basis": "currentFrame",
+  "missing_head_s": 0,
+  "missing_tail_s": 0,
+  "clock_lag_s": -0.000333333333330188,
+  "coverage_checked": true,
+  "problems": [],
+  "continuous": true
+ },
+ "coverage": {
+  "expect": {
+   "from": 105.85066666666667,
+   "to": 126.464
+  },
+  "clock": {
+   "contextS": 20.61333333333333,
+   "wallS": 20.613,
+   "epochS": 20.613
+  },
+  "contextClosed": false
+ },
+ "trials": [
+  {
+   "trial": 0,
+   "deadline": 106.65866666666666,
+   "calledAt": 106.56533333333333,
+   "startAt": 106.65866666666666,
+   "start_arg": 106.65866666666666,
+   "output_timestamp": {
+    "context_time": 106.56533333333333,
+    "performance_time": 187330
+   },
+   "onset": 106.74714583333333,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001708325384290504,
+    "noise_dbfs": -75.34858811622924,
+    "peak": 0.007422215770930052,
+    "peak_dbfs": -42.589328488933155,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -1.8227548841320416
+   },
+   "matched": {
+    "peak": 0.12177463032241193,
+    "noise_rms": 0.00012642052609815788,
+    "noise_max": 0.0002489367372197648,
+    "criterion": 0.0007585231565889472,
+    "snr_db": 59.67478453052796,
+    "coherence": 0.9950659811424191,
+    "rejected": null,
+    "onset": 106.74714583333333,
+    "margin_db": 44.11175952285508
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 1,
+   "deadline": 107.65866666666666,
+   "calledAt": 107.56533333333333,
+   "startAt": 107.65866666666666,
+   "start_arg": 107.65866666666666,
+   "output_timestamp": {
+    "context_time": 107.56533333333333,
+    "performance_time": 188330
+   },
+   "onset": 107.74714583333333,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00018514332787899002,
+    "noise_dbfs": -74.64983868525853,
+    "peak": 0.007729428354650736,
+    "peak_dbfs": -42.237052480238766,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -1.4704788754376619
+   },
+   "matched": {
+    "peak": 0.12291349038134791,
+    "noise_rms": 8.837546647334122e-05,
+    "noise_max": 0.0002004748388662921,
+    "criterion": 0.0005302527988400473,
+    "snr_db": 62.86535664759715,
+    "coherence": 0.9955728696912056,
+    "rejected": null,
+    "onset": 107.74714583333333,
+    "margin_db": 47.30233163992429
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 2,
+   "deadline": 108.65866666666666,
+   "calledAt": 108.56533333333333,
+   "startAt": 108.65866666666666,
+   "start_arg": 108.65866666666666,
+   "output_timestamp": {
+    "context_time": 108.56533333333333,
+    "performance_time": 189330
+   },
+   "onset": 108.74714583333333,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00015032870139863958,
+    "noise_dbfs": -76.45916188273233,
+    "peak": 0.007663372438400984,
+    "peak_dbfs": -42.311601346071356,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -1.545027741270246
+   },
+   "matched": {
+    "peak": 0.12198456459084984,
+    "noise_rms": 7.566771087318229e-05,
+    "noise_max": 0.00017285716167554586,
+    "criterion": 0.0004540062652390938,
+    "snr_db": 64.1478856927428,
+    "coherence": 0.9955240562356715,
+    "rejected": null,
+    "onset": 108.74714583333333,
+    "margin_db": 48.58486068506994
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 3,
+   "deadline": 109.65866666666666,
+   "calledAt": 109.56533333333333,
+   "startAt": 109.65866666666666,
+   "start_arg": 109.65866666666666,
+   "output_timestamp": {
+    "context_time": 109.56533333333333,
+    "performance_time": 190330
+   },
+   "onset": 109.74714583333333,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00019071475548272776,
+    "noise_dbfs": -74.39231409117009,
+    "peak": 0.00747161079198122,
+    "peak_dbfs": -42.5317151854986,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -1.765141580697485
+   },
+   "matched": {
+    "peak": 0.1232854798189815,
+    "noise_rms": 0.00010025637354093286,
+    "noise_max": 0.00018240635556950779,
+    "criterion": 0.0006015382412455972,
+    "snr_db": 61.79599876856315,
+    "coherence": 0.995508711656574,
+    "rejected": null,
+    "onset": 109.74714583333333,
+    "margin_db": 46.232973760890275
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 4,
+   "deadline": 110.65866666666666,
+   "calledAt": 110.56533333333333,
+   "startAt": 110.65866666666666,
+   "start_arg": 110.65866666666666,
+   "output_timestamp": {
+    "context_time": 110.56533333333333,
+    "performance_time": 191330
+   },
+   "onset": 110.74691666666666,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001995432509759309,
+    "noise_dbfs": -73.99925912993479,
+    "peak": 0.007986459881067276,
+    "peak_dbfs": -41.95291371238676,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -1.1863401075856537
+   },
+   "matched": {
+    "peak": 0.13490313071719032,
+    "noise_rms": 9.167027296416468e-05,
+    "noise_max": 0.0002368153342268705,
+    "criterion": 0.0005500216377849881,
+    "snr_db": 63.35587007973514,
+    "coherence": 0.9967155282795488,
+    "rejected": null,
+    "onset": 110.74691666666666,
+    "margin_db": 47.79284507206227
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 5,
+   "deadline": 111.65866666666666,
+   "calledAt": 111.56533333333333,
+   "startAt": 111.65866666666666,
+   "start_arg": 111.65866666666666,
+   "output_timestamp": {
+    "context_time": 111.56533333333333,
+    "performance_time": 192330
+   },
+   "onset": 111.74697916666666,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001959377807370568,
+    "noise_dbfs": -74.15763630474726,
+    "peak": 0.006645239889621735,
+    "peak_dbfs": -43.549786732774145,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.7832131279730326
+   },
+   "matched": {
+    "peak": 0.11340840334819531,
+    "noise_rms": 0.0003040752871222313,
+    "noise_max": 0.0005074196678168511,
+    "criterion": 0.0018244517227333878,
+    "snr_db": 51.43328221306302,
+    "coherence": 0.9980104306174354,
+    "rejected": null,
+    "onset": 111.74697916666666,
+    "margin_db": 35.87025720539015
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 6,
+   "deadline": 112.65866666666666,
+   "calledAt": 112.56533333333333,
+   "startAt": 112.65866666666666,
+   "start_arg": 112.65866666666666,
+   "output_timestamp": {
+    "context_time": 112.56533333333333,
+    "performance_time": 193330
+   },
+   "onset": 112.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001846226294234943,
+    "noise_dbfs": -74.67430136073921,
+    "peak": 0.007103645242750645,
+    "peak_dbfs": -42.97037470856114,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.2038011037600276
+   },
+   "matched": {
+    "peak": 0.12109655627858766,
+    "noise_rms": 7.868446955351114e-05,
+    "noise_max": 0.00017345143653540082,
+    "criterion": 0.00047210681732106686,
+    "snr_db": 63.744855430735555,
+    "coherence": 0.9987548455063942,
+    "rejected": null,
+    "onset": 112.74716666666667,
+    "margin_db": 48.18183042306268
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 7,
+   "deadline": 113.65866666666666,
+   "calledAt": 113.56533333333333,
+   "startAt": 113.65866666666666,
+   "start_arg": 113.65866666666666,
+   "output_timestamp": {
+    "context_time": 113.56533333333333,
+    "performance_time": 194330
+   },
+   "onset": 113.74695833333334,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00028473375757111116,
+    "noise_dbfs": -70.91122081106542,
+    "peak": 0.007104031275957823,
+    "peak_dbfs": -42.96990270431321,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.203329099512101
+   },
+   "matched": {
+    "peak": 0.12348253109426849,
+    "noise_rms": 0.0004936957112146008,
+    "noise_max": 0.0009500586266502174,
+    "criterion": 0.002962174267287605,
+    "snr_db": 47.96292336832653,
+    "coherence": 0.998955994536226,
+    "rejected": null,
+    "onset": 113.74695833333334,
+    "margin_db": 32.39989836065365
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 8,
+   "deadline": 114.65866666666666,
+   "calledAt": 114.56533333333333,
+   "startAt": 114.65866666666666,
+   "start_arg": 114.65866666666666,
+   "output_timestamp": {
+    "context_time": 114.56533333333333,
+    "performance_time": 195330
+   },
+   "onset": 114.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001747722341065938,
+    "noise_dbfs": -75.15055124319795,
+    "peak": 0.007151506841182709,
+    "peak_dbfs": -42.9120488314954,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.1454752266942916
+   },
+   "matched": {
+    "peak": 0.1234680359328706,
+    "noise_rms": 0.00010712515279823869,
+    "noise_max": 0.0001738059396222587,
+    "criterion": 0.0006427509167894321,
+    "snr_db": 61.233261705479805,
+    "coherence": 0.9989540887637236,
+    "rejected": null,
+    "onset": 114.74716666666667,
+    "margin_db": 45.67023669780693
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 9,
+   "deadline": 115.65866666666666,
+   "calledAt": 115.56533333333333,
+   "startAt": 115.65866666666666,
+   "start_arg": 115.65866666666666,
+   "output_timestamp": {
+    "context_time": 115.56533333333333,
+    "performance_time": 196330
+   },
+   "onset": 115.74695833333334,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00017165032620599277,
+    "noise_dbfs": -75.30710733799759,
+    "peak": 0.007100608665496111,
+    "peak_dbfs": -42.97408843762885,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.2075148328277443
+   },
+   "matched": {
+    "peak": 0.12373274532604538,
+    "noise_rms": 0.00019786069812719896,
+    "noise_max": 0.00035392980171691687,
+    "criterion": 0.0011871641887631938,
+    "snr_db": 55.92250223726034,
+    "coherence": 0.9991365587184554,
+    "rejected": null,
+    "onset": 115.74695833333334,
+    "margin_db": 40.35947722958746
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 10,
+   "deadline": 116.65866666666666,
+   "calledAt": 116.56533333333333,
+   "startAt": 116.65866666666666,
+   "start_arg": 116.65866666666666,
+   "output_timestamp": {
+    "context_time": 116.56533333333333,
+    "performance_time": 197330
+   },
+   "onset": 116.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001859448805038588,
+    "noise_dbfs": -74.6123154856034,
+    "peak": 0.007205652538686991,
+    "peak_dbfs": -42.8465336734922,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.0799600686910935
+   },
+   "matched": {
+    "peak": 0.12309999208473187,
+    "noise_rms": 0.000121324994289783,
+    "noise_max": 0.0002275984495082403,
+    "criterion": 0.000727949965738698,
+    "snr_db": 60.12615490918691,
+    "coherence": 0.9990318965423138,
+    "rejected": null,
+    "onset": 116.74716666666667,
+    "margin_db": 44.56312990151404
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 11,
+   "deadline": 117.65866666666666,
+   "calledAt": 117.56533333333333,
+   "startAt": 117.65866666666666,
+   "start_arg": 117.65866666666666,
+   "output_timestamp": {
+    "context_time": 117.56533333333333,
+    "performance_time": 198330
+   },
+   "onset": 117.74695833333334,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00022108775924246146,
+    "noise_dbfs": -73.10870603857643,
+    "peak": 0.007237276062369347,
+    "peak_dbfs": -42.80849722213135,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.0419236173302404
+   },
+   "matched": {
+    "peak": 0.12302222541233121,
+    "noise_rms": 0.00010756833929416335,
+    "noise_max": 0.00019740555855172763,
+    "criterion": 0.0006454100357649801,
+    "snr_db": 61.1659823032429,
+    "coherence": 0.9988558843834037,
+    "rejected": null,
+    "onset": 117.74695833333334,
+    "margin_db": 45.60295729557002
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 12,
+   "deadline": 118.65866666666666,
+   "calledAt": 118.56533333333333,
+   "startAt": 118.65866666666666,
+   "start_arg": 118.65866666666666,
+   "output_timestamp": {
+    "context_time": 118.56533333333333,
+    "performance_time": 199330
+   },
+   "onset": 118.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00013680371651400434,
+    "noise_dbfs": -77.27804208161639,
+    "peak": 0.006899345200508833,
+    "peak_dbfs": -43.223842502066596,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.4572688972654824
+   },
+   "matched": {
+    "peak": 0.12306019968094038,
+    "noise_rms": 0.00010541242203540856,
+    "noise_max": 0.00020178090405498998,
+    "criterion": 0.0006324745322124514,
+    "snr_db": 61.34451646652769,
+    "coherence": 0.9990138984690489,
+    "rejected": null,
+    "onset": 118.74716666666667,
+    "margin_db": 45.78149145885482
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 13,
+   "deadline": 119.65866666666666,
+   "calledAt": 119.56533333333333,
+   "startAt": 119.65866666666666,
+   "start_arg": 119.65866666666666,
+   "output_timestamp": {
+    "context_time": 119.56533333333333,
+    "performance_time": 200330
+   },
+   "onset": 119.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001545228074426799,
+    "noise_dbfs": -76.22014819980295,
+    "peak": 0.007024431601166725,
+    "peak_dbfs": -43.0677762397427,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.3012026349415917
+   },
+   "matched": {
+    "peak": 0.12275298047944581,
+    "noise_rms": 9.445605407728165e-05,
+    "noise_max": 0.0002238430380416493,
+    "criterion": 0.0005667363244636899,
+    "snr_db": 62.27604493706821,
+    "coherence": 0.9990634287577259,
+    "rejected": null,
+    "onset": 119.74716666666667,
+    "margin_db": 46.71301992939534
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 14,
+   "deadline": 120.65866666666666,
+   "calledAt": 120.56533333333333,
+   "startAt": 120.65866666666666,
+   "start_arg": 120.65866666666666,
+   "output_timestamp": {
+    "context_time": 120.56533333333333,
+    "performance_time": 201330
+   },
+   "onset": 120.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00014737829323456086,
+    "noise_dbfs": -76.63132954563952,
+    "peak": 0.006997615098953247,
+    "peak_dbfs": -43.10099898784217,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.334425383041061
+   },
+   "matched": {
+    "peak": 0.1228839011388414,
+    "noise_rms": 0.00011200667287552666,
+    "noise_max": 0.0002240266450807146,
+    "criterion": 0.0006720400372531599,
+    "snr_db": 60.805021868338216,
+    "coherence": 0.9989840741867043,
+    "rejected": null,
+    "onset": 120.74716666666667,
+    "margin_db": 45.24199686066534
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 15,
+   "deadline": 121.65866666666666,
+   "calledAt": 121.56533333333333,
+   "startAt": 121.65866666666666,
+   "start_arg": 121.65866666666666,
+   "output_timestamp": {
+    "context_time": 121.56533333333333,
+    "performance_time": 202330
+   },
+   "onset": 121.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00019625937152680908,
+    "noise_dbfs": -74.14339192424468,
+    "peak": 0.00703771784901619,
+    "peak_dbfs": -43.05136297130561,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.2847893665045023
+   },
+   "matched": {
+    "peak": 0.12286044086737492,
+    "noise_rms": 6.884958230344704e-05,
+    "noise_max": 0.00016793101002659115,
+    "criterion": 0.00041309749382068223,
+    "snr_db": 65.03021519134234,
+    "coherence": 0.99887458175527,
+    "rejected": null,
+    "onset": 121.74716666666667,
+    "margin_db": 49.46719018366947
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 16,
+   "deadline": 122.65866666666666,
+   "calledAt": 122.56533333333333,
+   "startAt": 122.65866666666666,
+   "start_arg": 122.65866666666666,
+   "output_timestamp": {
+    "context_time": 122.56533333333333,
+    "performance_time": 203330
+   },
+   "onset": 122.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00019569290661668998,
+    "noise_dbfs": -74.16849832312626,
+    "peak": 0.007133645471185446,
+    "peak_dbfs": -42.93376956166841,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.1671959568672996
+   },
+   "matched": {
+    "peak": 0.12249639020290924,
+    "noise_rms": 0.00010187881146213353,
+    "noise_max": 0.00021399876567023202,
+    "criterion": 0.0006112728687728013,
+    "snr_db": 61.60078842161872,
+    "coherence": 0.9990655501042246,
+    "rejected": null,
+    "onset": 122.74716666666667,
+    "margin_db": 46.03776341394585
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 17,
+   "deadline": 123.65866666666666,
+   "calledAt": 123.56533333333333,
+   "startAt": 123.65866666666666,
+   "start_arg": 123.65866666666666,
+   "output_timestamp": {
+    "context_time": 123.56533333333333,
+    "performance_time": 204330
+   },
+   "onset": 123.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.00017213319824248586,
+    "noise_dbfs": -75.28270723922512,
+    "peak": 0.007015408016741276,
+    "peak_dbfs": -43.078941305923564,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.3123677011224535
+   },
+   "matched": {
+    "peak": 0.1218302405684287,
+    "noise_rms": 0.0001451815135396121,
+    "noise_max": 0.00024898419201703677,
+    "criterion": 0.0008710890812376726,
+    "snr_db": 58.476875641989025,
+    "coherence": 0.9989097610109827,
+    "rejected": null,
+    "onset": 123.74716666666667,
+    "margin_db": 42.91385063431615
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 18,
+   "deadline": 124.65866666666666,
+   "calledAt": 124.56533333333333,
+   "startAt": 124.65866666666666,
+   "start_arg": 124.65866666666666,
+   "output_timestamp": {
+    "context_time": 124.56533333333333,
+    "performance_time": 205330
+   },
+   "onset": 124.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0002500721357826744,
+    "noise_dbfs": -72.03869393428181,
+    "peak": 0.006967463530600071,
+    "peak_dbfs": -43.1385059162346,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.371932311433492
+   },
+   "matched": {
+    "peak": 0.12096779830735303,
+    "noise_rms": 0.00027797247445553554,
+    "noise_max": 0.000655380821401487,
+    "criterion": 0.0016678348467332133,
+    "snr_db": 52.77335966359288,
+    "coherence": 0.9988154845169593,
+    "rejected": null,
+    "onset": 124.74716666666667,
+    "margin_db": 37.21033465592001
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  },
+  {
+   "trial": 19,
+   "deadline": 125.65866666666666,
+   "calledAt": 125.56533333333333,
+   "startAt": 125.65866666666666,
+   "start_arg": 125.65866666666666,
+   "output_timestamp": {
+    "context_time": 125.56533333333333,
+    "performance_time": 206330
+   },
+   "onset": 125.74716666666667,
+   "threshold": 0.0091552734375,
+   "threshold_onset": null,
+   "levels": {
+    "noise_rms": 0.0001537396555670819,
+    "noise_dbfs": -76.26428192487494,
+    "peak": 0.006898950785398483,
+    "peak_dbfs": -43.22433906281938,
+    "threshold_dbfs": -40.76657360480111,
+    "peak_margin_db": -2.457765458018276
+   },
+   "matched": {
+    "peak": 0.12124797921876146,
+    "noise_rms": 0.00011009054322560145,
+    "noise_max": 0.00020725995682216924,
+    "criterion": 0.0006605432593536087,
+    "snr_db": 60.83848988936768,
+    "coherence": 0.9990272263652002,
+    "rejected": null,
+    "onset": 125.74716666666667,
+    "margin_db": 45.2754648816948
+   },
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false,
+   "onset_method": "matched_filter"
+  }
+ ],
+ "events": [
+  {
+   "type": "wake_lock_held",
+   "context_time": 105.85866666666666,
+   "perf_ms": 186626,
+   "state": "running"
+  }
+ ],
+ "server": {
+  "received_utc": "2026-12-01T16:14:12.579464+00:00",
+  "host": "DESKTOP-8T0BN7E",
+  "client": "172.17.69.71",
+  "server_sha256": "936747905b1fce92a67203f05ee6df905dd33bbcf5dc4d61181fa980ef9031c1",
+  "bench_files_sha256": {
+   "tools/ipad_bench/index.html": "428359e87f9ee1f5127b50cff65b02fbe4c659400a514e64ddb2d2a6e69cee93",
+   "tools/ipad_bench/bench.js": "ed21e96e28ed03c559b69e71cf98970c8c597fcc0c79b2e83c88fc2f3a18d55f",
+   "tools/ipad_bench/capture-processor.js": "13703128cdbf29d818f609d4fc89f3773d35b957c54503fbde0ff73169ab1be8",
+   "src/bench/onset.js": "60fdf7a844de53a49acb2b47684197fa848c31ddc0a6c6e45366035e92d45657"
+  },
+  "bench_files_served_sha256": {
+   "/bench/": "428359e87f9ee1f5127b50cff65b02fbe4c659400a514e64ddb2d2a6e69cee93",
+   "/bench/bench.js": "ed21e96e28ed03c559b69e71cf98970c8c597fcc0c79b2e83c88fc2f3a18d55f",
+   "/bench/onset.js": "60fdf7a844de53a49acb2b47684197fa848c31ddc0a6c6e45366035e92d45657",
+   "/bench/capture-processor.js": "13703128cdbf29d818f609d4fc89f3773d35b957c54503fbde0ff73169ab1be8"
+  }
+ }
+}

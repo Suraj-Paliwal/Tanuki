@@ -4,19 +4,32 @@
 // runner can check them (tests/test_bench_onset.mjs). The page that opens the
 // microphone is tools/ipad_bench/; this module only analyses samples.
 //
-// It ports tools/check_audio.py's click and detector so iPad and PC figures
-// are made the same way: a cosine-phase 2 kHz click with 10 ms of leading
-// silence, a threshold of 8x the noise RMS with a floor, and a crossing that
-// counts only if the signal stays up (R08-F03, R09-F01 rules included).
+// It ports tools/check_audio.py's click and threshold detector so iPad and
+// PC figures can be made the same way: a cosine-phase 2 kHz click with 10 ms
+// of leading silence, a threshold of 8x the noise RMS with a floor, and a
+// crossing that counts only if the signal stays up (R08-F03, R09-F01 rules).
 //
-// What the measured figure means on the iPad. Playback and capture run on one
-// AudioContext clock. A click scheduled at context time `start` is heard
-// `outLat` later and reaches the capture stream `inLat` after that, so the
-// detected onset sits at about start + outLat + inLat (+ travel). The pause
-// timer sees the participant's speech through the same capture path, so their
-// speech end is also seen `inLat` late. The figure is therefore the extra
-// silence a participant gets beyond the threshold, not an output delay alone
-// (decisions.md D11). It assumes the click and speech share the capture path.
+// Since M1-ipad-007 a matched filter decides whether the click is there, and
+// the two detectors together decide where it starts. On 2026-12-01 the
+// threshold detector found no click in runs the developer reported as below
+// full volume: its floor (300/32768, about -41 dBFS) was above the captured
+// click. The matched filter correlates the capture with the known click body
+// in quadrature (phase-independent), so a much weaker click is still found.
+// Its best-match point is moved by strong reflections, though, while the
+// threshold detector's leading edge is not; so when both find the click
+// within AGREE_MS of each other the leading edge is the onset, and the
+// matched filter's point is used when the click is too weak for the
+// threshold detector (R18-F03), or near the threshold and crossing it late
+// (R19-F02, R20-F01). Each trial records which.
+//
+// What the measured figure is. Playback and capture run on one AudioContext
+// clock. A click scheduled at context time `start` is heard `outLat` later and
+// reaches the capture stream `inLat` after that, so the detected onset sits at
+// about start + outLat + inLat (+ travel). The figure is output plus capture
+// delay: an upper bound on the playback-onset delay that the candidate target
+// is about. It is also the participant's extra silence beyond the threshold
+// only if the pause timer reads speech end from the same capture labels, and
+// even then excluding the speech detector's own delay (R17-F01, D11).
 
 export const CLICK_DEFAULTS = Object.freeze({
   duration: 0.020, freq: 2000, amplitude: 0.3, lead: 0.010,
@@ -31,6 +44,42 @@ export const SUSPECT_RESIDUAL_MS = 15.0;
 export const FLOOR = 300 / 32768;
 
 export const PASS = 'PASS', FAIL = 'FAIL', INCONCLUSIVE = 'INCONCLUSIVE';
+
+/** The matched filter's match must also be click-shaped: the correlation
+ * coefficient between the click body and the window's in-band content
+ * (R18-F02, R19-F01). Measured by tools/bench_sim.mjs (40 seeds x 20
+ * trials each, R20-F02): a click at -60 dBFS in -60 dBFS noise, with or
+ * without hum, scores 0.912 or more; noise 3x louder, a knock and a 2.1 kHz
+ * tone score at most 0.584. */
+export const MIN_COHERENCE = 0.7;
+/** Never a zero criterion, even over a digitally silent noise window. */
+export const CRITERION_FLOOR = 1e-5;
+/** Both detectors within this of each other: they found the same click. */
+export const AGREE_MS = 3.0;
+/** The threshold detector's leading edge is the onset only if it is not
+ * later than the matched filter's point by more than this. Near its floor a
+ * slowly rising click crosses the threshold late, and that late crossing is
+ * not the first arrival (R19-F02). */
+export const LEADING_EDGE_LATE_MS = 0.5;
+/** ...but only for a click near the threshold. A late crossing is only
+ * plausible there: the click barely clears the threshold, so its rising part
+ * is below it. A loud click crosses within its first samples, so a crossing
+ * "late" against the matched filter means the matched filter's point is
+ * early. A strong reflection cancelling the body's later part does that, and
+ * the leading edge stands (R20-F01). Peak over threshold, in dB. In
+ * simulation the rule should fire at 1.2-3.0 dB and the reflection cases sit
+ * at 10.6-11.1 dB; on the iPad the late crossings were at 0.06-0.63 dB and
+ * full-volume clicks (kept runs) at 12.25-13.89 dB.
+ * Residual (R21-F01): below this margin the rule still cannot tell a late
+ * crossing from an early matched-filter point. With a strong reflection a
+ * near-threshold click can be timed up to about 2.7 ms early in a run that
+ * passes (simulation, tools/bench_sim.mjs delay sweep). */
+export const LATE_RULE_MAX_MARGIN_DB = 6;
+/** The shape test compares the match with the window's energy near the
+ * click's frequency only, so low-frequency hum or rumble does not count
+ * against a real click (R19-F01). Band: a 2nd-order band-pass at the click
+ * frequency with this Q. */
+export const SHAPE_BAND_Q = 2;
 
 /** The click as Float32 samples: `lead` s of silence, then a cosine-phase
  * burst at full amplitude from its first sample, faded over its last 5 ms. */
@@ -47,6 +96,118 @@ export function makeClick(sampleRate, opts = {}) {
     out[nLead + i] = v;
   }
   return out;
+}
+
+/** The click body alone (no lead) and its quadrature partner: the same burst
+ * with sine phase and the same fade. Correlating with both gives a
+ * phase-independent envelope. */
+export function clickTemplates(sampleRate, opts = {}) {
+  const { duration, freq, lead } = { ...CLICK_DEFAULTS, ...opts };
+  const c = makeClick(sampleRate, { ...opts, amplitude: 1 }).subarray(Math.round(lead * sampleRate));
+  const nBody = Math.round(duration * sampleRate);
+  const fade = Math.min(Math.round(0.005 * sampleRate), Math.floor(nBody / 2));
+  const q = new Float32Array(nBody);
+  for (let i = 0; i < nBody; i++) {
+    let v = Math.sin(2 * Math.PI * freq * i / sampleRate);
+    const fromEnd = nBody - 1 - i;
+    if (fade > 1 && fromEnd < fade) v *= fromEnd / (fade - 1);
+    q[i] = v;
+  }
+  let energy = 0;
+  for (let i = 0; i < nBody; i++) energy += c[i] * c[i];
+  return { cos: Float32Array.from(c), sin: q, norm: Math.sqrt(energy) };
+}
+
+/** Energy of x[i0, i0+n) after a 2nd-order band-pass (RBJ, 0 dB peak) at
+ * `freq`, with `pad` samples of lead-in so the filter has settled. */
+export function bandEnergy(x, i0, n, { sampleRate, freq = CLICK_DEFAULTS.freq,
+  q = SHAPE_BAND_Q, pad = 480 }) {
+  const w0 = 2 * Math.PI * freq / sampleRate, alpha = Math.sin(w0) / (2 * q);
+  const a0 = 1 + alpha;
+  const b0 = alpha / a0, b2 = -alpha / a0, a1 = -2 * Math.cos(w0) / a0, a2 = (1 - alpha) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, e = 0;
+  const start = Math.max(0, i0 - pad), end = Math.min(x.length, i0 + n);
+  for (let i = start; i < end; i++) {
+    const y = b0 * x[i] + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x[i]; y2 = y1; y1 = y;
+    if (i >= i0) e += y * y;
+  }
+  return e;
+}
+
+function envelopeAt(x, i, tpl) {
+  let a = 0, b = 0;
+  const n = tpl.cos.length;
+  for (let j = 0; j < n; j++) { a += x[i + j] * tpl.cos[j]; b += x[i + j] * tpl.sin[j]; }
+  return Math.sqrt(a * a + b * b) / tpl.norm;
+}
+
+/**
+ * Matched-filter onset: the lag in `search` where the capture best matches
+ * the click body, if that match stands clearly above what the noise window
+ * produces. The criterion is the larger of `k` times the RMS of the noise
+ * window's envelope and `noiseMaxFactor` times its maximum. Lags are scanned
+ * at `stride` and the best is refined at every sample around it.
+ * Returns { index, peak, noiseRms, noiseMax, criterion, snrDb, coherence,
+ * bandRatio, rejected }.
+ */
+export function matchedOnset(x, { noise, search, sampleRate, templates = null,
+  k = 6, noiseMaxFactor = 1.5, stride = 4 }) {
+  const tpl = templates || clickTemplates(sampleRate);
+  const n = tpl.cos.length;
+  const out = { index: null, peak: 0, noiseRms: null, noiseMax: null, criterion: null,
+    snrDb: null, coherence: null, bandRatio: null, rejected: null };
+  const n0 = Math.max(0, noise[0]), n1 = Math.min(noise[1], x.length) - n;
+  if (n1 <= n0) return out;
+  let sq = 0, cnt = 0, nmax = 0;
+  for (let i = n0; i < n1; i += stride) {
+    const e = envelopeAt(x, i, tpl);
+    sq += e * e; cnt++; if (e > nmax) nmax = e;
+  }
+  out.noiseRms = Math.sqrt(sq / cnt);
+  out.noiseMax = nmax;
+  out.criterion = Math.max(k * out.noiseRms, noiseMaxFactor * nmax, CRITERION_FLOOR);
+  const s0 = Math.max(0, search[0]), s1 = Math.min(search[1], x.length) - n;
+  if (s1 <= s0) return out;
+  let best = -1, bestE = 0;
+  for (let i = s0; i < s1; i += stride) {
+    const e = envelopeAt(x, i, tpl);
+    if (e > bestE) { bestE = e; best = i; }
+  }
+  for (let i = Math.max(s0, best - stride); i <= Math.min(s1 - 1, best + stride); i++) {
+    const e = envelopeAt(x, i, tpl);
+    if (e > bestE) { bestE = e; best = i; }
+  }
+  out.peak = bestE;
+  out.snrDb = out.noiseRms > 0 ? 20 * Math.log10(bestE / out.noiseRms) : null;
+  if (best < 0) return out;
+  // Coherence against the in-band energy of the window (R19-F01). The
+  // band-pass passes the click almost whole, so a clean click still scores
+  // near 1; broadband or off-frequency energy scores low.
+  const w = bandEnergy(x, best, n, { sampleRate });
+  // The uncapped ratio is kept too: a clean click scores about 1, and a
+  // band detuned from the click would show as a ratio well above 1.
+  out.bandRatio = w > 0 ? bestE / Math.sqrt(w) : 0;
+  out.coherence = Math.min(1, out.bandRatio);
+  if (bestE <= out.criterion) out.rejected = 'below_criterion';
+  else if (out.coherence < MIN_COHERENCE) out.rejected = 'not_click_shaped';
+  else out.index = best;
+  return out;
+}
+
+/** Level figures for a window, found or not: noise RMS and search peak, so
+ * a miss shows its margin. */
+export function windowLevels(x, { noise, search }) {
+  const n0 = Math.max(0, noise[0]), n1 = Math.max(0, Math.min(noise[1], x.length));
+  let sum = 0;
+  for (let i = n0; i < n1; i++) sum += x[i] * x[i];
+  const noiseRms = n1 > n0 ? Math.sqrt(sum / (n1 - n0)) : 0;
+  let peak = 0;
+  for (let i = Math.max(0, search[0]); i < Math.min(search[1], x.length); i++) {
+    const a = Math.abs(x[i]); if (a > peak) peak = a;
+  }
+  const db = (v) => (v > 0 ? 20 * Math.log10(v) : null);
+  return { noise_rms: noiseRms, noise_dbfs: db(noiseRms), peak: peak, peak_dbfs: db(peak) };
 }
 
 /** First index in `search` where the click starts and keeps going.
@@ -233,6 +394,36 @@ export class CaptureBuffer {
 }
 
 /**
+ * Which onset a trial uses, given both detectors' indices (threshold null if
+ * it found nothing) and the click's peak margin over the threshold in dB.
+ * Returns { index, method, disagree?, thresholdLateMs?, matchedEarlyMs? }.
+ *  - threshold detector found nothing: the matched filter's point;
+ *  - more than AGREE_MS apart: the matched filter's point, `disagree`
+ *    (a reflection can move the matched filter's point, a transient the
+ *    threshold crossing; which is right is unknown, so not a figure);
+ *  - threshold crossing at most LEADING_EDGE_LATE_MS after the matched
+ *    filter's point: the leading edge, since reflections cannot make a first
+ *    arrival early (R18-F03);
+ *  - later than that, near the threshold (margin below
+ *    LATE_RULE_MAX_MARGIN_DB): a weak, slowly rising click crossed late, so
+ *    the matched filter's point (R19-F02), with `thresholdLateMs`;
+ *  - later than that, well above the threshold: the matched filter's point
+ *    is early, so the leading edge, with `matchedEarlyMs` (R20-F01).
+ */
+export function chooseOnset({ thresholdIndex, matchedIndex, sampleRate, peakMarginDb }) {
+  const mf = { index: matchedIndex, method: 'matched_filter' };
+  if (thresholdIndex === null) return mf;
+  const diff = thresholdIndex - matchedIndex;          // + : threshold later
+  const ms = diff / sampleRate * 1000;
+  if (Math.abs(diff) > AGREE_MS / 1000 * sampleRate) return { ...mf, disagree: true };
+  const edge = { index: thresholdIndex, method: 'threshold_leading_edge' };
+  if (diff <= LEADING_EDGE_LATE_MS / 1000 * sampleRate) return edge;
+  const nearThreshold = peakMarginDb !== null && peakMarginDb !== undefined
+    && peakMarginDb < LATE_RULE_MAX_MARGIN_DB;
+  return nearThreshold ? { ...mf, thresholdLateMs: ms } : { ...edge, matchedEarlyMs: ms };
+}
+
+/**
  * Analyse click trials against a capture.
  * Each trial: { trial, deadline, calledAt, startAt } in context seconds.
  *   deadline: when the prompt became eligible.
@@ -244,7 +435,9 @@ export class CaptureBuffer {
 export function analyseTrials({ capture, trials, leadS = CLICK_DEFAULTS.lead,
   targetMs = 100, requested = trials.length, expect = null, clock = null }) {
   const sr = capture.sampleRate;
+  const templates = clickTemplates(sr);
   const rows = trials.map((t) => ({ ...t, onset: null, threshold: null,
+    threshold_onset: null, levels: null, matched: null,
     suspect: false, suspect_reason: null, window_damaged: false }));
   for (const r of rows) {
     const s = r.startAt;
@@ -252,10 +445,35 @@ export function analyseTrials({ capture, trials, leadS = CLICK_DEFAULTS.lead,
     const noise = [capture.indexOf(s + NOISE_WINDOW_S[0]), capture.indexOf(s + NOISE_WINDOW_S[1])];
     const search = [capture.indexOf(s + SEARCH_FROM_S), capture.indexOf(s + SEARCH_TO_S)];
     if (search[1] <= 0 || noise[0] < 0) continue;
-    const { index, threshold } = detectOnset(capture.data, { noise, search, sampleRate: sr });
-    r.threshold = threshold;
-    if (index === null) continue;
+    // Cross-check: the threshold detector ported from check_audio.py.
+    const th = detectOnset(capture.data, { noise, search, sampleRate: sr });
+    r.threshold = th.threshold;
+    r.threshold_onset = th.index === null ? null : capture.timeOf(th.index);
+    r.levels = { ...windowLevels(capture.data, { noise, search }),
+      threshold_dbfs: 20 * Math.log10(th.threshold) };
+    r.levels.peak_margin_db = r.levels.peak > 0 ? 20 * Math.log10(r.levels.peak / th.threshold) : null;
+    // The onset: matched filter.
+    const mf = matchedOnset(capture.data, { noise, search, sampleRate: sr, templates });
+    r.matched = { peak: mf.peak, noise_rms: mf.noiseRms, noise_max: mf.noiseMax,
+      criterion: mf.criterion, snr_db: mf.snrDb, coherence: mf.coherence,
+      band_ratio: mf.bandRatio,
+      rejected: mf.rejected, onset: mf.index === null ? null : capture.timeOf(mf.index),
+      margin_db: mf.criterion ? 20 * Math.log10(Math.max(mf.peak, 1e-12) / mf.criterion) : null };
+    // The matched filter decides whether the click is there. Where it
+    // starts: the threshold detector's leading edge if the two agree, since
+    // reflections cannot make a first arrival early, unless a near-threshold
+    // click crossed late; otherwise the matched filter's point, flagged if
+    // the two disagree (R18-F03, R19-F02, R20-F01).
+    if (mf.index === null) continue;
+    const pick = chooseOnset({ thresholdIndex: th.index, matchedIndex: mf.index,
+      sampleRate: sr, peakMarginDb: r.levels.peak_margin_db });
+    const index = pick.index;
+    r.onset_method = pick.method;
+    if (pick.thresholdLateMs !== undefined) r.threshold_late_ms = pick.thresholdLateMs;
+    if (pick.matchedEarlyMs !== undefined) r.matched_early_ms = pick.matchedEarlyMs;
+    if (pick.disagree) r.methods_disagree = true;
     r.onset = capture.timeOf(index);
+    if (r.methods_disagree) { r.suspect = true; r.suspect_reason = 'methods_disagree'; continue; }
     if (index <= search[0]) r.suspect_reason = 'at_window_start';
     // The click body cannot sound before its scheduled start plus its lead.
     else if (r.onset < r.startAt + leadS) r.suspect_reason = 'before_clip_body';
@@ -263,14 +481,25 @@ export function analyseTrials({ capture, trials, leadS = CLICK_DEFAULTS.lead,
   }
   const ms = (s) => s * 1000;
   const checks = [];
+  const both = rows.filter((r) => r.onset !== null && r.threshold_onset !== null)
+    .map((r) => ms(r.threshold_onset - r.onset));
+  const crossCheck = { trials_with_both: both.length,
+    threshold_minus_matched_ms: both.length ? { median: median(both),
+      min: Math.min(...both), max: Math.max(...both) } : null,
+    threshold_detector_found: rows.filter((r) => r.threshold_onset !== null).length };
   // A clip may be scheduled ahead (start(when) called early, when = deadline);
   // it is an early trigger only if it was set to sound before the deadline.
   const earlyCommits = rows.filter((r) => r.startAt < r.deadline - 1e-9).length;
   const found = rows.filter((r) => r.onset !== null);
   const shortfall = rows.length < requested;
   const detectStatus = !shortfall && rows.length > 0 && found.length === rows.length ? PASS : FAIL;
+  const margins = rows.map((r) => r.matched && r.matched.margin_db).filter((v) => v !== null && v !== undefined);
   checks.push({ check: 'acoustic_onset_detection', status: detectStatus,
-    detail: `click found in ${found.length} of ${rows.length} trials; ${requested} requested` });
+    detail: `click found in ${found.length} of ${rows.length} trials by the matched filter; `
+      + `${requested} requested; the threshold detector found ${crossCheck.threshold_detector_found}`
+      + (margins.length ? `; matched-filter margin over its criterion: min ${Math.min(...margins).toFixed(1)} dB, `
+        + `median ${median(margins).toFixed(1)} dB` : ''),
+    method: 'matched_filter', cross_check: crossCheck });
 
   // Early outliers relative to the plausible detections.
   const plausible = found.filter((r) => !r.suspect).map((r) => ms(r.onset - r.startAt));
@@ -283,6 +512,9 @@ export function analyseTrials({ capture, trials, leadS = CLICK_DEFAULTS.lead,
     }
   }
   const kept = found.filter((r) => !r.suspect && !r.window_damaged);
+  const disagree = found.filter((r) => r.methods_disagree).length;
+  const byMethod = { threshold_leading_edge: kept.filter((r) => r.onset_method === 'threshold_leading_edge').length,
+    matched_filter: kept.filter((r) => r.onset_method === 'matched_filter').length };
   const suspects = found.filter((r) => r.suspect);
   const damaged = rows.filter((r) => r.window_damaged).length;
   const integ = capture.integrity({ expect, clock });
@@ -304,7 +536,7 @@ export function analyseTrials({ capture, trials, leadS = CLICK_DEFAULTS.lead,
   const leadMs = ms(leadS);
   const med = median(fromDeadline), q = p95(fromDeadline);
   const distStatus = detectStatus === PASS && integ.continuous && basisOk
-    && !suspects.length && !damaged ? PASS : INCONCLUSIVE;
+    && !suspects.length && !damaged && !disagree ? PASS : INCONCLUSIVE;
   checks.push({ check: 'acoustic_onset_distribution', status: distStatus,
     detail: `n=${kept.length} round trip from the deadline to the click heard in the capture: `
       + `median ${med.toFixed(1)} ms, p95 ${q.toFixed(1)} ms, min ${Math.min(...fromDeadline).toFixed(1)} ms, `
@@ -312,13 +544,23 @@ export function analyseTrials({ capture, trials, leadS = CLICK_DEFAULTS.lead,
       + `net of it, median ${(med - leadMs).toFixed(1)} ms, p95 ${(q - leadMs).toFixed(1)} ms). `
       + `Median start() call relative to the deadline ${median(commitDelay).toFixed(1)} ms; `
       + `median scheduled start after it ${median(kept.map((r) => ms(r.startAt - r.deadline))).toFixed(1)} ms. `
-      + `Output plus capture delay, on the shared AudioContext clock`
+      + `Output plus capture delay, on the shared AudioContext clock: an upper bound `
+      + `on playback-onset delay`
+      + (crossCheck.threshold_minus_matched_ms
+        ? `; threshold detector minus matched filter, median `
+          + `${crossCheck.threshold_minus_matched_ms.median.toFixed(2)} ms over ${both.length} trial(s)` : '')
+      + `; onsets from the threshold detector's leading edge: ${byMethod.threshold_leading_edge}, `
+      + `from the matched filter alone: ${byMethod.matched_filter}`
+      + (byMethod.matched_filter ? ' (a matched-filter onset can be moved by strong reflections; '
+        + 'see validation/ipad_bench.md)' : '')
+      + (disagree ? `; ${disagree} trial(s) where the detectors disagree by more than ${AGREE_MS} ms` : '')
       + (suspects.length ? `; ${suspects.length} suspect detection(s) left out` : '')
       + (damaged ? `; ${damaged} trial window(s) touch a capture gap or zero run` : '')
       + (integ.continuous ? '' : `; capture not continuous (${integ.problems.join(', ')})`)
       + (basisOk ? '' : `; frame basis ${capture.basis}, so sample placement is not trusted`),
     round_trip_ms: fromDeadline, round_trip_net_ms: fromDeadline.map((v) => v - leadMs),
     call_delay_ms: commitDelay, clip_lead_ms: leadMs, suspect_detections: suspects.length,
+    onset_methods: byMethod, methods_disagree: disagree,
     early_commits: earlyCommits });
   // The target is judged on the p95 *net* of the click's lead: the lead is a
   // property of this test clip, and the study's prompt brings its own (an M2
@@ -340,13 +582,20 @@ export function analyseTrials({ capture, trials, leadS = CLICK_DEFAULTS.lead,
 /** Page events that mean the audio or the microphone stopped during a run,
  * whatever the capture looks like afterwards (R15-F01). */
 export const STOPPING_EVENTS = Object.freeze([
-  'context_suspended', 'context_interrupted', 'context_closed',
   'track_mute', 'track_ended', 'pagehide', 'audio_stopped', 'run_fault',
 ]);
 
+/** Any AudioContext state change during a run is a problem, whatever state
+ * it names. The context is running when a run starts, so a change means it
+ * left that state; and a change delivered late, for example after a screen
+ * lock, may already read `running` (R16-F01). */
+export function isStoppingEvent(type) {
+  return type.startsWith('context_') || STOPPING_EVENTS.includes(type);
+}
+
 export function eventProblems(events) {
   const seen = {};
-  for (const e of events) if (STOPPING_EVENTS.includes(e.type)) seen[e.type] = (seen[e.type] || 0) + 1;
+  for (const e of events) if (isStoppingEvent(e.type)) seen[e.type] = (seen[e.type] || 0) + 1;
   return Object.entries(seen).map(([type, n]) => `${n} ${type} event(s) during the run`);
 }
 

@@ -1,0 +1,458 @@
+{
+ "kind": "ipad_clicks_scheduled",
+ "verdict": "FAIL",
+ "fault": null,
+ "problems": [],
+ "requested_trials": 20,
+ "click": {
+  "duration": 0.02,
+  "freq": 2000,
+  "amplitude": 0.3,
+  "lead": 0.01
+ },
+ "environment": {
+  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+  "page_time_iso": "2026-12-01T07:57:54.253Z",
+  "context": {
+   "sample_rate": 48000,
+   "base_latency_s": 0.0026666666666666666,
+   "output_latency_s": 0.008604166666666666,
+   "state": "running"
+  },
+  "track_settings": {
+   "deviceId": "0937B1390D3B0FAE1B22F9A17FAEB23EB5335440",
+   "echoCancellation": false,
+   "groupId": "DADDFE214C61DD8CBC119B62C38132D11A1CE88A",
+   "sampleRate": 48000,
+   "volume": 1
+  },
+  "track_state": {
+   "ready_state": "live",
+   "muted": false
+  },
+  "supported_constraints": {
+   "aspectRatio": true,
+   "backgroundBlur": true,
+   "deviceId": true,
+   "displaySurface": true,
+   "echoCancellation": true,
+   "facingMode": true,
+   "frameRate": true,
+   "groupId": true,
+   "height": true,
+   "powerEfficient": true,
+   "sampleRate": true,
+   "sampleSize": true,
+   "torch": true,
+   "volume": true,
+   "whiteBalanceMode": true,
+   "width": true,
+   "zoom": true
+  },
+  "frame_basis": "currentFrame"
+ },
+ "checks": [
+  {
+   "check": "acoustic_onset_detection",
+   "status": "FAIL",
+   "detail": "click found in 1 of 20 trials; 20 requested"
+  },
+  {
+   "check": "acoustic_onset_distribution",
+   "status": "INCONCLUSIVE",
+   "detail": "n=1 round trip from the deadline to the click heard in the capture: median 101.8 ms, p95 101.8 ms, min 101.8 ms, max 101.8 ms (the click has 10 ms of leading silence; net of it, median 91.8 ms, p95 91.8 ms). Median start() call relative to the deadline -98.7 ms; median scheduled start after it 0.0 ms. Output plus capture delay, on the shared AudioContext clock",
+   "round_trip_ms": [
+    101.81249999999942
+   ],
+   "round_trip_net_ms": [
+    91.81249999999942
+   ],
+   "call_delay_ms": [
+    -98.66666666666823
+   ],
+   "clip_lead_ms": 10,
+   "suspect_detections": 0,
+   "early_commits": 0
+  },
+  {
+   "check": "meets_candidate_onset_target_acoustic",
+   "status": "INCONCLUSIVE",
+   "detail": "p95 91.8 ms net of the click's 10 ms lead (gross 101.8 ms) vs the 100 ms candidate target (a proposal, not a research-approved tolerance); not judged, the distribution is inconclusive",
+   "early_commits": 0,
+   "p95_net_ms": 91.81249999999942,
+   "p95_gross_ms": 101.81249999999942,
+   "judged_on": "net_of_lead"
+  }
+ ],
+ "capture_integrity": {
+  "frames_written": 996736,
+  "frames_spanned": 996736,
+  "gaps": 0,
+  "gap_frames": 0,
+  "no_input_quanta": 0,
+  "overlaps": 0,
+  "overflow": false,
+  "zero_runs": 0,
+  "zero_run_frames": 0,
+  "frame_basis": "currentFrame",
+  "missing_head_s": 0,
+  "missing_tail_s": 0,
+  "clock_lag_s": 0.0013333333333314101,
+  "coverage_checked": true,
+  "problems": [],
+  "continuous": true
+ },
+ "coverage": {
+  "expect": {
+   "from": 2.541333333333333,
+   "to": 23.152
+  },
+  "clock": {
+   "contextS": 20.610666666666667,
+   "wallS": 20.612,
+   "epochS": 20.612
+  },
+  "contextClosed": false
+ },
+ "trials": [
+  {
+   "trial": 0,
+   "deadline": 3.3440000000000003,
+   "calledAt": 3.248,
+   "startAt": 3.3440000000000003,
+   "start_arg": 3.3440000000000003,
+   "output_timestamp": {
+    "context_time": 3.248,
+    "performance_time": 2928468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 1,
+   "deadline": 4.344,
+   "calledAt": 4.245333333333333,
+   "startAt": 4.344,
+   "start_arg": 4.344,
+   "output_timestamp": {
+    "context_time": 4.245333333333333,
+    "performance_time": 2929466
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 2,
+   "deadline": 5.344,
+   "calledAt": 5.248,
+   "startAt": 5.344,
+   "start_arg": 5.344,
+   "output_timestamp": {
+    "context_time": 5.248,
+    "performance_time": 2930468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 3,
+   "deadline": 6.344,
+   "calledAt": 6.245333333333333,
+   "startAt": 6.344,
+   "start_arg": 6.344,
+   "output_timestamp": {
+    "context_time": 6.245333333333333,
+    "performance_time": 2931466
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 4,
+   "deadline": 7.344,
+   "calledAt": 7.248,
+   "startAt": 7.344,
+   "start_arg": 7.344,
+   "output_timestamp": {
+    "context_time": 7.248,
+    "performance_time": 2932468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 5,
+   "deadline": 8.344000000000001,
+   "calledAt": 8.245333333333333,
+   "startAt": 8.344000000000001,
+   "start_arg": 8.344000000000001,
+   "output_timestamp": {
+    "context_time": 8.245333333333333,
+    "performance_time": 2933465
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 6,
+   "deadline": 9.344000000000001,
+   "calledAt": 9.248,
+   "startAt": 9.344000000000001,
+   "start_arg": 9.344000000000001,
+   "output_timestamp": {
+    "context_time": 9.248,
+    "performance_time": 2934468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 7,
+   "deadline": 10.344000000000001,
+   "calledAt": 10.245333333333333,
+   "startAt": 10.344000000000001,
+   "start_arg": 10.344000000000001,
+   "output_timestamp": {
+    "context_time": 10.245333333333333,
+    "performance_time": 2935466
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 8,
+   "deadline": 11.344000000000001,
+   "calledAt": 11.248,
+   "startAt": 11.344000000000001,
+   "start_arg": 11.344000000000001,
+   "output_timestamp": {
+    "context_time": 11.248,
+    "performance_time": 2936468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 9,
+   "deadline": 12.344000000000001,
+   "calledAt": 12.245333333333333,
+   "startAt": 12.344000000000001,
+   "start_arg": 12.344000000000001,
+   "output_timestamp": {
+    "context_time": 12.245333333333333,
+    "performance_time": 2937465
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 10,
+   "deadline": 13.344000000000001,
+   "calledAt": 13.248,
+   "startAt": 13.344000000000001,
+   "start_arg": 13.344000000000001,
+   "output_timestamp": {
+    "context_time": 13.248,
+    "performance_time": 2938468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 11,
+   "deadline": 14.344000000000001,
+   "calledAt": 14.245333333333333,
+   "startAt": 14.344000000000001,
+   "start_arg": 14.344000000000001,
+   "output_timestamp": {
+    "context_time": 14.245333333333333,
+    "performance_time": 2939465
+   },
+   "onset": 14.4458125,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 12,
+   "deadline": 15.344000000000001,
+   "calledAt": 15.248,
+   "startAt": 15.344000000000001,
+   "start_arg": 15.344000000000001,
+   "output_timestamp": {
+    "context_time": 15.248,
+    "performance_time": 2940468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 13,
+   "deadline": 16.344,
+   "calledAt": 16.245333333333335,
+   "startAt": 16.344,
+   "start_arg": 16.344,
+   "output_timestamp": {
+    "context_time": 16.245333333333335,
+    "performance_time": 2941465
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 14,
+   "deadline": 17.344,
+   "calledAt": 17.248,
+   "startAt": 17.344,
+   "start_arg": 17.344,
+   "output_timestamp": {
+    "context_time": 17.248,
+    "performance_time": 2942468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 15,
+   "deadline": 18.344,
+   "calledAt": 18.248,
+   "startAt": 18.344,
+   "start_arg": 18.344,
+   "output_timestamp": {
+    "context_time": 18.248,
+    "performance_time": 2943468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 16,
+   "deadline": 19.344,
+   "calledAt": 19.248,
+   "startAt": 19.344,
+   "start_arg": 19.344,
+   "output_timestamp": {
+    "context_time": 19.248,
+    "performance_time": 2944468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 17,
+   "deadline": 20.344,
+   "calledAt": 20.248,
+   "startAt": 20.344,
+   "start_arg": 20.344,
+   "output_timestamp": {
+    "context_time": 20.248,
+    "performance_time": 2945468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 18,
+   "deadline": 21.344,
+   "calledAt": 21.248,
+   "startAt": 21.344,
+   "start_arg": 21.344,
+   "output_timestamp": {
+    "context_time": 21.248,
+    "performance_time": 2946468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  },
+  {
+   "trial": 19,
+   "deadline": 22.344,
+   "calledAt": 22.248,
+   "startAt": 22.344,
+   "start_arg": 22.344,
+   "output_timestamp": {
+    "context_time": 22.248,
+    "performance_time": 2947468
+   },
+   "onset": null,
+   "threshold": 0.0091552734375,
+   "suspect": false,
+   "suspect_reason": null,
+   "window_damaged": false
+  }
+ ],
+ "events": [
+  {
+   "type": "wake_lock_held",
+   "context_time": 2.544,
+   "perf_ms": 2927765,
+   "state": "running"
+  }
+ ],
+ "server": {
+  "received_utc": "2026-12-01T07:57:54.237790+00:00",
+  "host": "DESKTOP-8T0BN7E",
+  "client": "172.17.69.71",
+  "bench_files_sha256": {
+   "tools/ipad_bench/index.html": "67a0a337f3b68342e6da5ef2950a3af383a7ed448fad178ff6bd7a115f1b2709",
+   "tools/ipad_bench/bench.js": "85ca316ffc6268d36f225138477b21ad4424a61aa1976ad2427357a81c8d265e",
+   "tools/ipad_bench/capture-processor.js": "13703128cdbf29d818f609d4fc89f3773d35b957c54503fbde0ff73169ab1be8",
+   "src/bench/onset.js": "a570f0f3b0a6069e521f30b809a2795fa0f28bb8d456e9a06002d1038001f41b"
+  }
+ }
+}
