@@ -317,6 +317,21 @@ class ServerTest(unittest.TestCase):
         (stim / "instruction.track.json").write_text("{}", encoding="utf-8")
         self.assertEqual(self.req("GET", "/stimuli/instruction.track.json", op="OP")[0], 500, "changed since the manifest")
 
+    def test_files_changed_after_start_are_caught_when_a_session_is_created(self):
+        # R36-F01: the check runs at creation, not only at server start.
+        stim = self.tmp / "stim"
+        (stim / "encouragement.wav").write_bytes(b"RIFFxxxx")
+        st, out = self.req("POST", "/api/op/session", {"session_id": "Y1", "plan": PLAN}, op="OP")
+        self.assertEqual(st, 409, out)
+        self.assertTrue(any("encouragement.wav" in p for p in out["stimuli_problems"]))
+        (stim / "story_dev.wav").unlink()
+        cap_st = self.req("GET", "/stimuli/story_dev.wav", op="OP")
+        self.assertEqual(cap_st[0], 404, "a missing file is a clean 404, not a dropped connection")
+
+    def test_a_typed_plan_is_recorded_as_a_development_plan(self):
+        cap = self.session()
+        self.assertEqual(self.req("GET", "/api/ipad/session", cap=cap)[1]["plan_kind"], "development")  # R36-F02
+
     def test_a_missing_or_changed_stimulus_is_named_and_blocks_a_new_session(self):
         stim = self.tmp / "stim"
         (stim / "encouragement.wav").write_bytes(b"RIFFxxxx")

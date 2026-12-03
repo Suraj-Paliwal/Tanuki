@@ -108,6 +108,19 @@ class AudioTest(unittest.TestCase):
             for k in keys[1:-1]:
                 k[0] = min(shifted["duration"], k[0] + 0.25)
         self.assertFalse(voices.verify_track(shifted, x)["ok"], "a mouth out of step with the speech fails")
+        closed = json.loads(json.dumps(out["track"]))
+        for keys in closed["tracks"].values():
+            for k in keys:
+                k[1] = 0.0
+        v = voices.verify_track(closed, x)
+        self.assertFalse(v["ok"], "a mouth that never opens fails (R36-F03)")
+        self.assertIn("the mouth never opens", v["problems"])
+
+    def test_speed_must_be_finite_and_in_range(self):
+        for bad in (9, 0.2, float("nan"), float("inf"), True, "1"):
+            with self.assertRaises(ValueError, msg=bad):
+                voices.check_speed(bad)
+        self.assertEqual(voices.check_speed(0.9), 0.9)
 
 
 class RenderTest(unittest.TestCase):
@@ -134,6 +147,14 @@ class RenderTest(unittest.TestCase):
         with self.assertRaises(voice_lab.LabError) as e:
             lab.select("aivisspeech", 2, 0.9) and lab.render()
         self.assertIn("P00", str(e.exception))
+
+    def test_a_bad_speed_is_refused_before_it_is_saved(self):
+        lab = voice_lab.Lab(cache=self.tmp / "c", study=self.tmp / "study", texts=self.texts(),
+                            engines={"aivisspeech": FakeEngine()})
+        for bad in (9, float("nan")):
+            with self.assertRaises(voice_lab.LabError):
+                lab.select("aivisspeech", 2, bad)
+        self.assertFalse((self.tmp / "c" / "selection.json").exists(), "R36-F04")
 
     def test_twelve_clips_with_tracks_and_a_manifest_the_server_accepts(self):
         texts = self.texts()

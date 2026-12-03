@@ -114,7 +114,10 @@ function render() {
       const inp = document.createElement('input');
       inp.type = 'number'; inp.min = '0.5'; inp.max = '1.5'; inp.step = '0.05';
       inp.value = (speeds[rowKey(r)] ?? r.speed).toFixed(2);
-      inp.onchange = () => { const v = Number(inp.value); if (v >= 0.5 && v <= 1.5) speeds[rowKey(r)] = v; };
+      // Out of range: put the box back to the speed actually used (R36-F05).
+      inp.onchange = () => { const v = Number(inp.value);
+        if (Number.isFinite(v) && v >= 0.5 && v <= 1.5) speeds[rowKey(r)] = v;
+        else { inp.value = (speeds[rowKey(r)] ?? r.speed).toFixed(2); $('msg').textContent = 'Speed must be between 0.50 and 1.50.'; } };
       cell(inp);
       const btns = document.createElement('div'); btns.className = 'btns';
       for (const c of ['P00', 'instruction', 'encouragement']) {

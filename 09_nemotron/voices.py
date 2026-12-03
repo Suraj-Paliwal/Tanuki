@@ -286,7 +286,9 @@ def verify_track(track: dict, x48: np.ndarray) -> dict:
             pause[i + 4: j - 4] = True
         i = j
     open_in_silence = float((mouth[: len(env)][pause] > 0.2).mean()) if pause.any() else 0.0
-    if corr < 0.5:
+    if mouth.max() < 0.2:
+        problems.append("the mouth never opens")
+    if not math.isfinite(corr) or corr < 0.5:          # NaN when the mouth is constant (R36-F03)
         problems.append(f"mouth follows the speech weakly (r = {corr:.2f})")
     if open_in_silence > 0.05:
         problems.append(f"mouth open in {open_in_silence:.0%} of pauses")
@@ -294,10 +296,22 @@ def verify_track(track: dict, x48: np.ndarray) -> dict:
             "open_in_silence": round(open_in_silence, 3)}
 
 
+# Changes whenever processing changes the audio or the track; part of the
+# preview cache key, so an update never replays an old preview (R36-F05).
+PROCESSING_VERSION = f"1/{RATE}/{LOUDNESS_DBFS}/{PEAK_DBFS}"
+SPEED_RANGE = (0.5, 1.5)
+
+
+def check_speed(speed) -> float:
+    """A finite speed within SPEED_RANGE, or ValueError (R36-F04)."""
+    if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not math.isfinite(speed)             or not SPEED_RANGE[0] <= speed <= SPEED_RANGE[1]:
+        raise ValueError(f"speed must be between {SPEED_RANGE[0]} and {SPEED_RANGE[1]}")
+    return float(speed)
+
+
 def synthesize(engine: Engine, style_id: int, text: str, speed: float) -> dict:
     """One clip: 48 kHz PCM, common loudness, its track, and how it was made."""
-    if not isinstance(speed, (int, float)) or not 0.5 <= speed <= 2.0:
-        raise ValueError("speed must be between 0.5 and 2.0")
+    speed = check_speed(speed)
     query = engine.request("/audio_query", {"speaker": style_id, "text": text}, post=True)
     query["speedScale"] = float(speed)
     raw = engine.request("/synthesis", {"speaker": style_id}, body=query, post=True)

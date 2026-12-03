@@ -96,9 +96,11 @@ class Lab:
         text = clip_text(load_texts(self.texts_path), clip)
         if not text:
             raise LabError(f"no text for {clip} yet (stimuli/source/texts.json)", 409)
+        speed = voices.check_speed(speed)
         row = self._row(engine, style_id)
-        key = hashlib.sha256(json.dumps([engine, row.get("engine_version"), style_id, clip, text, speed],
-                                        ensure_ascii=False).encode()).hexdigest()[:24]
+        key = hashlib.sha256(json.dumps([engine, row.get("engine_version"), row.get("model_version"),
+                                         row.get("speaker_version"), voices.PROCESSING_VERSION,
+                                         style_id, clip, text, speed], ensure_ascii=False).encode()).hexdigest()[:24]
         meta_path = self.cache / f"{key}.json"
         with self.lock:
             if not meta_path.exists():
@@ -113,6 +115,10 @@ class Lab:
         return json.loads(meta_path.read_text(encoding="utf-8"))
 
     def select(self, engine: str, style_id: int, speed: float) -> dict:
+        try:
+            speed = voices.check_speed(speed)
+        except ValueError as e:
+            raise LabError(str(e)) from e
         row = self._row(engine, style_id)
         sel = {"engine": engine, "style_id": style_id, "speed": float(speed), "voice": row["voice"],
                "style": row["style"], "selected_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
@@ -124,6 +130,7 @@ class Lab:
         if not sel_path.exists():
             raise LabError("choose a voice first", 409)
         sel = json.loads(sel_path.read_text(encoding="utf-8"))
+        voices.check_speed(sel["speed"])
         texts = load_texts(self.texts_path)
         missing = missing_texts(texts)
         if missing:

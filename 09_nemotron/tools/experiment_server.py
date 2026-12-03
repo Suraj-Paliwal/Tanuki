@@ -476,6 +476,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/op/sessions":
                 if not self._operator():
                     return self._send(403, b"operator credential required")
+                self._recheck_stimuli()
                 stim = self.cfg.get("stimuli") or {}
                 return self._json(200, {"sessions": sorted(relay.sessions), "avatars": self.cfg["avatars"],
                                         "stimuli": {"kind": stim.get("kind"), "voice": stim.get("voice"),
@@ -518,6 +519,11 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
+    def _recheck_stimuli(self):
+        d = self.cfg.get("stimuli_dir")
+        if d is not None:
+            self.cfg["stimuli"], self.cfg["stimuli_problems"] = check_stimuli(d)
+
     def _stimulus(self, name: str):
         stim = self.cfg.get("stimuli")
         if not stim:
@@ -532,7 +538,10 @@ class Handler(BaseHTTPRequestHandler):
                 break
         else:
             return self._send(404, b"not found")
-        body = (self.cfg["stimuli_dir"] / name).read_bytes()
+        try:
+            body = (self.cfg["stimuli_dir"] / name).read_bytes()
+        except OSError:
+            return self._send(404, f"stimulus file {name} is missing".encode())
         if hashlib.sha256(body).hexdigest() != digest:
             return self._send(500, b"stimulus changed since the manifest was written")
         return self._send(200, body, ctype)
@@ -555,13 +564,16 @@ class Handler(BaseHTTPRequestHandler):
                     return None
                 if url.path == "/api/op/session":
                     sid = safe_id(data.get("session_id"), "session id")
-                    # Every stimulus file must be present and unchanged before a session starts.
+                    # Every stimulus file must be present and unchanged before a session
+                    # starts: checked now, not only at server start (R36-F01).
+                    self._recheck_stimuli()
                     stim_problems = self.cfg["stimuli_problems"] or ([] if self.cfg.get("stimuli") else ["no stimuli configured"])
                     if stim_problems:
                         return self._json(409, {"error": "stimulus files need attention: " + "; ".join(stim_problems),
                                                 "stimuli_problems": stim_problems})
-                    out = relay.create(sid, data.get("plan"), dev=self.cfg["stimuli"].get("kind") == "development-synthetic",
-                                       stimuli=self.cfg.get("stimuli"),
+                    # The plan is typed on the researcher page: a development plan until the
+                    # frozen allocation is loaded (R36-F02).
+                    out = relay.create(sid, data.get("plan"), dev=True, stimuli=self.cfg.get("stimuli"),
                                        avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"])
                     out["ipad_url"] = f"{self.cfg['base']}/experiment/ipad.html#cap={out['ipad_capability']}"
                     return self._json(200, out)
