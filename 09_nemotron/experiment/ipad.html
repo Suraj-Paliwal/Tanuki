@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Tanuki Experiment</title>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
 <style>
   /* Participant view (goal.md section 9): calm, large text, an obvious Stop,
      no timer, no transcript, no condition label. Looks the same in every
@@ -42,13 +45,20 @@
   #devbanner { display: none; margin-top: 10px; padding: 8px 14px; border-radius: 10px; font-size: 14px;
     background: #f5d76e; color: #3b3000; }
 
-  /* stage: the Tanuki area (the animation arrives in M4) and the phase text */
-  .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
-    padding: 24px 0; text-align: center; }
-  .avatar { width: min(46vw, 320px); aspect-ratio: 1; border-radius: 50%; background: var(--card);
-    box-shadow: var(--shadow), inset 0 0 0 1px var(--line); display: grid; place-items: center;
-    transition: box-shadow .6s ease; }
-  .avatar svg { width: 62%; height: 62%; color: var(--muted); opacity: .55; }
+  /* stage: the Tanuki and the phase text */
+  .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+    padding: 12px 0; text-align: center; min-width: 0; }
+  .avatar { position: relative; width: min(86vw, 52vh, 560px); aspect-ratio: 1; border-radius: 32px;
+    background: radial-gradient(90% 80% at 50% 35%, var(--card) 0%, var(--bg2) 100%);
+    box-shadow: var(--shadow), inset 0 0 0 1px var(--line); overflow: hidden; transition: box-shadow .6s ease; }
+  #tanuki { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s ease; }
+  body[data-avatar="loaded"] #tanuki { opacity: 1; }
+  .avatar .placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+  .avatar .placeholder svg { width: 46%; height: 46%; opacity: .45; }
+  body[data-avatar="loaded"] .avatar .placeholder { display: none; }
+  body[data-avatar="failed"] .avatar .placeholder::after { content: "Tanuki could not load"; position: absolute;
+    bottom: 14px; font-size: 13px; }
+  /* A soft ring while the Tanuki listens; the same in every condition. */
   body[data-phase="AWAITING_SPEECH"] .avatar, body[data-phase="RECALL"] .avatar {
     box-shadow: var(--shadow), inset 0 0 0 1px var(--line), 0 0 0 10px var(--accent-soft); }
   #phase { font-size: clamp(26px, 4.6vw, 38px); font-weight: 600; letter-spacing: .04em; min-height: 1.6em; }
@@ -92,12 +102,15 @@
   <main class="stage">
     <div id="devbanner">Development clips (tones). Not for participants.</div>
     <div class="avatar" aria-hidden="true">
-      <!-- Placeholder until the Tanuki animation (M4). -->
-      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
-        <circle cx="50" cy="54" r="34"/><path d="M24 30 L20 12 L38 24"/><path d="M76 30 L80 12 L62 24"/>
-        <circle cx="38" cy="50" r="3" fill="currentColor"/><circle cx="62" cy="50" r="3" fill="currentColor"/>
-        <path d="M44 66 Q50 71 56 66"/>
-      </svg>
+      <div class="placeholder">
+        <!-- Shown while the Tanuki loads. -->
+        <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+          <circle cx="50" cy="54" r="34"/><path d="M24 30 L20 12 L38 24"/><path d="M76 30 L80 12 L62 24"/>
+          <circle cx="38" cy="50" r="3" fill="currentColor"/><circle cx="62" cy="50" r="3" fill="currentColor"/>
+          <path d="M44 66 Q50 71 56 66"/>
+        </svg>
+      </div>
+      <canvas id="tanuki"></canvas>
     </div>
     <div id="phase" aria-live="polite"></div>
 

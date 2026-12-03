@@ -57,6 +57,19 @@ In run 1, the reference trial `r1` ended as `FAULT`: the capture worklet reporte
 
 It exposed a server bug: the store counted the overlapping chunk as a failed upload, so the page could never release that attempt's chunks, and, since leftover audio blocks a new session, would have blocked every later session. Fixed: an overlap or gap is now a recording fault (`recording_continuous: false`, segments written as separate files and never merged), while `upload_complete` says only whether everything the iPad sent arrived. Test: `test_an_overlap_is_a_recording_fault_not_a_failed_upload`.
 
+## The Tanuki in the participant view (M4, run 6, 2026-12-03)
+
+Same harness (headless Edge, fake microphone file, development clips), with WebGL on SwiftShader (software rendering), an 1180×820 viewport and one 0.5 s dialogue trial per model. Scripts: scratchpad `m4/drive_avatar.mjs`.
+
+| Model | Loaded | Mouth (sampled every ~40 ms through story and instruction) | Upload | Detector decision lag (median / p95 / max) | Page frames |
+|---|---|---|---|---|---|
+| existing (`model/tanuki.gltf`) | yes; 8 channels bound, blinks | A, U, O peaked at 0.89, E 0.49; closed in 135 of 181 samples | complete, continuous | 3.3 / 8.6 / 41 ms | interval p50 350 ms |
+| Boy's (`model/boy/tanuki_boy.gltf`) | yes; A I U E O bound, no blink shape | A, E, O peaked at 0.89, I 0.25; closed in 137 of 182 samples | complete, continuous | 3.3 / 8.6 / 49 ms (first run) | interval p50 400 ms |
+
+- The mouth opens on each beep and closes between them, on the page's audio clock. Vowels missing from a row were not sampled at their peak; the page drew about 2.5 frames a second in software rendering.
+- The detector's lag is the same as without the Tanuki (M3 run: 3.3 / 8.6 / 30 ms), max slightly higher. The frame rate says nothing about the iPad, which draws on its GPU; the iPad run will record it (`avatar.frames` in each attempt record).
+- Screenshots (scratchpad `m4/out/`) show the head-and-chest framing for both models, the phase text, and no timer or condition label.
+
 ## What this does not show
 
 - Anything about Safari or the iPad: its worklet frame reporting, output latency, detector cost, audio interruptions, screen lock.
@@ -64,3 +77,4 @@ It exposed a server bug: the store counted the overlapping chunk as a failed upl
 - Speaker-to-microphone leakage: there is no acoustic path in a headless browser. On the iPad, the story and the prompt reach the microphone (goal.md section 5), which this run cannot test.
 - Real participant speech, noise, or a 3-minute cap (no run reached it).
 - TLS, the room network, or a second device.
+- How smoothly the Tanuki draws on the iPad, or whether drawing affects the detector there; whether the mouth looks in time with the sound (no acoustic or visual measurement here).

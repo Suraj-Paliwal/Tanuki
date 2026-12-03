@@ -62,7 +62,7 @@ function setConn(kind, text) {
 function render() {
   if (!state) return;
   $('live').hidden = false;
-  $('liveSid').textContent = `· ${state.session_id}`;
+  $('liveSid').textContent = `· ${state.session_id} · ${state.avatar === 'boy' ? "Boy's Tanuki" : 'existing Tanuki'}`;
   const silent = state.ipad_silent_s;
   const active = state.active;
   if (!state.claimed) setConn('wait', 'iPad not connected');
@@ -133,7 +133,7 @@ $('createBtn').onclick = async () => {
   $('createBtn').disabled = true;
   try {
     const plan = JSON.parse($('plan').value);
-    const out = await api('/api/op/session', { session_id: $('sid').value.trim(), plan });
+    const out = await api('/api/op/session', { session_id: $('sid').value.trim(), plan, avatar: $('avatar').value });
     sid = out.session_id;
     sessionStorage.setItem('sessionId', sid);
     $('ipadUrl').textContent = out.ipad_url;
@@ -146,5 +146,16 @@ $('createBtn').onclick = async () => {
   }
 };
 
+// Offer only the models this server can serve; show any stimulus file that needs attention.
+if (OP) api('/api/op/sessions').then((r) => {
+  const st = r.stimuli || {};
+  if (st.problems?.length) {
+    $('createMsg').textContent = `Stimulus files need attention before a session can start: ${st.problems.join('; ')}`;
+    $('createBtn').disabled = true;
+  } else if (st.kind) {
+    $('createMsg').textContent = `Stimuli: ${st.kind}, ${st.clips} clips${st.voice ? ` · ${st.voice.voice} · ${st.voice.style} ${st.voice.speed}×` : ''}`;
+  }
+  for (const o of [...$('avatar').options]) if (r.avatars && !r.avatars.includes(o.value)) { o.disabled = true; o.textContent += ' (not available)'; }
+}).catch(() => {});
 if (!OP) $('createMsg').textContent = 'Open this page with the link the server printed.';
 if (sid) { $('create').hidden = true; watch(); }

@@ -7,6 +7,8 @@
 //                          encouragement) and Stop
 //   researcher actions (server long-poll) -> TrialRunner
 //
+//   the same playback -> the Tanuki's mouth (avatar_view.js), on that clock
+//
 // The microphone opens only when someone taps "Turn on microphone and sound"
 // on this iPad; the page then shows "Microphone on" for as long as it is
 // open. Capture runs from then on, but audio is kept and uploaded only during
@@ -20,6 +22,8 @@ import { CaptureTimeline, DetectorFeed, Chunker, CaptureWatchdog } from '../src/
 import { TrialRunner } from '../src/experiment/runner.js';
 import { UploadQueue, float32Bytes } from '../src/experiment/upload.js';
 import { SILERO_FRAME, SILERO_CONTEXT, VAD_RATE } from '../src/bench/vad_core.js';
+import { createAvatarView } from './avatar_view.js';
+import { displayRefusal } from '../src/experiment/avatar.js';
 
 const ORT_VERSION = '1.31.1';
 const DETECTOR = `silero_vad_v6.2.3/ort-${ORT_VERSION}`;
@@ -115,6 +119,9 @@ let queue = null;
 let ctx = null, stream = null, workletNode = null;
 let detector = null;            // { reset(), run(frame) }
 const buffers = {};             // clip key -> AudioBuffer
+const tracks = {};              // clip key -> lip-sync track (absent: the mouth stays at rest)
+let view = null;                // the Tanuki (avatar_view.js)
+let avatarLoading = null;       // its load, started at boot; audio is ready only once it has loaded
 let audioInfo = null;
 let attempt = null;             // the current trial attempt
 let ready = false;              // audio, detector and every clip loaded (R32-F02)
@@ -161,6 +168,13 @@ async function loadClips() {
     // Hash-checked on the iPad (goal.md section 5), before decoding.
     if (await sha256Hex(bytes) !== clip.sha256) throw new Error(`${clip.file}: SHA-256 does not match the manifest`);
     buffers[key] = await ctx.decodeAudioData(bytes);
+    if (clip.track) {
+      const tr = await fetch(`/stimuli/${encodeURIComponent(clip.track)}`, { headers: { 'X-Ipad-Capability': CAP } });
+      if (!tr.ok) throw new Error(`${clip.track}: HTTP ${tr.status}`);
+      const tb = await tr.arrayBuffer();
+      if (await sha256Hex(tb) !== clip.track_sha256) throw new Error(`${clip.track}: SHA-256 does not match the manifest`);
+      tracks[key] = JSON.parse(new TextDecoder().decode(tb));
+    }
   }
 }
 
@@ -182,7 +196,8 @@ function audioPort(storyId) {
     outputDelay,
     inputLatency: () => audioInfo?.track_settings?.latency ?? null,
     play(clip, when) {
-      const buf = buffers[clipKey(clip, storyId)];
+      const key = clipKey(clip, storyId);
+      const buf = buffers[key];
       if (!buf) throw new Error(`no clip for ${clip}`);
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -190,16 +205,21 @@ function audioPort(storyId) {
       src.onended = () => playing.delete(src);
       src.start(when);
       playing.add(src);
+      // The mouth reads the same clock: seconds into the clip as heard.
+      const heardAt = when + outputDelay();
+      view?.speak(tracks[key] ?? null, () => ctx.currentTime - heardAt);
       return { start: when, end: when + buf.duration };
     },
     stopAll(t) {
       for (const s of playing) { try { s.stop(); } catch { /* already stopped */ } }
       playing.clear();
+      view?.quiet();
       log(`output stopped at ${t.toFixed(3)}`);
     },
     clipInfo(clip) {
       const key = clipKey(clip, storyId);
-      return { key, ...manifest.clips[key], buffer_duration_s: buffers[key]?.duration ?? null };
+      return { key, ...manifest.clips[key], buffer_duration_s: buffers[key]?.duration ?? null,
+        mouth_track: tracks[key] ? 'played' : 'none' };
     },
   };
 }
@@ -220,6 +240,9 @@ function showPhase() {
 
 function startAttempt(action) {
   if (!ready) { report({ kind: 'start_refused', action_id: action.id, reason: 'audio not enabled' }); return; }
+  // The Tanuki is part of the display of every trial (R34-F01).
+  const refusal = displayRefusal(view);
+  if (refusal) { report({ kind: 'start_refused', action_id: action.id, reason: refusal }); return; }
   if (attempt && !attempt.runner.ctl.terminal) { report({ kind: 'start_refused', action_id: action.id, reason: 'attempt in progress' }); return; }
   // The previous attempt is still recording its tail, or its detector may
   // still be running: start once that has finished, so the tail is kept in
@@ -227,6 +250,7 @@ function startAttempt(action) {
   if (attempt && !attempt.tailDone) { attempt.afterTail = () => startAttempt(action); return; }
   const t = action.trial;
   detector.reset();
+  view.stats.reset();
   const a = {
     trial_id: t.trial_id, attempt_id: action.attempt_id, story_id: t.story_id,
     timeline: new CaptureTimeline(ctx.sampleRate), chunker: new Chunker(),
@@ -310,7 +334,8 @@ async function finalize(a) {
     chunks: a.chunks, tail_s: TAIL_S };
   a.runner.finalized(integrity);
   const record = { ...a.runner.record(), attempt_id: a.attempt_id, session_id: session.session_id,
-    detector: DETECTOR, detector_events: a.feed?.segmenter.events ?? [], audio: audioInfo };
+    detector: DETECTOR, detector_events: a.feed?.segmenter.events ?? [], audio: audioInfo,
+    avatar: avatarRecord() };
   // All chunks must be acknowledged before the server can check the attempt.
   for (let i = 0; ; i++) {
     await queue.pump();
@@ -341,6 +366,12 @@ async function finalize(a) {
   try { await queue.release(session.session_id, a.attempt_id); } catch (e) { log(`release: ${e.message}`); }
   setStatus(up.upload_complete ? 'Recording saved on the server. Waiting for the researcher.'
     : 'The server found a problem with this recording; the researcher has been told.');
+}
+
+function avatarRecord() {
+  if (!view) return null;
+  return { ...view.profile, morphs: view.morphs, render: view.renderInfo(), frames: view.stats.summary(),
+    frames_note: 'requestAnimationFrame intervals and CPU submit time on this page during the attempt; not display timing' };
 }
 
 // --- researcher actions ---------------------------------------------------------------------
@@ -447,8 +478,14 @@ $('enable').onclick = async () => {
     setStatus('Loading the speech detector and sounds…');
     detector = await loadDetector();
     await loadClips();
+    // The same Tanuki in every trial: no start without it (goal.md section 9).
+    setStatus('Loading the Tanuki…');
+    await avatarLoading;
+    if (!view) { avatarLoading = loadAvatar(); await avatarLoading; }      // one retry (R34-F04)
+    if (!view) throw new Error('the Tanuki did not load; tap again to retry, or reload this page');
     ready = true;
-    report({ kind: 'audio_enabled', audio: audioInfo, detector: DETECTOR, profile: PROFILE });
+    report({ kind: 'audio_enabled', audio: audioInfo, detector: DETECTOR, profile: PROFILE,
+      avatar: { ...view.profile, morphs: view.morphs, render: view.renderInfo() } });
     setStatus('Ready. Waiting for the researcher to start a trial.');
     document.body.dataset.stage = 'ready';
     showPhase();
@@ -497,6 +534,39 @@ async function recoverHeld(held) {
   }
 }
 
+/** Loads the session's Tanuki on a fresh canvas (a retry after a failure must
+ * not reuse the failed one's context); bounded in time (R34-F04). */
+function loadAvatar() {
+  const old = $('tanuki');
+  const canvas = old.cloneNode();
+  old.replaceWith(canvas);
+  document.body.dataset.avatar = 'loading';
+  return createAvatarView(canvas, session.avatar, {
+    timeoutMs: 30000,
+    onContextLost: () => {
+      if (canvas !== $('tanuki')) return;          // a replaced canvas (R35-F03)
+      document.body.dataset.avatar = 'failed';
+      log('tanuki: WebGL context lost');
+      // A trial whose display changed mid-way is not the same condition (R34-F01).
+      if (attempt && !attempt.runner.ctl.terminal) pageFault('avatar_context_lost');
+      else report({ kind: 'avatar_context_lost' });
+    },
+    onContextRestored: () => {
+      if (canvas !== $('tanuki')) return;
+      // Drawn again, but perhaps not as before (R35-F01): no trial until a reload.
+      document.body.dataset.avatar = 'loaded';
+      log('tanuki: WebGL context restored; reload needed before the next trial');
+      setStatus('The Tanuki display was reset. Reload this page before the next trial.');
+      report({ kind: 'avatar_context_restored', needs_reload: true });
+    },
+  })
+    .then((v) => { view = v; document.body.dataset.avatar = 'loaded';
+      // Development clips only: lets a headless check read the mouth.
+      if (manifest.kind === 'development-synthetic') window.tanukiMouth = () => v.mouth(); log(`tanuki ${v.profile.id}: ${JSON.stringify(v.morphs)}`); })
+    .catch((e) => { document.body.dataset.avatar = 'failed'; log(`tanuki failed: ${e.message}`);
+      report({ kind: 'avatar_failed', avatar: session.avatar, error: String(e.message) }); });
+}
+
 async function boot() {
   if (!CAP) { setStatus('Open this page with the link the researcher page shows.'); return; }
   queue = new UploadQueue({ store: new IdbStore(await openDb()), send: sendChunk });
@@ -507,6 +577,7 @@ async function boot() {
   manifest = session.stimuli;
   if (!manifest) { setStatus('The server has no stimuli configured.'); return; }
   if (manifest.kind === 'development-synthetic') $('devbanner').style.display = 'block';
+  avatarLoading = loadAvatar();
   // No participant audio carries into another session (goal.md section 10).
   const held = await queue.held();
   if (held.some((c) => c.session_id !== session.session_id)) {

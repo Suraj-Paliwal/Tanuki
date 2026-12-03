@@ -29,7 +29,7 @@
   .grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
   @media (min-width: 820px) { .grid { grid-template-columns: 320px 1fr; align-items: start; } }
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  input, textarea { font: inherit; width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); color: var(--fg); }
+  input, textarea, select { font: inherit; width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); color: var(--fg); }
   textarea { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; min-height: 150px; }
   button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; color: #fff; background: var(--go); }
   button:disabled { opacity: .35; cursor: default; }
@@ -87,6 +87,11 @@
     <h2>New session</h2>
     <label for="sid">Session ID (research ID, no names)</label>
     <input id="sid" placeholder="e.g. P01-S1" autocomplete="off">
+    <label for="avatar">Tanuki model (fixed for the whole session)</label>
+    <select id="avatar">
+      <option value="existing">Existing Tanuki (08_avisspeech)</option>
+      <option value="boy">Boy's Tanuki</option>
+    </select>
     <label for="plan">Development plan (the frozen allocation replaces this in M2)</label>
     <textarea id="plan"></textarea>
     <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">

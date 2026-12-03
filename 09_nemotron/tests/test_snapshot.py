@@ -80,6 +80,31 @@ class ExitCodeTest(unittest.TestCase):
             self._snapshot(Path(tmp), [])
             self.assertEqual(self._main(Path(tmp)), 0)
 
+    def test_speech_detector_files_are_covered_by_their_own_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._snapshot(root, ["vendor/vad/m.onnx"])
+            (root / "tools").mkdir()
+            rec = {"assets": [{"path": "vendor/vad/m.onnx", "sha256": hashlib.sha256(b"x").hexdigest()}]}
+            (root / "tools" / "vad_assets.json").write_text(json.dumps(rec), encoding="utf-8")
+            self.assertEqual(self._main(root), 0)
+            (root / "vendor" / "vad" / "m.onnx").write_bytes(b"changed")
+            self.assertEqual(self._main(root), 1, "a changed detector file fails")
+
+    def test_a_derived_asset_checks_its_source_digest_not_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._snapshot(root, [])
+            (root / "src.blend").write_bytes(b"blend")
+            m = json.loads((root / "asset-provenance.json").read_text(encoding="utf-8"))
+            m["assets"][0].update(source="src.blend", derived_by="tool",
+                                  source_sha256=hashlib.sha256(b"blend").hexdigest())
+            (root / "asset-provenance.json").write_text(json.dumps(m), encoding="utf-8")
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(main(["--quiet", "--baseline"], root=root), 0)
+            self.assertNotIn("WARN", err.getvalue())
+
     def test_an_unexpected_file_exits_non_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._snapshot(Path(tmp), ["vendor/three/addons/stray.js"])

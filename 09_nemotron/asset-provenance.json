@@ -196,6 +196,60 @@
       "sha256": "429e5de262c5a6b5291e7928bf618abd766d4814df32c1a8fad97d00a8f31a9c",
       "bytes": 3442,
       "tracked_in_git": true
+    },
+    {
+      "path": "model/boy/Image_0.webp",
+      "source": "../Boy/Suraj_Tanuki.blend",
+      "source_sha256": "88a4d9151fdec7c5908ceb567b61577bd5886cbf59b5f4735952c75cbd17f304",
+      "derived_by": "tools/export_boy_model.py",
+      "sha256": "88cfd16b00f6b08a696a004c3bf901339b104649924802ab18e44bf8281d9f56",
+      "bytes": 207666,
+      "tracked_in_git": false
+    },
+    {
+      "path": "model/boy/Image_1.webp",
+      "source": "../Boy/Suraj_Tanuki.blend",
+      "source_sha256": "88a4d9151fdec7c5908ceb567b61577bd5886cbf59b5f4735952c75cbd17f304",
+      "derived_by": "tools/export_boy_model.py",
+      "sha256": "36d5486a64b75e8d2da3d51d07016370034c0c7e5a8234e61acc4d2cf03ef416",
+      "bytes": 50800,
+      "tracked_in_git": false
+    },
+    {
+      "path": "model/boy/Image_2.webp",
+      "source": "../Boy/Suraj_Tanuki.blend",
+      "source_sha256": "88a4d9151fdec7c5908ceb567b61577bd5886cbf59b5f4735952c75cbd17f304",
+      "derived_by": "tools/export_boy_model.py",
+      "sha256": "32e80227c7a4c735d5755e9df67ed2cbbbc3c2703edad6e3dabcb7e68b232f01",
+      "bytes": 248956,
+      "tracked_in_git": false
+    },
+    {
+      "path": "model/boy/export.json",
+      "source": "../Boy/Suraj_Tanuki.blend",
+      "source_sha256": "88a4d9151fdec7c5908ceb567b61577bd5886cbf59b5f4735952c75cbd17f304",
+      "derived_by": "tools/export_boy_model.py",
+      "sha256": "a1369cc45e09ba9c9da186d1f4fff1ab27e4434db81d19b902a96552e27ae4dc",
+      "bytes": 986,
+      "tracked_in_git": false
+    },
+    {
+      "path": "model/boy/tanuki_boy.bin",
+      "source": "../Boy/Suraj_Tanuki.blend",
+      "source_sha256": "88a4d9151fdec7c5908ceb567b61577bd5886cbf59b5f4735952c75cbd17f304",
+      "derived_by": "tools/export_boy_model.py",
+      "sha256": "e957e411ec0037bd755af745dad2ac42200b95fbd85a057a054d7704d4151361",
+      "bytes": 17759232,
+      "tracked_in_git": false
+    },
+    {
+      "path": "model/boy/tanuki_boy.gltf",
+      "source": "../Boy/Suraj_Tanuki.blend",
+      "source_sha256": "88a4d9151fdec7c5908ceb567b61577bd5886cbf59b5f4735952c75cbd17f304",
+      "derived_by": "tools/export_boy_model.py",
+      "sha256": "7707d49faffe2aac6aa445f1e1cf42124385c4451425dddb1b15019fb93fe587",
+      "bytes": 8369,
+      "tracked_in_git": false
     }
   ]
 }

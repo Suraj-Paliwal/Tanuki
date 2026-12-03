@@ -56,7 +56,14 @@ POLL_S = 15.0
 CLAIM_STALE_S = 5.0
 ACTIONS = ("start_trial", "completion_mark", "stop")
 TRIAL_TYPES = ("dialogue", "reference")
+# The Tanuki the participant sees (src/experiment/avatar.js), chosen when the
+# session is created and fixed for it, so every condition looks the same.
+AVATARS = {"existing": "model/tanuki.gltf", "boy": "model/boy/tanuki_boy.gltf"}
+DEFAULT_AVATAR = "existing"
+ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".gltf": "model/gltf+json",
+               ".bin": "application/octet-stream", ".webp": "image/webp"}
 DEV_STIMULI = ROOT / ".dev-stimuli"
+STUDY_STIMULI = ROOT / "stimuli" / "study"     # rendered by tools/voice_lab.py
 
 
 def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
@@ -72,9 +79,53 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/src/bench/vad_core.js": (root / "src" / "bench" / "vad_core.js", js),
         "/src/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
     }
-    for name in ("pause", "trial", "runner", "capture", "upload"):
+    out["/experiment/avatar_view.js"] = (exp / "avatar_view.js", js)
+    for name in ("pause", "trial", "runner", "capture", "upload", "avatar"):
         out[f"/src/experiment/{name}.js"] = (root / "src" / "experiment" / f"{name}.js", js)
+    for name in ("tanuki-lipsync", "formants", "bands", "body", "quality"):
+        out[f"/src/{name}.js"] = (root / "src" / f"{name}.js", js)
     return out
+
+
+def snapshot_routes(root: Path = ROOT) -> tuple[dict[str, tuple[Path, str, str]], list[str]]:
+    """The renderer and both Tanuki models, from asset-provenance.json, as
+    routes under /experiment/ -> (file, content type, pinned SHA-256), and what
+    was refused. Checked again on every request, like the detector files."""
+    manifest = root / "asset-provenance.json"
+    if not manifest.exists():
+        return {}, ["asset-provenance.json not found"]
+    out, problems = {}, []
+    for a in json.loads(manifest.read_text(encoding="utf-8"))["assets"]:
+        rel = Path(a["path"])
+        if rel.parts[0] not in ("model", "vendor") or ".." in rel.parts or rel.is_absolute():
+            continue
+        ctype = ASSET_TYPES.get(rel.suffix)
+        if ctype is None:
+            continue                       # export records and licences stay on disk
+        src = root / rel
+        if not src.exists():
+            problems.append(f"{a['path']}: missing")
+            continue
+        if hashlib.sha256(src.read_bytes()).hexdigest() != a["sha256"]:
+            problems.append(f"{a['path']}: SHA-256 does not match asset-provenance.json")
+            continue
+        out["/experiment/" + rel.as_posix()] = (src, ctype, a["sha256"])
+    return out, problems
+
+
+def available_avatars(served: dict) -> list[str]:
+    """Models whose glTF and every file it names are served."""
+    ok = []
+    for name, gltf in AVATARS.items():
+        route = "/experiment/" + gltf
+        if route not in served:
+            continue
+        doc = json.loads(served[route][0].read_text(encoding="utf-8"))
+        base = route.rsplit("/", 1)[0]
+        uris = [b["uri"] for b in doc.get("buffers", [])] + [i["uri"] for i in doc.get("images", []) if "uri" in i]
+        if all(f"{base}/{u}" in served for u in uris):
+            ok.append(name)
+    return ok
 
 
 def validate_plan(plan) -> list[dict]:
@@ -119,14 +170,19 @@ class Relay:
         self.version += 1
         self.cond.notify_all()
 
-    def create(self, session_id: str, plan, *, dev: bool, stimuli: dict | None) -> dict:
+    def create(self, session_id: str, plan, *, dev: bool, stimuli: dict | None,
+               avatar: str = DEFAULT_AVATAR, avatars: tuple | list = tuple(AVATARS)) -> dict:
         plan = validate_plan(plan)
+        if avatar not in AVATARS:
+            raise StoreError(f"unknown avatar; one of {', '.join(AVATARS)}")
+        if avatar not in avatars:
+            raise StoreError(f"the {avatar} model is not available on this server", 409)
         cap = secrets.token_urlsafe(24)
         digest = hashlib.sha256(cap.encode()).hexdigest()
         with self.cond:
             self.store.create_session(session_id, {
                 "plan": plan, "plan_kind": "development" if dev else "allocation",
-                "stimuli": stimuli, "ipad_capability_sha256": digest})
+                "stimuli": stimuli, "avatar": avatar, "ipad_capability_sha256": digest})
             self.sessions[session_id] = {"actions": [], "claim": None, "last_seen": None,
                                          "polls": 0, "poll_started": None, "ipad_ready": False,
                                          "active": None, "done": {}, "attempts": 0,
@@ -189,6 +245,7 @@ class Relay:
         last = rt["last_seen"]
         return {"session_id": session_id, "version": self.version,
                 "plan": self.store.session(session_id)["plan"],
+                "avatar": self.store.session(session_id).get("avatar", DEFAULT_AVATAR),
                 "claimed": rt["claim"] is not None, "ipad_ready": rt["ipad_ready"],
                 "ipad_silent_s": None if last is None else round(self.clock() - last, 1),
                 "active": rt["active"], "done": rt["done"], "uploads": rt["uploads"],
@@ -419,14 +476,19 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/op/sessions":
                 if not self._operator():
                     return self._send(403, b"operator credential required")
-                return self._json(200, {"sessions": sorted(relay.sessions)})
+                stim = self.cfg.get("stimuli") or {}
+                return self._json(200, {"sessions": sorted(relay.sessions), "avatars": self.cfg["avatars"],
+                                        "stimuli": {"kind": stim.get("kind"), "voice": stim.get("voice"),
+                                                    "clips": len(stim.get("clips", {})),
+                                                    "problems": self.cfg["stimuli_problems"]}})
             if url.path == "/api/ipad/session":
                 sid = self._ipad_session()
                 if sid is None:
                     return self._send(403, b"iPad capability required")
                 rec = self.cfg["store"].session(sid)
                 return self._json(200, {"session_id": sid, "plan": rec["plan"], "plan_kind": rec["plan_kind"],
-                                        "stimuli": rec.get("stimuli")})
+                                        "stimuli": rec.get("stimuli"),
+                                        "avatar": rec.get("avatar", DEFAULT_AVATAR)})
             if url.path == "/api/ipad/actions":
                 sid = self._ipad_session()
                 if sid is None:
@@ -438,6 +500,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, b"bad query")
         if url.path.startswith("/stimuli/"):
+            # Story audio is study material: the session's iPad only (R34 evidence gap).
+            if self._ipad_session() is None and not self._operator():
+                return self._send(403, b"iPad capability required")
             return self._stimulus(url.path[len("/stimuli/"):])
         if url.path in ("/", "/experiment/", "/experiment"):
             return self._send(404, b"open /experiment/researcher.html or the iPad link")
@@ -457,13 +522,20 @@ class Handler(BaseHTTPRequestHandler):
         stim = self.cfg.get("stimuli")
         if not stim:
             return self._send(404, b"no stimuli configured")
-        entry = next((c for c in stim["clips"].values() if c["file"] == name), None)
-        if entry is None:
+        # A clip's audio, or its lip-sync track; each only if the manifest names it.
+        for c in stim["clips"].values():
+            if c["file"] == name:
+                digest, ctype = c["sha256"], "audio/wav"
+                break
+            if c.get("track") == name:
+                digest, ctype = c["track_sha256"], "application/json"
+                break
+        else:
             return self._send(404, b"not found")
-        body = (self.cfg["stimuli_dir"] / entry["file"]).read_bytes()
-        if hashlib.sha256(body).hexdigest() != entry["sha256"]:
+        body = (self.cfg["stimuli_dir"] / name).read_bytes()
+        if hashlib.sha256(body).hexdigest() != digest:
             return self._send(500, b"stimulus changed since the manifest was written")
-        return self._send(200, body, "audio/wav")
+        return self._send(200, body, ctype)
 
     # --- POST / PUT ---------------------------------------------------------------------
 
@@ -483,7 +555,14 @@ class Handler(BaseHTTPRequestHandler):
                     return None
                 if url.path == "/api/op/session":
                     sid = safe_id(data.get("session_id"), "session id")
-                    out = relay.create(sid, data.get("plan"), dev=True, stimuli=self.cfg.get("stimuli"))
+                    # Every stimulus file must be present and unchanged before a session starts.
+                    stim_problems = self.cfg["stimuli_problems"] or ([] if self.cfg.get("stimuli") else ["no stimuli configured"])
+                    if stim_problems:
+                        return self._json(409, {"error": "stimulus files need attention: " + "; ".join(stim_problems),
+                                                "stimuli_problems": stim_problems})
+                    out = relay.create(sid, data.get("plan"), dev=self.cfg["stimuli"].get("kind") == "development-synthetic",
+                                       stimuli=self.cfg.get("stimuli"),
+                                       avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"])
                     out["ipad_url"] = f"{self.cfg['base']}/experiment/ipad.html#cap={out['ipad_capability']}"
                     return self._json(200, out)
                 if url.path == "/api/op/action":
@@ -534,17 +613,42 @@ class Handler(BaseHTTPRequestHandler):
             return self._err(e)
 
 
-def load_stimuli(directory: Path) -> dict | None:
+def check_stimuli(directory: Path) -> tuple[dict | None, list[str]]:
+    """The manifest and every file that needs attention: missing, not a plain
+    file name, or not matching its recorded digest. The researcher page shows
+    these, and no session can be created until there are none."""
     m = directory / "manifest.json"
     if not m.exists():
-        return None
+        return None, [f"{directory.name}/manifest.json not found"]
     man = json.loads(m.read_text(encoding="utf-8"))
-    for clip in man["clips"].values():
-        p = directory / clip["file"]
-        if Path(clip["file"]).name != clip["file"] or not p.exists():
-            raise SystemExit(f"stimulus {clip['file']} missing or not a plain file name")
-        if hashlib.sha256(p.read_bytes()).hexdigest() != clip["sha256"]:
-            raise SystemExit(f"stimulus {clip['file']} does not match its manifest digest")
+    problems = []
+    for key, clip in man["clips"].items():
+        for name, digest, what in ((clip["file"], clip["sha256"], "audio"),
+                                   (clip.get("track"), clip.get("track_sha256"), "lip-sync track")):
+            if name is None:
+                if what == "lip-sync track" and man.get("kind") != "development-synthetic":
+                    problems.append(f"{key}: no lip-sync track recorded")
+                continue
+            p = directory / name
+            if Path(name).name != name:
+                problems.append(f"{key}: {what} {name} is not a plain file name")
+            elif not p.exists():
+                problems.append(f"{key}: {what} file {name} is missing")
+            elif hashlib.sha256(p.read_bytes()).hexdigest() != digest:
+                problems.append(f"{key}: {what} file {name} does not match the manifest (changed or replaced)")
+    for role in ("instruction", "encouragement"):
+        if man.get(role) not in man["clips"]:
+            problems.append(f"no {role} clip in the manifest")
+    for sid, key in man.get("stories", {}).items():
+        if key not in man["clips"]:
+            problems.append(f"story {sid}: clip {key} not in the manifest")
+    return man, problems
+
+
+def load_stimuli(directory: Path) -> dict | None:
+    man, problems = check_stimuli(directory)
+    if problems:
+        raise SystemExit("; ".join(problems))
     return man
 
 
@@ -556,13 +660,18 @@ def make_server(*, bind: str, port: int, hosts: list[str], data_root: Path, op_t
     store = SessionStore(data_root, repo=root)
     vendor, vendor_problems = bs.vendor_routes(root)
     vendor = {p.replace("/bench/", "/experiment/", 1): v for p, v in vendor.items()}
-    stimuli = load_stimuli(stimuli_dir) if stimuli_dir else None
+    snap, snap_problems = snapshot_routes(root)
+    vendor = {**vendor, **snap}
+    vendor_problems = vendor_problems + snap_problems
+    stimuli, stimuli_problems = check_stimuli(stimuli_dir) if stimuli_dir else (None, [])
     cfg = {"hosts": set(hosts), "origins": {f"{scheme}://{h}" for h in hosts},
            "base": f"{scheme}://{hosts[0]}", "op_token": op_token, "store": store,
            "relay": Relay(store, clock=clock), "quiet": quiet, "poll_s": poll_s,
            "routes": {**routes(root), **{p: (src, ct) for p, (src, ct, _) in vendor.items()}},
            "vendor_sha": {p: sha for p, (_, _, sha) in vendor.items()},
-           "vendor_problems": vendor_problems, "stimuli": stimuli, "stimuli_dir": stimuli_dir}
+           "vendor_problems": vendor_problems, "stimuli": stimuli, "stimuli_dir": stimuli_dir,
+           "stimuli_problems": stimuli_problems,
+           "avatars": available_avatars(vendor)}
     handler = type("Handler", (Handler,), {"cfg": cfg, "timeout": read_timeout})
     httpd = bs.TLSThreadingHTTPServer((bind, port), handler)
     httpd.tls = tls
@@ -576,6 +685,8 @@ def main(argv=None) -> int:
                     help="research-data directory, outside the repository")
     ap.add_argument("--ip", help="address the iPad will use (default: the default-route address)")
     ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--stimuli", type=Path, default=STUDY_STIMULI,
+                    help="the rendered study clips (default: stimuli/study, from tools/voice_lab.py)")
     ap.add_argument("--dev-stimuli", action="store_true",
                     help=f"serve synthetic development clips from {DEV_STIMULI.name}/ "
                          "(tools/make_dev_stimuli.py); never for participants")
@@ -593,7 +704,7 @@ def main(argv=None) -> int:
     hosts = [f"{ip}:{args.port}", f"{name}:{args.port}"]
     try:
         httpd = make_server(bind=ip, port=args.port, hosts=hosts, data_root=args.data_root, op_token=op,
-                            tls=tls, stimuli_dir=DEV_STIMULI if args.dev_stimuli else None)
+                            tls=tls, stimuli_dir=DEV_STIMULI if args.dev_stimuli else args.stimuli)
     except StoreError as e:
         print(e, file=sys.stderr)
         return 2
@@ -602,8 +713,15 @@ def main(argv=None) -> int:
     print("  (the #op part is the operator credential: do not show it to the participant)")
     for p in cfg["vendor_problems"]:
         print(f"not served: {p}")
-    if not cfg["stimuli"]:
-        print("no stimuli configured: trials cannot play (use --dev-stimuli for development)")
+    print(f"Tanuki models available: {', '.join(cfg['avatars']) or 'none'}")
+    for p in cfg["stimuli_problems"]:
+        print(f"STIMULUS NEEDS ATTENTION: {p}")
+    if cfg["stimuli_problems"]:
+        print("no session can be created until these are fixed (re-render in tools/voice_lab.py, or --dev-stimuli)")
+    elif cfg["stimuli"]:
+        v = cfg["stimuli"].get("voice") or {}
+        print(f"stimuli: {cfg['stimuli'].get('kind')}, {len(cfg['stimuli']['clips'])} clips"
+              + (f", voice {v.get('voice')} · {v.get('style')} {v.get('speed')}x" if v else ""))
     print(f"data root: {args.data_root.resolve()}; Ctrl+C stops the server", flush=True)
     try:
         httpd.serve_forever()

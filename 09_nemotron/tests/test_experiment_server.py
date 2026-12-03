@@ -9,6 +9,7 @@ real network.
 """
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import shutil
@@ -298,13 +299,73 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(st, 400, bad)
 
     def test_only_manifest_stimuli_and_listed_files_are_served(self):
-        st, body = self.req("GET", "/stimuli/instruction.wav")
+        cap = self.session()
+        self.assertEqual(self.req("GET", "/stimuli/instruction.wav")[0], 403, "study audio needs the iPad capability")
+        st, body = self.req("GET", "/stimuli/instruction.wav", cap=cap)
         self.assertEqual(st, 200)
         self.assertEqual(body[:4], b"RIFF")
-        self.assertEqual(self.req("GET", "/stimuli/manifest.json")[0], 404)
-        self.assertEqual(self.req("GET", "/stimuli/../session_store.py")[0], 404)
+        self.assertEqual(self.req("GET", "/stimuli/manifest.json", cap=cap)[0], 404)
+        self.assertEqual(self.req("GET", "/stimuli/../session_store.py", cap=cap)[0], 404)
         self.assertEqual(self.req("GET", "/session_store.py")[0], 404)
         self.assertEqual(self.req("GET", "/src/experiment/runner.js")[0], 200)
+
+    def test_a_clips_mouth_track_is_served_only_as_its_manifest_names_it(self):
+        st, body = self.req("GET", "/stimuli/instruction.track.json", op="OP")
+        self.assertEqual(st, 200)
+        self.assertIn("A", body["tracks"])
+        stim = self.httpd.RequestHandlerClass.cfg["stimuli_dir"]
+        (stim / "instruction.track.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.req("GET", "/stimuli/instruction.track.json", op="OP")[0], 500, "changed since the manifest")
+
+    def test_a_missing_or_changed_stimulus_is_named_and_blocks_a_new_session(self):
+        stim = self.tmp / "stim"
+        (stim / "encouragement.wav").write_bytes(b"RIFFxxxx")
+        (stim / "story_dev.track.json").unlink()
+        man, problems = es.check_stimuli(stim)
+        self.assertTrue(any("encouragement.wav does not match" in p for p in problems), problems)
+        self.assertTrue(any("story_dev.track.json is missing" in p for p in problems), problems)
+        cfg = self.httpd.RequestHandlerClass.cfg
+        cfg["stimuli_problems"] = problems
+        st, out = self.req("POST", "/api/op/session", {"session_id": "X1", "plan": PLAN}, op="OP")
+        self.assertEqual(st, 409)
+        self.assertEqual(out["stimuli_problems"], problems)
+        self.assertEqual(self.req("GET", "/api/op/sessions", op="OP")[1]["stimuli"]["problems"], problems)
+
+    def test_the_session_keeps_the_chosen_tanuki_and_refuses_one_not_served(self):
+        cfg = self.httpd.RequestHandlerClass.cfg
+        cfg["avatars"] = ["existing", "boy"]
+        st, out = self.req("POST", "/api/op/session", {"session_id": "B1", "plan": PLAN, "avatar": "boy"}, op="OP")
+        self.assertEqual(st, 200, out)
+        st, rec = self.req("GET", "/api/ipad/session", cap=out["ipad_capability"])
+        self.assertEqual(rec["avatar"], "boy")
+        self.assertEqual(self.req("GET", "/api/op/state?session_id=B1", op="OP")[1]["avatar"], "boy")
+        cap = self.session()
+        self.assertEqual(self.req("GET", "/api/ipad/session", cap=cap)[1]["avatar"], "existing", "the default")
+        self.assertEqual(self.req("POST", "/api/op/session", {"session_id": "B2", "plan": PLAN, "avatar": "fox"}, op="OP")[0], 400)
+        cfg["avatars"] = ["existing"]
+        st, out = self.req("POST", "/api/op/session", {"session_id": "B3", "plan": PLAN, "avatar": "boy"}, op="OP")
+        self.assertEqual(st, 409, out)
+        self.assertEqual(self.req("GET", "/api/op/sessions", op="OP")[1]["avatars"], ["existing"])
+
+    def test_models_are_served_only_when_they_match_their_record(self):
+        tmp = self.tmp / "snap"
+        (tmp / "model" / "boy").mkdir(parents=True)
+        files = {"model/boy/tanuki_boy.gltf": json.dumps({"buffers": [{"uri": "tanuki_boy.bin"}],
+                                                           "images": [{"uri": "Image_0.webp"}]}).encode(),
+                 "model/boy/tanuki_boy.bin": b"bin", "model/boy/Image_0.webp": b"img", "model/boy/export.json": b"{}"}
+        for rel, data in files.items():
+            (tmp / rel).write_bytes(data)
+        rec = {"assets": [{"path": rel, "sha256": hashlib.sha256(d).hexdigest()} for rel, d in files.items()]}
+        (tmp / "asset-provenance.json").write_text(json.dumps(rec), encoding="utf-8")
+        served, problems = es.snapshot_routes(tmp)
+        self.assertEqual(problems, [])
+        self.assertEqual(served["/experiment/model/boy/tanuki_boy.gltf"][1], "model/gltf+json")
+        self.assertNotIn("/experiment/model/boy/export.json", served, "records are not served")
+        self.assertEqual(es.available_avatars(served), ["boy"])
+        (tmp / "model/boy/Image_0.webp").write_bytes(b"changed")
+        served, problems = es.snapshot_routes(tmp)
+        self.assertTrue(any("Image_0.webp" in p for p in problems))
+        self.assertEqual(es.available_avatars(served), [], "a model missing a texture is not offered")
 
     def test_the_heartbeat_is_accepted_only_from_the_controlling_page(self):
         cap = self.session()

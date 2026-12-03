@@ -7,6 +7,11 @@ Tones and silence only: no speech, no story content, nothing a participant
 should hear. The manifest says so (`kind: development-synthetic`), and the
 iPad page shows a banner whenever it plays them. Every story id maps to the
 same "story" clip.
+
+Each clip also gets a synthetic lip-sync track (`<clip>.track.json`, in the
+format src/tanuki-lipsync.js plays): the mouth opens on a vowel during each
+beep, so the Tanuki visibly speaks while the tones play. It is not derived
+from speech. M2's tracks come from the reviewed Japanese text instead.
 """
 from __future__ import annotations
 
@@ -42,6 +47,22 @@ def tones(seconds: float, pattern: list[tuple[float, float, float]]) -> list[flo
     return x
 
 
+VOWELS = ("A", "O", "E", "I", "U")
+
+
+def mouth_track(seconds: float, pattern: list[tuple[float, float, float]]) -> dict:
+    """One vowel per beep, cycling, 40 ms ramps; every channel starts and ends closed."""
+    tracks = {v: [[0.0, 0.0]] for v in VOWELS}
+    for i, (start, length, _f) in enumerate(pattern):
+        v = VOWELS[i % len(VOWELS)]
+        ramp = min(0.04, length / 3)
+        tracks[v] += [[round(start, 3), 0.0], [round(start + ramp, 3), 0.9],
+                      [round(start + length - ramp, 3), 0.9], [round(start + length, 3), 0.0]]
+    for v in VOWELS:
+        tracks[v].append([round(seconds, 3), 0.0])
+    return {"kind": "development-synthetic", "duration": seconds, "fps": 100, "tracks": tracks}
+
+
 CLIPS = {
     "story_dev": (8.0, [(0.5 + i, 0.3, 440.0 + 40 * i) for i in range(7)]),
     "instruction": (2.0, [(0.3, 0.4, 660.0), (1.0, 0.4, 660.0)]),
@@ -56,10 +77,14 @@ def build(out: Path = OUT) -> dict:
         data = pcm16_wav(tones(secs, pattern))
         f = f"{name}.wav"
         (out / f).write_bytes(data)
+        track = (json.dumps(mouth_track(secs, pattern), separators=(",", ":")) + "\n").encode("utf-8")
+        tf = f"{name}.track.json"
+        (out / tf).write_bytes(track)
         clips[name] = {"file": f, "sha256": hashlib.sha256(data).hexdigest(), "duration_s": secs,
-                       "sample_rate": RATE}
+                       "sample_rate": RATE, "track": tf, "track_sha256": hashlib.sha256(track).hexdigest()}
     man = {"kind": "development-synthetic",
-           "note": "Tones only, from tools/make_dev_stimuli.py. Not study stimuli; never for participants.",
+           "note": "Tones and synthetic mouth tracks, from tools/make_dev_stimuli.py. "
+                   "Not study stimuli; never for participants.",
            "clips": clips, "stories": {"*": "story_dev"},
            "instruction": "instruction", "encouragement": "encouragement"}
     (out / "manifest.json").write_text(json.dumps(man, indent=1) + "\n", encoding="utf-8")

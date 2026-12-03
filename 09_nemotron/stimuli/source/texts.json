@@ -1,0 +1,128 @@
+{
+ "status": "draft: native-speaker listening review and difficulty comparison pending; not frozen",
+ "scripts": {
+  "instruction": "お話の中で覚えていることを、できるだけご自分の言葉で教えてください。どこから話しても大丈夫です。終わったら「以上です」とおっしゃってください。",
+  "encouragement": "ゆっくりで大丈夫です。ほかに覚えていることはありますか。終わったら「以上です」とおっしゃってください。"
+ },
+ "scoring": "0/1 per unit; unambiguous paraphrase accepted; a compound unit needs all defining details; the participant's final clear self-correction counts; an unresolved contradiction is 0; each detail counted once across the whole retelling, including after encouragement.",
+ "stories": {
+  "P00": {
+   "title": null,
+   "text": null,
+   "units": null,
+   "role": "practice (unscored)",
+   "source": "awaiting the researcher materials"
+  },
+  "S01": {
+   "title": "図書館",
+   "text": "火曜日の午前、田中さんはバスで図書館へ行きました。入口で友人と待ち合わせていました。二人は旅行の本を探しました。帰りに田中さんは青いしおりを買いました。",
+   "units": [
+    "出かけたのは火曜日",
+    "出かけたのは午前",
+    "バスで行った",
+    "行き先は図書館",
+    "友人と待ち合わせた",
+    "旅行の本を探した",
+    "青いしおりを買った"
+   ],
+   "role": "main",
+   "source": "EXPERIMENT_STORIES_DRAFT.md D1 (original text preserved)"
+  },
+  "S02": {
+   "title": "公園",
+   "text": "水曜日の午後、山田さんは電車で公園へ行きました。入口で姉と待ち合わせていました。二人は池の周りを歩きました。帰りに山田さんは温かいお茶を買いました。",
+   "units": [
+    "出かけたのは水曜日",
+    "出かけたのは午後",
+    "電車で行った",
+    "行き先は公園",
+    "姉と待ち合わせた",
+    "池の周りを歩いた",
+    "温かいお茶を買った"
+   ],
+   "role": "main",
+   "source": "EXPERIMENT_STORIES_DRAFT.md D2 (original text preserved)"
+  },
+  "S03": {
+   "title": "美術館",
+   "text": "金曜日の午前、佐藤さんは徒歩で美術館へ行きました。入口で弟と待ち合わせていました。二人は花の絵を見ました。帰りに佐藤さんは白いはがきを買いました。",
+   "units": [
+    "出かけたのは金曜日",
+    "出かけたのは午前",
+    "歩いて行った",
+    "行き先は美術館",
+    "弟と待ち合わせた",
+    "花の絵を見た",
+    "白いはがきを買った"
+   ],
+   "role": "main",
+   "source": "EXPERIMENT_STORIES_DRAFT.md D3 (original text preserved)"
+  },
+  "S04": {
+   "title": "商店街",
+   "text": "月曜日の午後、鈴木さんはバスで商店街へ行きました。入口で妹と待ち合わせていました。二人は夕食の野菜を選びました。帰りに鈴木さんは赤い封筒を買いました。",
+   "units": [
+    "出かけたのは月曜日",
+    "出かけたのは午後",
+    "バスで行った",
+    "行き先は商店街",
+    "妹と待ち合わせた",
+    "夕食に使う野菜を選んだ",
+    "赤い封筒を買った"
+   ],
+   "role": "main",
+   "source": "EXPERIMENT_STORIES_DRAFT.md D4 (original text preserved)"
+  },
+  "S05": {
+   "title": "植物園",
+   "text": "木曜日の午前、伊藤さんは電車で植物園へ行きました。入口で兄と待ち合わせていました。二人は竹の小道を歩きました。帰りに伊藤さんは黄色いタオルを買いました。",
+   "units": [
+    "出かけたのは木曜日",
+    "出かけたのは午前",
+    "電車で行った",
+    "行き先は植物園",
+    "兄と待ち合わせた",
+    "竹の小道を歩いた",
+    "黄色いタオルを買った"
+   ],
+   "role": "main",
+   "source": "EXPERIMENT_STORIES_DRAFT.md D5 (original text preserved)"
+  },
+  "S06": {
+   "title": "交流会館",
+   "text": "土曜日の午後、中村さんは徒歩で交流会館へ行きました。入口で近所の人と待ち合わせていました。二人は町の写真を見ました。帰りに中村さんは冷たい麦茶を買いました。",
+   "units": [
+    "出かけたのは土曜日",
+    "出かけたのは午後",
+    "歩いて行った",
+    "行き先は交流会館",
+    "近所の人と待ち合わせた",
+    "町の写真を見た",
+    "冷たい麦茶を買った"
+   ],
+   "role": "main",
+   "source": "EXPERIMENT_STORIES_DRAFT.md D6 (original text preserved)"
+  },
+  "S07": {
+   "title": null,
+   "text": null,
+   "units": null,
+   "role": "main",
+   "source": "awaiting the researcher materials"
+  },
+  "S08": {
+   "title": null,
+   "text": null,
+   "units": null,
+   "role": "main",
+   "source": "awaiting the researcher materials"
+  },
+  "S09": {
+   "title": null,
+   "text": null,
+   "units": null,
+   "role": "main",
+   "source": "awaiting the researcher materials"
+  }
+ }
+}

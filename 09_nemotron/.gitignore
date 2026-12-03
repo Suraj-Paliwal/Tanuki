@@ -33,3 +33,10 @@ model/
 
 # Synthetic development clips (tools/make_dev_stimuli.py); not study stimuli.
 .dev-stimuli/
+
+# Rendered study clips (tools/voice_lab.py): the WAV files (ignored above)
+# and their lip-sync tracks stay out of Git; stimuli/study/manifest.json is
+# the tracked record of what was rendered (versions, IDs, hashes).
+stimuli/study/*.track.json
+stimuli/study.rendering/
+stimuli/study.previous/
