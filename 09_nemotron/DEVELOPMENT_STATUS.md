@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 2026-11-22 (Japan time).
+Updated: 2026-12-02 (Japan time).
 
 ## Current state
 
@@ -46,16 +46,16 @@ Updated: 2026-11-22 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **344 tests pass**: 255 Python (77 timing, 75 audio I/O, 40 preflight,
-  34 check_audio, 24 bench server, 5 snapshot) and 89 JavaScript (34 avatar
-  clock adapter, 55 iPad bench analysis; Node's test runner), as of
-  `M1-ipad-008` round 3 (2026-12-02, in review).
+- **438 tests pass** (2026-12-02, M3 wired, after the R32 fixes): 290 Python and 148 JavaScript. At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+  34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
+  and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
+  speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
+  (2026-12-02).
   Every R05 fix was also reverted in a scratch copy and its test failed.
   Executed evidence is in `validation/audio_spike.md`,
   `validation/avatar_clock.md` and `validation/preflight_wasapi.json`.
-- The user committed `b4fd62f M1-audio-001` and `0198546 M1-fix`; the
-  coordinator has made no commits. Round-2 code is inside `0198546`; the
-  evidence and record edits after it are uncommitted.
+- The user has made every commit, the coordinator none. The latest is
+  `bd350d1` ("M1:m6"); the commit state is under "Active checkpoint".
 
 ### Files that exist
 
@@ -76,7 +76,10 @@ Updated: 2026-11-22 (Japan time).
 | `tools/avatar_clock_check.html` | Bench harness for the real renderer. **Not yet opened** |
 | `src/bench/onset.js`, `tools/ipad_bench/`, `tools/bench_server.py` | iPad audio bench (`M1-ipad-005`): click and capture tests in Safari, analysis module, local HTTPS server with a name-constrained bench CA. **Not yet run on the iPad** |
 | `validation/ipad_bench.md` | What the bench measures, its limits, and the run procedure; results go here |
-| `tests/` | 338 tests: 255 Python on the fake backend with a manual clock or loopback HTTP/HTTPS, 83 JavaScript on an injected clock or simulated captures |
+| `tests/` | 438 tests: 290 Python on the fake backend with a manual clock or loopback HTTP/HTTPS, 148 JavaScript on an injected clock or simulated captures |
+| `src/experiment/` | iPad controller (M3): `pause.js`, `trial.js` (decisions), `capture.js` (capture timeline, detector feed, chunking), `runner.js` (audio-clock driver), `upload.js` (keep-until-verified queue) |
+| `experiment/`, `tools/experiment_server.py`, `session_store.py` | iPad page, researcher page, local server and session storage (M3). **Not yet run on the iPad** |
+| `validation/experiment_headless.md` | Headless PC run of the pages with a file as fake microphone input; not an iPad result |
 | `tools/bench_sim.mjs` | Deterministic simulation of the bench detector (`node tools/bench_sim.mjs`); simulation, not measurement |
 | `validation/` | Executed evidence, including what was NOT_RUN and why |
 
@@ -111,7 +114,7 @@ Updated: 2026-11-22 (Japan time).
 - the server and page digests;
 - the step-2 write-up.
 
-**`M1-ipad-008` is in review** (round 3, the last under §8; R21 and R22 PASS_FOR_SCOPE). It covers:
+**`M1-ipad-008` is complete** (R23 PASS_FOR_SCOPE, 2026-12-02). Two wording Minors (R23-F01, F02) are carried to `M1-ipad-009`. It covered:
 
 - **R20-F01.** The late rule now applies only to clicks less than 6 dB over
   the threshold. A loud click keeps its leading edge.
@@ -125,9 +128,11 @@ Updated: 2026-11-22 (Japan time).
 - **The write-ups.** The volume series and order check.
 
 The simulation also shows a limit the current rule does not remove (R21-F01).
-Under a strong reflection, a click near the threshold can be up to 3 ms
-early, and the run still passes. One timed by the matched filter alone can
-be up to 4.5 ms early at gain 0.85, or 7.1 ms at gain 1.0, in simulation. On this iPad, in its position, the matched filter read
+Under a strong reflection, a click near the threshold, where the threshold
+detector fires, can be at most 3 ms early, and the run still passes. One
+timed by the matched filter alone has no bound. In simulation, the worst
+seen over 4 seeds was 4.5 ms early at gain 0.85 and 7.1 ms at gain 1.0. Most
+onsets in the iPad's 12/16 runs are of this kind. On this iPad, in its position, the matched filter read
 0.83–1.25 ms late.
 
 **Done, figures checked by R21 and R22:** the volume series on the iPad, run on
@@ -155,15 +160,62 @@ measured the matched filter as reading 0.83–1.25 ms late on this iPad.
   afternoon's was the reviewed `04d81f9e…`, by the coordinator's record.
 
 `M1-ipad-006` is complete (R17), and `M1-ipad-005` is complete (R16). HEAD is
-the developer's `e446b0c`; everything after it is uncommitted.
+the developer's `bd350d1` ("M1:m6"), which holds M1-ipad-008's reviewed
+files. Everything after it is uncommitted:
+
+- the R23 report and the `M1-ipad-008` completion records;
+- all of `M1-ipad-009`: the wording edits in the record, `onset.js` and this
+  file, its packet, the R24 report and its resolution;
+- all of `M1-ipad-010`: the speech-detector probe (`vad.html`, `vad.js`,
+  `vad_core.js`, `vad_reference.json`, `vad_assets.json`,
+  `fetch_vad_assets.py`, `vad_reference.mjs`, their tests and the server's
+  vendor routes), `validation/vad_probe.md`, the bilingual records (D12,
+  `goal.md` 0.5) and the R26–R28 reviews;
+- all of `M1-ipad-011`: the R28, R29 and R30 fixes, the four iPad probe
+  results in `validation/ipad_runs/`, their record, the
+  bilingual-conversation decision, the three packets, the R29–R31 reports
+  and the resolution. `vendor/` stays out of Git.
 
 ## Next action
 
-1. Finish the `M1-ipad-008` review and resolve its findings.
-2. Later: the in-page VAD cost measurement. Output delay alone, needed for
-   recall time zero and the avatar (R17-F05), needs a method, because the
-   round trip cannot separate it.
-3. Research-owned decisions carried from `goal.md` §14, including the 0.4
+0. **`M3-001` is complete (2026-12-02).** Next: run the experiment pages on the
+   iPad with the development clips (this opens the iPad's microphone). Check
+   on the device: the capture timeline (gaps, rewinds), the detector's
+   decision lag, Safari's output latency, speaker leakage into the detector
+   during the story and the prompt, and screen lock/app switch as faults.
+   Then M4 (the Tanuki animation in the participant view).
+1. **`M1-ipad-010` is complete** (R28 PASS_FOR_SCOPE, 2026-12-02): the
+   speech-detector load-and-cost probe (`validation/vad_probe.md`).
+   - **iPad run (2026-12-02): 4 of 4 PASS.** These were Silero on ORT 1.31.1
+     (30 s and 5 minutes), TEN VAD, and Silero on ORT 1.22.0. Outputs
+     matched Node within 5×10⁻⁶. Back to back, each detector used under 1%
+     of its frame. At the live pace the 1 ms clock only bounds the cost
+     (R29-F01, R30-F01, R31-F01): on average at most 9.4% (Silero) and
+     12.4% (TEN VAD) of a frame, and under 12.5% for the slowest call of
+     either. Silero
+     showed no slowdown of 1 ms or more over 5 minutes. Memory is not
+     measured. The results and their limits are in
+     `validation/vad_probe.md`, "iPad results".
+   - **`M1-ipad-011` is complete** (R31 PASS_FOR_SCOPE, 2026-12-02): the
+     R28-F01..F03 fixes, the iPad results and the bilingual-conversation
+     records. See `reviews/M1-ipad-011/resolution.md`. The updated probe
+     page has not run on the iPad, and Safari's events on a screen lock are
+     unverified.
+   - **Decided 2026-12-02:** conversation mode is bilingual too (R26-F02,
+     D12, `goal.md` 0.5).
+2. **Then:**
+   - live microphone cost. Its per-call detector cost must be measured in a
+     way the 1 ms clock cannot bias, for example by timing groups of calls
+     (R29-F01, R30-F01; `validation/vad_probe.md`);
+   - the detector's end-of-speech delay;
+   - offline accuracy in Japanese and English (D12) with the same runtime
+     under Node: Silero against TEN VAD, WebRTC VAD and an energy baseline.
+3. **Output delay alone,** needed for recall time zero and the avatar
+   (R17-F05), needs a method, because the round trip cannot separate it.
+4. **Bilingual (D12, `goal.md` 0.5):** the English materials, the English
+   voice and the protocol change are research-owned. They are listed in
+   `goal.md` section 14.
+5. Research-owned decisions carried from `goal.md` §14, including the 0.4
    data flow and the connection-loss timeout.
 
 Do not install Nemotron; M7/M8 come after the experiment's engineering
@@ -232,7 +284,7 @@ python preflight.py --config config/experiment.json --check-capture   # opens th
 | M0 specification/review | `goal.md` 0.4 (iPad platform) reviewed: `M0-platform-004` complete (R13); research-owned decisions open | `goal.md`, `decisions.md` D11, historical design review |
 | M1 audio feasibility | **Restarted for the iPad under 0.4.** iPad bench built and reviewed (`M1-ipad-005` complete, R16). First iPad runs on 2026-12-01: round trip 77.3 ms p95 net when scheduled ahead (PASS against the candidate target); uninterrupted 30 s and 300 s captures are continuous; in the one interrupted run the audio clock paused with no gap in the frames (`validation/ipad_bench.md`). The Windows-native layer (device/timing layer, preflight, avatar adapter) is built and reviewed, and is now PC reference only | `validation/audio_spike.md`, `validation/avatar_clock.md`, `validation/hardware_2026-11-22.md`, `reviews/`; capture FAIL on WASAPI (HW-1); acoustic onset measured on one output through the microphone path, without an electrical reference (HW-2); visual synchronisation NOT_RUN |
 | M2 materials/tooling | Candidate text only | No final ten-story manifest, frozen recordings or approved allocation. The preflight will hash-verify a manifest once one exists |
-| M3 controller | Not started | Device layer, guard contract and preflight now exist for it to build on; C12 and C16 land here |
+| M3 controller | **Built 2026-12-02; `M3-001` complete (R32 NOT_READY, 6 Major and 6 Minor fixed; R33 PASS_FOR_SCOPE, 1 Minor fixed). Not yet run on the iPad.** Decisions: `src/experiment/pause.js` (port of timing.py, checked against a Python-generated fixture) and `trial.js` (section 6 state machine). Wiring: `capture.js`, `runner.js` (ticks from the capture worklet, clip ends from the schedule, Stop/fault/completion applied at once), `upload.js` (chunks kept on the iPad until the server verifies the attempt). Pages: `experiment/ipad.html` (the microphone opens only on a labelled tap; a "Microphone on" indicator stays visible) and `experiment/researcher.html`. Server: `tools/experiment_server.py` (operator credential, per-session iPad capability, one controlling page, relay) and `session_store.py` (float32 WAV, gaps and overlaps kept apart, never filled). Headless PC run: three trials ended as expected; the 0.5 s prompt was committed 2 ms after its deadline | `tests/test_trial.mjs` (21), `tests/test_runner.mjs` (26), `tests/test_pause_parity.py` (2), `tests/test_experiment_server.py` (23), `validation/experiment_headless.md`; open: iPad run, speaker leakage into the detector, the Tanuki animation (M4), server restart loses in-memory relay state; connection loss is detected by a 2 s heartbeat with a 4 s timeout, untested against a real network drop |
 | M4 interface | Not started for new system | Reusable baseline exists in `08_avisspeech` |
 | M5 analysis/export | Not started | No implementation evidence |
 | M6 experiment validation | Not started | Final-hardware tests and research gates pending |

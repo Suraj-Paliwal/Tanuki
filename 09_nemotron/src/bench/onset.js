@@ -70,10 +70,14 @@ export const LEADING_EDGE_LATE_MS = 0.5;
  * simulation the rule should fire at 1.2-3.0 dB and the reflection cases sit
  * at 10.6-11.1 dB; on the iPad the late crossings were at 0.06-0.63 dB and
  * full-volume clicks (kept runs) at 12.25-13.89 dB.
- * Residual (R21-F01): below this margin the rule still cannot tell a late
- * crossing from an early matched-filter point. With a strong reflection a
- * near-threshold click can be timed up to about 2.7 ms early in a run that
- * passes (simulation, tools/bench_sim.mjs delay sweep). */
+ * Residual (R21-F01, R23-F02): below this margin the rule still cannot tell
+ * a late crossing from an early matched-filter point. With a strong
+ * reflection a near-threshold click can be timed early in a run that
+ * passes: at most AGREE_MS (3 ms), 2.98 ms seen in simulation. A click the
+ * threshold detector misses is timed by the matched filter alone, and no
+ * rule bounds that: 4.5 ms early at gain 0.85 and 7.1 ms at gain 1.0 were
+ * the worst seen (tools/bench_sim.mjs, "Early onsets in passing runs";
+ * simulation maxima over 4 seeds, not ceilings). */
 export const LATE_RULE_MAX_MARGIN_DB = 6;
 /** The shape test compares the match with the window's energy near the
  * click's frequency only, so low-frequency hum or rumble does not count

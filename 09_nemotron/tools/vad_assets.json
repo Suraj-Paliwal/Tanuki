@@ -1,0 +1,117 @@
+{
+ "note": "Speech-detector assets for the iPad bench (M1-ipad-010). tools/fetch_vad_assets.py downloads them into vendor/ (gitignored) and checks each SHA-256. The bench server serves them to the iPad; nothing loads from the internet at run time. Silero VAD v6.2.3 = tag commit 5cd79456. TEN VAD = commit 877d9cfa (2025-12-02, web build). onnxruntime-web 1.31.1 (2026-10-26) with 1.22.0 as a fallback.",
+ "assets": [
+  {
+   "name": "onnxruntime-web 1.31.1 ort.wasm.min.mjs",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs",
+   "path": "vendor/vad/ort-1.31.1/ort.wasm.min.mjs",
+   "sha256": "c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234",
+   "hash_source": "jsdelivr package listing"
+  },
+  {
+   "name": "onnxruntime-web 1.31.1 ort-wasm-simd-threaded.mjs",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.mjs",
+   "path": "vendor/vad/ort-1.31.1/ort-wasm-simd-threaded.mjs",
+   "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3",
+   "hash_source": "jsdelivr package listing"
+  },
+  {
+   "name": "onnxruntime-web 1.31.1 ort-wasm-simd-threaded.wasm",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm",
+   "path": "vendor/vad/ort-1.31.1/ort-wasm-simd-threaded.wasm",
+   "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+   "hash_source": "jsdelivr package listing"
+  },
+  {
+   "name": "onnxruntime-web 1.22.0 ort.wasm.min.mjs",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs",
+   "path": "vendor/vad/ort-1.22.0/ort.wasm.min.mjs",
+   "sha256": "6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265",
+   "hash_source": "jsdelivr package listing"
+  },
+  {
+   "name": "onnxruntime-web 1.22.0 ort-wasm-simd-threaded.mjs",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.mjs",
+   "path": "vendor/vad/ort-1.22.0/ort-wasm-simd-threaded.mjs",
+   "sha256": "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8",
+   "hash_source": "jsdelivr package listing"
+  },
+  {
+   "name": "onnxruntime-web 1.22.0 ort-wasm-simd-threaded.wasm",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm",
+   "path": "vendor/vad/ort-1.22.0/ort-wasm-simd-threaded.wasm",
+   "sha256": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4",
+   "hash_source": "jsdelivr package listing"
+  },
+  {
+   "name": "onnxruntime-web 1.31.1 package.json (declares MIT)",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/package.json",
+   "path": "vendor/vad/ort-1.31.1/package.json",
+   "sha256": "81fa53b6bf23c91d6fdd37dac97ebec558048bbd14ccbcc02e54fb47d3c1c699",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "onnxruntime-web 1.22.0 package.json (declares MIT)",
+   "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/package.json",
+   "path": "vendor/vad/ort-1.22.0/package.json",
+   "sha256": "6161720a4479e5bcf3457092c96a59466123f2b5830f3e60193dbc50ed1f3040",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "Silero VAD v6.2.3 silero_vad.onnx",
+   "url": "https://raw.githubusercontent.com/snakers4/silero-vad/5cd7945676eb32225748052e2e6a0580e4686a08/src/silero_vad/data/silero_vad.onnx",
+   "path": "vendor/vad/silero-v6.2.3/silero_vad.onnx",
+   "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "Silero VAD v6.2.3 LICENSE (MIT)",
+   "url": "https://raw.githubusercontent.com/snakers4/silero-vad/5cd7945676eb32225748052e2e6a0580e4686a08/LICENSE",
+   "path": "vendor/vad/silero-v6.2.3/LICENSE",
+   "sha256": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "TEN VAD web ten_vad.js",
+   "url": "https://raw.githubusercontent.com/TEN-framework/ten-vad/877d9cfaf6ce8b98dd0ec21f43a67d9b88d1f558/lib/Web/ten_vad.js",
+   "path": "vendor/vad/ten-vad-877d9cf/ten_vad.js",
+   "sha256": "6ad8404430c1fb33b5910032b971e1a4f1d4ca3c9bf76fe456f0b5dcd9e97c7e",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "TEN VAD web ten_vad.wasm",
+   "url": "https://raw.githubusercontent.com/TEN-framework/ten-vad/877d9cfaf6ce8b98dd0ec21f43a67d9b88d1f558/lib/Web/ten_vad.wasm",
+   "path": "vendor/vad/ten-vad-877d9cf/ten_vad.wasm",
+   "sha256": "1ec0b9640683987e15a4e54e4ce5642b2447c6e5d82b1be889b5099c75434fc3",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "TEN VAD web ten_vad.d.ts",
+   "url": "https://raw.githubusercontent.com/TEN-framework/ten-vad/877d9cfaf6ce8b98dd0ec21f43a67d9b88d1f558/lib/Web/ten_vad.d.ts",
+   "path": "vendor/vad/ten-vad-877d9cf/ten_vad.d.ts",
+   "sha256": "4f41f449b52f7c4a1066fe2a56c9bc137c8f79ac88678bd779bdb5178298009f",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "TEN VAD web README",
+   "url": "https://raw.githubusercontent.com/TEN-framework/ten-vad/877d9cfaf6ce8b98dd0ec21f43a67d9b88d1f558/lib/Web/README.md",
+   "path": "vendor/vad/ten-vad-877d9cf/README.md",
+   "sha256": "58b216e1438e0af397bff10f890ab9bb49c8ea11b6b7056f76c19761d117f5a0",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "TEN VAD LICENSE (Apache 2.0 with additional conditions)",
+   "url": "https://raw.githubusercontent.com/TEN-framework/ten-vad/877d9cfaf6ce8b98dd0ec21f43a67d9b88d1f558/LICENSE",
+   "path": "vendor/vad/ten-vad-877d9cf/LICENSE",
+   "sha256": "4742ca2c66bc8949daddd4c0eadad7a322d2197a05082ada942f0568ca69f0fd",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  },
+  {
+   "name": "TEN VAD NOTICES",
+   "url": "https://raw.githubusercontent.com/TEN-framework/ten-vad/877d9cfaf6ce8b98dd0ec21f43a67d9b88d1f558/NOTICES",
+   "path": "vendor/vad/ten-vad-877d9cf/NOTICES",
+   "sha256": "83a1d666450e06c846be76efcdd311294c28d07417bed0cb119d6400ba3cdc3b",
+   "hash_source": "pinned at first download, 2026-12-02; the URL names the version, tag commit or commit"
+  }
+ ]
+}

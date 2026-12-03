@@ -1,0 +1,372 @@
+"""Tests for session_store.py and tools/experiment_server.py.
+
+Loopback HTTP (no TLS) and a temporary data root; synthetic samples only.
+Covers the storage rules of goal.md section 10 (safe identifiers, chunk
+idempotence, continuity, gaps never filled, atomic finalisation) and the
+access rules of section 9 (operator credential, the iPad capability's limits,
+Host and Origin checks, one controlling page). Not covered: TLS, Safari, a
+real network.
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import shutil
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import experiment_server as es  # noqa: E402
+import make_dev_stimuli  # noqa: E402
+from session_store import SessionStore, StoreError, check_continuity  # noqa: E402
+
+PLAN = [{"trial_id": "t1", "story_id": "s1", "type": "dialogue", "threshold_s": 0.5},
+        {"trial_id": "r1", "story_id": "s2", "type": "reference"}]
+
+
+def f32(n: int, start: float = 0.0) -> bytes:
+    return struct.pack(f"<{n}f", *[start + i / 1000 for i in range(n)])
+
+
+def read_float_wav(p: Path) -> tuple[int, int, bytes]:
+    b = p.read_bytes()
+    assert b[:4] == b"RIFF" and b[8:12] == b"WAVE"
+    i, fmt, data = 12, None, None
+    while i < len(b):
+        cid, size = b[i:i + 4], struct.unpack("<I", b[i + 4:i + 8])[0]
+        body = b[i + 8:i + 8 + size]
+        if cid == b"fmt ":
+            fmt = struct.unpack("<HHIIHH", body[:16])
+        elif cid == b"data":
+            data = body
+        i += 8 + size
+    return fmt[0], fmt[2], data
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.store = SessionStore(self.tmp / "data", repo=ROOT)
+        self.store.create_session("S1", {"plan": PLAN})
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_the_data_root_must_be_outside_the_repository(self):
+        with self.assertRaises(StoreError):
+            SessionStore(ROOT / "data", repo=ROOT)
+
+    def test_identifiers_are_checked_before_they_become_paths(self):
+        for bad in ("../x", "a/b", "", ".hidden", "x" * 65, None):
+            with self.assertRaises(StoreError):
+                self.store.create_session(bad, {})
+        with self.assertRaises(StoreError) as cm:
+            self.store.create_session("S1", {})
+        self.assertEqual(cm.exception.status, 409)
+
+    def test_a_chunk_resent_with_the_same_bytes_is_accepted_and_with_other_bytes_refused(self):
+        put = lambda data: self.store.put_chunk("S1", "t1", "a001", seq=0, start_frame=100, sample_rate=48000, data=data)
+        put(f32(10))
+        self.assertTrue(put(f32(10))["duplicate"])
+        with self.assertRaises(StoreError) as cm:
+            put(f32(10, 5.0))
+        self.assertEqual(cm.exception.status, 409)
+        for bad in (b"", b"abc"):
+            with self.assertRaises(StoreError):
+                self.store.put_chunk("S1", "t1", "a001", seq=1, start_frame=110, sample_rate=48000, data=bad)
+
+    def test_a_continuous_upload_becomes_one_float_wav_with_the_exact_samples(self):
+        a, b = f32(10), f32(6, 1.0)
+        self.store.put_chunk("S1", "t1", "a001", seq=0, start_frame=100, sample_rate=48000, data=a)
+        self.store.put_chunk("S1", "t1", "a001", seq=1, start_frame=110, sample_rate=48000, data=b)
+        up = self.store.finalize_attempt("S1", "t1", "a001", trial_record={"x": 1},
+                                         declared={"chunks": 2, "first_frame": 100, "next_frame": 116})
+        self.assertTrue(up["upload_complete"])
+        self.assertTrue(up["recording_continuous"])
+        fmt, rate, data = read_float_wav(self.store.attempt_dir("S1", "t1", "a001") / "microphone.wav")
+        self.assertEqual((fmt, rate), (3, 48000))
+        self.assertEqual(data, a + b)
+        rec = json.loads((self.store.attempt_dir("S1", "t1", "a001") / "trial.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec["trial"], {"x": 1})
+        with self.assertRaises(StoreError):
+            self.store.put_chunk("S1", "t1", "a001", seq=2, start_frame=116, sample_rate=48000, data=f32(4))
+
+    def test_a_capture_gap_is_kept_as_separate_files_and_never_filled(self):
+        self.store.put_chunk("S1", "t1", "a001", seq=0, start_frame=0, sample_rate=48000, data=f32(10))
+        self.store.put_chunk("S1", "t1", "a001", seq=1, start_frame=50, sample_rate=48000, data=f32(10))
+        up = self.store.finalize_attempt("S1", "t1", "a001", trial_record={},
+                                         declared={"chunks": 2, "first_frame": 0, "next_frame": 60})
+        self.assertTrue(up["upload_complete"], "everything the iPad sent arrived")
+        self.assertFalse(up["recording_continuous"])
+        self.assertEqual(up["gaps"], [{"from_frame": 10, "to_frame": 50, "missing_samples": 40}])
+        self.assertEqual([(f["file"], f["start_frame"]) for f in up["files"]],
+                         [("microphone-seg00.wav", 0), ("microphone-seg01.wav", 50)])
+
+    def test_an_overlap_is_a_recording_fault_not_a_failed_upload(self):
+        # Seen in headless Edge (2026-12-02): the worklet labelled one quantum
+        # with a repeated frame. The iPad must still be able to release its copy.
+        self.store.put_chunk("S1", "t1", "a001", seq=0, start_frame=0, sample_rate=48000, data=f32(10))
+        self.store.put_chunk("S1", "t1", "a001", seq=1, start_frame=8, sample_rate=48000, data=f32(10))
+        up = self.store.finalize_attempt("S1", "t1", "a001", trial_record={},
+                                         declared={"chunks": 2, "first_frame": 0, "next_frame": 18})
+        self.assertTrue(up["upload_complete"])
+        self.assertFalse(up["recording_continuous"])
+        self.assertEqual(len(up["overlaps"]), 1)
+        self.assertEqual(len(up["files"]), 2, "kept apart, not merged")
+
+    def test_a_missing_chunk_is_not_an_upload_complete(self):
+        self.store.put_chunk("S1", "t1", "a001", seq=0, start_frame=0, sample_rate=48000, data=f32(10))
+        self.store.put_chunk("S1", "t1", "a001", seq=2, start_frame=20, sample_rate=48000, data=f32(10))
+        up = self.store.finalize_attempt("S1", "t1", "a001", trial_record={},
+                                         declared={"chunks": 3, "first_frame": 0, "next_frame": 30})
+        self.assertFalse(up["upload_complete"])
+        self.assertEqual(up["missing_seq"], [1])
+
+    def test_overlapping_chunks_are_reported_not_merged(self):
+        c = check_continuity([{"seq": 0, "start_frame": 0, "samples": 10}, {"seq": 1, "start_frame": 5, "samples": 10}])
+        self.assertEqual(len(c["overlaps"]), 1)
+
+    def test_events_are_appended_with_a_server_sequence(self):
+        self.store.append_event("S1", {"kind": "a"})
+        ev = self.store.events("S1")
+        self.assertEqual([e["server_seq"] for e in ev], [1, 2])
+        self.assertEqual(ev[-1]["kind"], "a")
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        stim = self.tmp / "stim"
+        make_dev_stimuli.build(stim)
+        self.clock = FakeClock()
+        self.httpd = es.make_server(bind="127.0.0.1", port=0, hosts=["127.0.0.1:0"],
+                                    data_root=self.tmp / "data", op_token="OP", quiet=True,
+                                    poll_s=0.2, stimuli_dir=stim, clock=self.clock)
+        port = self.httpd.server_address[1]
+        self.host = f"127.0.0.1:{port}"
+        cfg = self.httpd.RequestHandlerClass.cfg
+        cfg["hosts"] = {self.host}
+        cfg["origins"] = {f"http://{self.host}"}
+        cfg["base"] = f"http://{self.host}"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def req(self, method, path, body=None, *, op=None, cap=None, host=None, origin="same",
+            ctype="application/json"):
+        c = http.client.HTTPConnection(*self.httpd.server_address, timeout=5)
+        h = {"Host": host or self.host}
+        if origin == "same":
+            h["Origin"] = f"http://{self.host}"
+        elif origin:
+            h["Origin"] = origin
+        if op:
+            h["Authorization"] = f"Bearer {op}"
+        if cap:
+            h["X-Ipad-Capability"] = cap
+        if body is not None:
+            if isinstance(body, (dict, list)):
+                body = json.dumps(body).encode()
+            h["Content-Type"] = ctype
+        c.request(method, path, body=body, headers=h)
+        r = c.getresponse()
+        raw = r.read()
+        c.close()
+        try:
+            return r.status, json.loads(raw)
+        except ValueError:
+            return r.status, raw
+
+    def session(self, sid="S1"):
+        st, out = self.req("POST", "/api/op/session", {"session_id": sid, "plan": PLAN}, op="OP")
+        self.assertEqual(st, 200, out)
+        self.assertIn("#cap=", out["ipad_url"])
+        return out["ipad_capability"]
+
+    def claim(self, cap, inst="pA", *, enable=True):
+        out = self.req("POST", "/api/ipad/claim", {"instance": inst}, cap=cap)
+        if enable and out[0] == 200:
+            self.req("POST", "/api/ipad/event", {"instance": inst, "event": {"kind": "audio_enabled"}}, cap=cap)
+        return out
+
+    def test_unknown_host_and_foreign_origin_are_refused(self):
+        self.assertEqual(self.req("GET", "/experiment/ipad.html", host="evil.example")[0], 421)
+        self.assertEqual(self.req("POST", "/api/op/session", {"session_id": "S", "plan": PLAN}, op="OP",
+                                  origin="https://evil.example")[0], 403)
+        self.assertEqual(self.req("POST", "/api/op/session", {"session_id": "S", "plan": PLAN}, op="OP",
+                                  origin=None)[0], 403)
+
+    def test_operator_routes_need_the_operator_credential(self):
+        self.assertEqual(self.req("POST", "/api/op/session", {"session_id": "S", "plan": PLAN})[0], 403)
+        self.assertEqual(self.req("POST", "/api/op/session", {"session_id": "S", "plan": PLAN}, op="nope")[0], 403)
+        self.assertEqual(self.req("GET", "/api/op/state?session_id=S")[0], 403)
+
+    def test_the_ipad_capability_cannot_start_a_trial_or_mark_completion(self):
+        cap = self.session()
+        self.claim(cap)
+        for kind in ("start_trial", "completion_mark", "stop"):
+            st, _ = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": kind, "trial_id": "t1"}, cap=cap)
+            self.assertEqual(st, 403, kind)
+        self.assertEqual(self.req("GET", "/api/op/state?session_id=S1", cap=cap)[0], 403)
+        self.assertEqual(self.req("GET", "/api/ipad/session", cap="forged")[0], 403)
+
+    def test_actions_are_relayed_and_reports_are_matched_to_them(self):
+        cap = self.session()
+        self.assertEqual(self.claim(cap)[0], 200)
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        self.assertEqual(st, 200, act)
+        st, got = self.req("GET", "/api/ipad/actions?after=0&instance=pA", cap=cap)
+        self.assertEqual([a["kind"] for a in got["actions"]], ["start_trial"])
+        self.assertEqual(got["actions"][0]["trial"]["threshold_s"], 0.5)
+        st, r = self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "trial_started", "action_id": act["id"]}}, cap=cap)
+        self.assertFalse(r["unmatched"])
+        # A report with no action behind it is recorded and flagged.
+        st, r = self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "completion_applied", "action_id": 99}}, cap=cap)
+        self.assertTrue(r["unmatched"])
+        # Only one trial at a time; a finished trial is not rerun.
+        self.assertEqual(self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "r1"}, op="OP")[0], 409)
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "trial_terminal", "attempt_id": act["attempt_id"], "reason": "TIMEOUT"}}, cap=cap)
+        self.assertEqual(self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")[0], 409)
+        self.assertEqual(self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "zz"}, op="OP")[0], 404)
+        st, state = self.req("GET", "/api/op/state?session_id=S1", op="OP")
+        self.assertEqual(state["done"]["t1"]["reason"], "TIMEOUT")
+        self.assertTrue(any("no matching action" in n for n in state["notes"]))
+
+    def test_a_second_page_cannot_take_control_until_the_first_is_silent(self):
+        cap = self.session()
+        self.claim(cap, "pA")
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        self.assertEqual(self.claim(cap, "pB")[0], 409)
+        # pB cannot act for pA.
+        self.assertEqual(self.req("POST", "/api/ipad/event", {"instance": "pB", "event": {"kind": "x"}}, cap=cap)[0], 409)
+        self.clock.t += es.CLAIM_STALE_S + 1
+        self.assertEqual(self.claim(cap, "pB")[0], 200)
+        st, state = self.req("GET", "/api/op/state?session_id=S1", op="OP")
+        self.assertIsNone(state["active"])
+        self.assertEqual(state["done"]["t1"]["fault"], "controller_replaced")
+        self.assertEqual(self.req("GET", "/api/ipad/actions?after=0&instance=pA", cap=cap)[0], 409)
+
+    def test_chunks_upload_and_finalise_through_the_server(self):
+        cap = self.session()
+        self.claim(cap)
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        aid = act["attempt_id"]
+        for seq, start in ((0, 0), (1, 10)):
+            st, r = self.req("PUT", f"/api/ipad/chunk?trial_id=t1&attempt_id={aid}&seq={seq}&start_frame={start}&sample_rate=48000&instance=pA",
+                             f32(10), cap=cap, ctype="application/octet-stream")
+            self.assertEqual(st, 200, r)
+        self.assertEqual(self.req("PUT", f"/api/ipad/chunk?trial_id=t1&attempt_id={aid}&seq=2&start_frame=20&sample_rate=48000&instance=pA",
+                                  f32(10), cap=cap, ctype="text/plain")[0], 415)
+        self.assertEqual(self.req("PUT", f"/api/ipad/chunk?trial_id=../x&attempt_id={aid}&seq=2&start_frame=20&sample_rate=48000&instance=pA",
+                                  f32(10), cap=cap, ctype="application/octet-stream")[0], 400)
+        st, up = self.req("POST", "/api/ipad/finalize", {"instance": "pA", "trial_id": "t1", "attempt_id": aid, "record": {"r": 1},
+                                                         "declared": {"chunks": 2, "first_frame": 0, "next_frame": 20, "sample_rate": 48000}}, cap=cap)
+        self.assertEqual(st, 200, up)
+        self.assertTrue(up["upload_complete"])
+        st, state = self.req("GET", "/api/op/state?session_id=S1", op="OP")
+        self.assertTrue(state["uploads"][f"t1/{aid}"]["upload_complete"])
+        # No trial_terminal report reached the server (as after a dropped
+        # connection): finalising closed the attempt anyway.
+        self.assertIsNone(state["active"])
+        self.assertEqual(state["done"]["t1"]["by"], "ipad_finalize")
+
+    def test_plans_are_validated(self):
+        for bad in ([], [{"trial_id": "t", "story_id": "s", "type": "dialogue"}],
+                    [{"trial_id": "t", "story_id": "s", "type": "other"}],
+                    [{"trial_id": "t", "story_id": "s", "type": "reference"}] * 2):
+            st, _ = self.req("POST", "/api/op/session", {"session_id": "Sx", "plan": bad}, op="OP")
+            self.assertEqual(st, 400, bad)
+
+    def test_only_manifest_stimuli_and_listed_files_are_served(self):
+        st, body = self.req("GET", "/stimuli/instruction.wav")
+        self.assertEqual(st, 200)
+        self.assertEqual(body[:4], b"RIFF")
+        self.assertEqual(self.req("GET", "/stimuli/manifest.json")[0], 404)
+        self.assertEqual(self.req("GET", "/stimuli/../session_store.py")[0], 404)
+        self.assertEqual(self.req("GET", "/session_store.py")[0], 404)
+        self.assertEqual(self.req("GET", "/src/experiment/runner.js")[0], 200)
+
+    def test_the_heartbeat_is_accepted_only_from_the_controlling_page(self):
+        cap = self.session()
+        self.claim(cap, "pA")
+        self.assertEqual(self.req("POST", "/api/ipad/heartbeat", {"instance": "pA"}, cap=cap)[0], 200)
+        self.assertEqual(self.req("POST", "/api/ipad/heartbeat", {"instance": "pB"}, cap=cap)[0], 409)
+        self.assertEqual(self.req("POST", "/api/ipad/heartbeat", {"instance": "pA"})[0], 403)
+
+    def test_a_start_needs_audio_enabled_and_a_refused_start_does_not_stick(self):
+        # R32-F01
+        cap = self.session()
+        self.claim(cap, enable=False)
+        st, out = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        self.assertEqual(st, 409)
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "audio_enabled"}}, cap=cap)
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        self.assertEqual(st, 200)
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "start_refused", "action_id": act["id"], "reason": "x"}}, cap=cap)
+        st, state = self.req("GET", "/api/op/state?session_id=S1", op="OP")
+        self.assertIsNone(state["active"])
+        self.assertNotIn("t1", state["done"])
+        self.assertEqual(self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")[0], 200)
+
+    def test_only_the_controlling_page_can_finalise(self):
+        # R32-F05
+        cap = self.session()
+        self.claim(cap, "pA")
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        body = {"trial_id": "t1", "attempt_id": act["attempt_id"], "record": {}, "declared": {"chunks": 0}}
+        self.assertEqual(self.req("POST", "/api/ipad/finalize", {**body, "instance": "pB"}, cap=cap)[0], 409)
+        self.assertEqual(self.req("POST", "/api/ipad/finalize", body, cap=cap)[0], 409)
+        st, state = self.req("GET", "/api/op/state?session_id=S1", op="OP")
+        self.assertIsNotNone(state["active"], "the running attempt is untouched")
+
+    def test_an_attempt_with_no_chunks_finalises_with_a_problem_recorded(self):
+        # R32-F07
+        cap = self.session()
+        self.claim(cap)
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        st, up = self.req("POST", "/api/ipad/finalize", {"instance": "pA", "trial_id": "t1", "attempt_id": act["attempt_id"],
+                                                         "record": {}, "declared": {"chunks": 0}}, cap=cap)
+        self.assertEqual(st, 200, up)
+        self.assertIn("no chunks received", up["problems"])
+
+    def test_a_dead_pages_poll_does_not_keep_its_claim_alive(self):
+        # R32-F10: a poll in progress protects the claim, but waking from it
+        # does not refresh last_seen.
+        cap = self.session()
+        self.claim(cap, "pA")
+        t = threading.Thread(target=lambda: self.req("GET", "/api/ipad/actions?after=99&instance=pA", cap=cap))
+        t.start()
+        time.sleep(0.05)
+        self.clock.t += es.CLAIM_STALE_S + 1
+        self.assertEqual(self.claim(cap, "pB")[0], 409, "a poll is in progress")
+        t.join()
+        self.assertEqual(self.claim(cap, "pB")[0], 200, "the poll ended without refreshing the claim")
+
+    def test_actions_need_a_controlling_ipad(self):
+        self.session()
+        st, out = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        self.assertEqual(st, 409)
+
+
+if __name__ == "__main__":
+    unittest.main()

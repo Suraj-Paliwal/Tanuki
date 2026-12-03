@@ -30,3 +30,6 @@ model/
 # Local bench certificate authority and server key (tools/bench_server.py).
 # The CA key can issue certificates the iPad trusts; never commit it.
 .bench-cert/
+
+# Synthetic development clips (tools/make_dev_stimuli.py); not study stimuli.
+.dev-stimuli/

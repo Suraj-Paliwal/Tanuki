@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speech Detector Probe</title>
+<style>
+  :root { --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --line: #ddd; --bad: #b00020; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161616; --fg: #eee; --muted: #aaa; --line: #333; --bad: #ff6b6b; }
+  }
+  body { background: var(--bg); color: var(--fg); font: 17px/1.4 -apple-system, system-ui, sans-serif;
+    margin: 0 auto; padding: 16px; max-width: 760px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  p { color: var(--muted); margin: 4px 0 12px; }
+  button { font: inherit; padding: 12px 16px; margin: 4px 4px 4px 0; border-radius: 8px;
+    border: 1px solid var(--line); background: transparent; color: var(--fg); }
+  button:disabled { opacity: .4; }
+  #nomic { font-weight: 700; padding: 6px 10px; border-radius: 6px; display: inline-block;
+    margin: 8px 0; color: var(--muted); border: 1px solid var(--line); }
+  pre { white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; font-size: 13px; }
+  .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>Speech-detector probe</h1>
+<p>Development measurement only. This page does <strong>not</strong> use the
+microphone: it feeds a synthetic test signal to each speech detector and
+times it. Only the timings are saved on the server.</p>
+<div id="nomic">microphone not used on this page</div>
+
+<p>ONNX Runtime version: <strong id="ortv"></strong>.
+<a id="other" href="#">Reload with the other version</a></p>
+
+<button id="silero">1. Silero VAD</button>
+<button id="ten">2. TEN VAD</button>
+<button id="soak">3. Silero, 5 minutes</button>
+<p><strong>Before you start:</strong> set Settings &rarr; Display &amp;
+Brightness &rarr; Auto-Lock to <strong>Never</strong>.</p>
+<p>Runs 1 and 2 take about a minute each; run 3 takes about 6 minutes. Keep
+the page in front and do not lock the iPad while it runs. If the page
+reloads or Safari closes it during a run, open the link again: the page
+reports the run that did not finish.</p>
+
+<h2 style="font-size:1.1rem">Result</h2>
+<pre id="out">not run yet</pre>
+<h2 style="font-size:1.1rem">Log</h2>
+<pre id="log"></pre>
+
+<script type="module" src="vad.js"></script>
+</body>
+</html>

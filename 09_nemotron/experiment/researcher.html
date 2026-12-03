@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Tanuki Researcher</title>
+<style>
+  :root {
+    --bg: #f2f1ed; --fg: #1d1c1a; --muted: #6c6860; --card: #fff; --line: #e1ddd4; --soft: #f7f6f2;
+    --go: #2f6f4f; --go-soft: #e1eee6; --mark: #2f5f9e; --mark-soft: #e2ebf7;
+    --stop: #b13b25; --stop-soft: #f8e3dd; --amber: #8a6200; --amber-soft: #f7ecd0;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171716; --fg: #ecebe7; --muted: #a09c94; --card: #222220; --line: #34332f; --soft: #1c1c1a;
+      --go: #6fb38c; --go-soft: #1f3328; --mark: #79a6e0; --mark-soft: #1d2a3b;
+      --stop: #e07a63; --stop-soft: #3a2420; --amber: #e0b54d; --amber-soft: #352b14;
+      --shadow: 0 1px 2px rgba(0,0,0,.3); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 60px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .privacy { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); }
+  .grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 820px) { .grid { grid-template-columns: 320px 1fr; align-items: start; } }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, textarea { font: inherit; width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); color: var(--fg); }
+  textarea { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; min-height: 150px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; color: #fff; background: var(--go); }
+  button:disabled { opacity: .35; cursor: default; }
+  .muted { color: var(--muted); font-size: 13px; }
+  code { word-break: break-all; font-size: 13px; background: var(--soft); border: 1px solid var(--line); padding: 8px 10px; border-radius: 8px; display: block; }
+
+  /* connection */
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.ok { background: var(--go-soft); color: var(--go); }
+  .pill.wait { background: var(--amber-soft); color: var(--amber); }
+  .pill.bad { background: var(--stop-soft); color: var(--stop); }
+
+  /* live controls */
+  .controls { display: grid; gap: 10px; }
+  .controls button { padding: 16px; font-size: 16px; border-radius: 12px; }
+  #markBtn { background: var(--mark); }
+  #stopBtn { background: var(--stop); }
+  #actMsg { min-height: 1.5em; }
+  .now { font-size: 14px; margin: 4px 0 12px; }
+
+  /* trials */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 8px 8px; }
+  td { padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+  td:last-child { text-align: right; }
+  tr.running td { background: var(--go-soft); }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+  .badge.running { background: var(--go-soft); color: var(--go); border-color: transparent; }
+  .badge.done { background: var(--mark-soft); color: var(--mark); border-color: transparent; }
+  .badge.fault { background: var(--stop-soft); color: var(--stop); border-color: transparent; }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
+  ul#notes { margin: 0; padding-left: 18px; }
+  .stack > * + * { margin-top: 14px; }
+  /* Narrow screens: no sideways scroll; the table scrolls inside its card. */
+  .grid > * { min-width: 0; }
+  .table-wrap { overflow-x: auto; margin: 0 -4px; }
+  @media (max-width: 560px) {
+    td, th { padding-left: 5px; padding-right: 5px; font-size: 14px; }
+    td button { padding: 8px 10px; }
+  }
+  /* Dark mode: light buttons take dark text, for contrast. */
+  @media (prefers-color-scheme: dark) { button { color: #121212; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Tanuki researcher <span id="liveSid" class="muted"></span></h1>
+    <span id="conn" class="pill wait" hidden>iPad</span>
+  </header>
+  <p class="privacy">Keep this page out of the participant's view. It holds the operator credential.</p>
+
+  <section class="card" id="create">
+    <h2>New session</h2>
+    <label for="sid">Session ID (research ID, no names)</label>
+    <input id="sid" placeholder="e.g. P01-S1" autocomplete="off">
+    <label for="plan">Development plan (the frozen allocation replaces this in M2)</label>
+    <textarea id="plan"></textarea>
+    <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+      <button id="createBtn">Create session</button><span id="createMsg" class="muted"></span>
+    </div>
+  </section>
+
+  <section class="card" id="link" hidden style="margin-bottom:14px">
+    <h2>iPad link</h2>
+    <p class="muted" style="margin-top:0">Open this in Safari on the participant iPad. It carries the iPad's session capability.</p>
+    <code id="ipadUrl"></code>
+  </section>
+
+  <div class="grid" id="live" hidden>
+    <section class="card">
+      <h2>Live controls</h2>
+      <p id="ipadState" class="now"></p>
+      <div class="controls">
+        <button id="markBtn" disabled>Completion mark 「以上です」</button>
+        <button id="stopBtn" disabled>Stop trial</button>
+      </div>
+      <p id="actMsg" class="muted"></p>
+    </section>
+    <div class="stack">
+      <section class="card">
+        <h2>Trials</h2>
+        <div class="table-wrap"><table><thead><tr><th>Trial</th><th>Condition</th><th>Status</th><th>Recording</th><th></th></tr></thead>
+          <tbody id="trials"></tbody></table></div>
+      </section>
+      <section class="card">
+        <h2>Notes</h2>
+        <ul id="notes" class="muted"></ul>
+      </section>
+    </div>
+  </div>
+</main>
+<script type="module" src="./researcher.js"></script>
+</body>
+</html>

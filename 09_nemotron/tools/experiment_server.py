@@ -1,0 +1,618 @@
+"""Local experiment server (goal.md sections 5, 9 and 10).
+
+Serves the participant iPad page and the researcher page over HTTPS on the
+room network, relays researcher actions to the iPad, and stores what the iPad
+uploads under a research-data root outside the repository (session_store.py).
+It never decides when a prompt plays: the iPad's page is the trial
+controller.
+
+    python tools/experiment_server.py --data-root D:/tanuki-data
+    python tools/experiment_server.py --data-root D:/tanuki-data --dev-stimuli
+
+Uses the bench certificate (tools/bench_server.py --make-cert): the iPad that
+trusts the bench CA trusts this server.
+
+Access (goal.md section 9):
+- the operator credential is generated at launch and printed once; the
+  researcher page holds it. It is required for every session action and
+  every sensitive read;
+- each session gets a participant-iPad capability when it is created. It is
+  bound to that session and permits: reading the session's plan, claiming
+  control, receiving relayed actions, reporting events, uploading recording
+  chunks, finalising an attempt, and Stop. It cannot start a trial, mark
+  completion, adjudicate or read other sessions. Those routes do not accept
+  it;
+- every request must name this server in Host; every state change must come
+  from this server's Origin;
+- one controlling iPad page per session. Another page may take over only
+  after the controlling one has been silent for CLAIM_STALE_S (a reload);
+  taking over during an active trial records a `controller_replaced` fault
+  for that attempt, since its recording cannot be resumed.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import hmac
+import json
+import secrets
+import ssl
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import bench_server as bs  # noqa: E402
+from session_store import SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES  # noqa: E402
+
+MAX_JSON = 4 * 1024 * 1024
+POLL_S = 15.0
+CLAIM_STALE_S = 5.0
+ACTIONS = ("start_trial", "completion_mark", "stop")
+TRIAL_TYPES = ("dialogue", "reference")
+DEV_STIMULI = ROOT / ".dev-stimuli"
+
+
+def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
+    js = "text/javascript; charset=utf-8"
+    html = "text/html; charset=utf-8"
+    exp = root / "experiment"
+    out = {
+        "/experiment/ipad.html": (exp / "ipad.html", html),
+        "/experiment/ipad.js": (exp / "ipad.js", js),
+        "/experiment/researcher.html": (exp / "researcher.html", html),
+        "/experiment/researcher.js": (exp / "researcher.js", js),
+        "/experiment/capture-processor.js": (root / "tools" / "ipad_bench" / "capture-processor.js", js),
+        "/src/bench/vad_core.js": (root / "src" / "bench" / "vad_core.js", js),
+        "/src/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
+    }
+    for name in ("pause", "trial", "runner", "capture", "upload"):
+        out[f"/src/experiment/{name}.js"] = (root / "src" / "experiment" / f"{name}.js", js)
+    return out
+
+
+def validate_plan(plan) -> list[dict]:
+    """A development trial plan: [{trial_id, story_id, type, threshold_s?}].
+    The frozen allocation (M2) will replace it; until then each session
+    records that its plan is a development plan."""
+    if not isinstance(plan, list) or not plan or len(plan) > 20:
+        raise StoreError("plan must be a list of 1-20 trials")
+    seen, out = set(), []
+    for t in plan:
+        if not isinstance(t, dict):
+            raise StoreError("each trial must be an object")
+        tid = safe_id(t.get("trial_id"), "trial id")
+        if tid in seen:
+            raise StoreError("duplicate trial id")
+        seen.add(tid)
+        if t.get("type") not in TRIAL_TYPES:
+            raise StoreError("trial type must be dialogue or reference")
+        rec = {"trial_id": tid, "story_id": safe_id(t.get("story_id"), "story id"), "type": t["type"]}
+        if t["type"] == "dialogue":
+            th = t.get("threshold_s")
+            if not isinstance(th, (int, float)) or isinstance(th, bool) or not 0 < th <= 10:
+                raise StoreError("a dialogue trial needs threshold_s in (0, 10]")
+            rec["threshold_s"] = float(th)
+        out.append(rec)
+    return out
+
+
+class Relay:
+    """In-memory session runtime: relayed actions, the controlling iPad and
+    the active trial. Everything that matters is also written to events.jsonl."""
+
+    def __init__(self, store: SessionStore, clock=time.monotonic):
+        self.store = store
+        self.clock = clock
+        self.cond = threading.Condition()
+        self.sessions: dict[str, dict] = {}
+        self.caps: dict[str, str] = {}        # capability digest -> session id
+        self.version = 0
+
+    def _bump(self):
+        self.version += 1
+        self.cond.notify_all()
+
+    def create(self, session_id: str, plan, *, dev: bool, stimuli: dict | None) -> dict:
+        plan = validate_plan(plan)
+        cap = secrets.token_urlsafe(24)
+        digest = hashlib.sha256(cap.encode()).hexdigest()
+        with self.cond:
+            self.store.create_session(session_id, {
+                "plan": plan, "plan_kind": "development" if dev else "allocation",
+                "stimuli": stimuli, "ipad_capability_sha256": digest})
+            self.sessions[session_id] = {"actions": [], "claim": None, "last_seen": None,
+                                         "polls": 0, "poll_started": None, "ipad_ready": False,
+                                         "active": None, "done": {}, "attempts": 0,
+                                         "uploads": {}, "notes": []}
+            self.caps[digest] = session_id
+            self._bump()
+        return {"session_id": session_id, "ipad_capability": cap}
+
+    def session_for_cap(self, cap: str) -> str | None:
+        if not cap:
+            return None
+        digest = hashlib.sha256(cap.encode()).hexdigest()
+        for known, sid in self.caps.items():
+            if hmac.compare_digest(known, digest):
+                return sid
+        return None
+
+    def rt(self, session_id: str) -> dict:
+        rt = self.sessions.get(session_id)
+        if rt is None:
+            raise StoreError("no such session", 404)
+        return rt
+
+    # --- operator ------------------------------------------------------------
+
+    def action(self, session_id: str, kind: str, trial_id: str | None = None) -> dict:
+        if kind not in ACTIONS:
+            raise StoreError("unknown action")
+        with self.cond:
+            rt = self.rt(session_id)
+            plan = {t["trial_id"]: t for t in self.store.session(session_id)["plan"]}
+            if rt["claim"] is None:
+                raise StoreError("no iPad is controlling this session", 409)
+            if kind == "start_trial":
+                if not rt["ipad_ready"]:
+                    raise StoreError("the iPad has not enabled audio yet", 409)
+                if rt["active"] is not None:
+                    raise StoreError("a trial is already active", 409)
+                if trial_id not in plan:
+                    raise StoreError("trial not in this session's plan", 404)
+                if trial_id in rt["done"]:
+                    raise StoreError("trial already run; a rerun needs a recorded protocol decision", 409)
+                rt["attempts"] += 1
+                attempt_id = f"a{rt['attempts']:03d}"
+                rt["active"] = {"trial_id": trial_id, "attempt_id": attempt_id, "started": False,
+                                "action_id": len(rt["actions"]) + 1}
+                payload = {"trial": plan[trial_id], "attempt_id": attempt_id}
+            else:
+                if rt["active"] is None:
+                    raise StoreError("no active trial", 409)
+                payload = {"trial_id": rt["active"]["trial_id"], "attempt_id": rt["active"]["attempt_id"]}
+            act = {"id": len(rt["actions"]) + 1, "kind": kind, **payload}
+            rt["actions"].append(act)
+            self.store.append_event(session_id, {"kind": "operator_action", "action": act})
+            self._bump()
+            return act
+
+    def state(self, session_id: str) -> dict:
+        rt = self.rt(session_id)
+        last = rt["last_seen"]
+        return {"session_id": session_id, "version": self.version,
+                "plan": self.store.session(session_id)["plan"],
+                "claimed": rt["claim"] is not None, "ipad_ready": rt["ipad_ready"],
+                "ipad_silent_s": None if last is None else round(self.clock() - last, 1),
+                "active": rt["active"], "done": rt["done"], "uploads": rt["uploads"],
+                "notes": rt["notes"][-20:], "actions": len(rt["actions"])}
+
+    def wait(self, after: int, timeout: float = POLL_S) -> int:
+        with self.cond:
+            self.cond.wait_for(lambda: self.version > after, timeout=timeout)
+            return self.version
+
+    # --- iPad ----------------------------------------------------------------------
+
+    def claim(self, session_id: str, instance: str) -> dict:
+        instance = safe_id(instance, "instance id")
+        with self.cond:
+            rt = self.rt(session_id)
+            now = self.clock()
+            c = rt["claim"]
+            if c and c != instance:
+                recent = rt["last_seen"] is not None and now - rt["last_seen"] < CLAIM_STALE_S
+                polling = rt["polls"] > 0 and now - rt["poll_started"] < POLL_S + 1
+                if recent or polling:
+                    raise StoreError("another page controls this session", 409)
+                self.store.append_event(session_id, {"kind": "controller_replaced", "old": c, "new": instance,
+                                                     "active": rt["active"]})
+                if rt["active"] is not None:
+                    a = rt["active"]
+                    rt["done"][a["trial_id"]] = {"attempt_id": a["attempt_id"], "reason": "FAULT",
+                                                 "fault": "controller_replaced", "by": "server"}
+                    rt["notes"].append(f"{a['trial_id']}: controller page replaced during the trial (fault)")
+                    rt["active"] = None
+            rt["claim"] = instance
+            rt["last_seen"] = now
+            rt["ipad_ready"] = False        # the new page must enable audio again
+            self._bump()
+            return {"claimed": True, "after": len(rt["actions"])}
+
+    def _check_claim(self, rt: dict, instance: str, *, touch: bool = True):
+        if rt["claim"] != instance:
+            raise StoreError("this page does not control the session", 409)
+        if touch:
+            rt["last_seen"] = self.clock()
+
+    def poll(self, session_id: str, instance: str, after: int, timeout: float = POLL_S) -> list[dict]:
+        with self.cond:
+            rt = self.rt(session_id)
+            self._check_claim(rt, instance)
+            rt["polls"] += 1
+            rt["poll_started"] = self.clock()
+            try:
+                self.cond.wait_for(lambda: len(rt["actions"]) > after or rt["claim"] != instance, timeout=timeout)
+            finally:
+                rt["polls"] -= 1
+            # Waking proves nothing about the page: do not refresh last_seen.
+            self._check_claim(rt, instance, touch=False)
+            return rt["actions"][after:]
+
+    def heartbeat(self, session_id: str, instance: str) -> dict:
+        """Liveness during a trial; updates last-seen, not the event log."""
+        with self.cond:
+            self._check_claim(self.rt(session_id), instance)
+            return {"ok": True}
+
+    def report(self, session_id: str, instance: str, event: dict) -> dict:
+        """An iPad state report: recorded against the action that caused it."""
+        if not isinstance(event, dict) or not isinstance(event.get("kind"), str):
+            raise StoreError("event needs a kind")
+        with self.cond:
+            rt = self.rt(session_id)
+            self._check_claim(rt, instance)
+            rec = {"kind": "ipad_event", "event": event}
+            expects = {"trial_started": "start_trial", "completion_applied": "completion_mark",
+                       "stop_applied": "stop"}.get(event["kind"])
+            if expects:
+                aid = event.get("action_id")
+                match = next((a for a in rt["actions"] if a["id"] == aid), None)
+                if match is None or match["kind"] != expects:
+                    rec["unmatched"] = True
+                    rt["notes"].append(f"iPad reported {event['kind']} with no matching action")
+            a = rt["active"]
+            if event["kind"] == "trial_started" and a and not rec.get("unmatched"):
+                a["started"] = True
+            if event["kind"] == "trial_terminal" and a and event.get("attempt_id") == a["attempt_id"]:
+                rt["done"][a["trial_id"]] = {"attempt_id": a["attempt_id"], "reason": event.get("reason"),
+                                             "by": "ipad"}
+                rt["active"] = None
+            if event["kind"] == "audio_enabled":
+                rt["ipad_ready"] = True
+            if event["kind"] == "enable_failed":
+                rt["ipad_ready"] = False
+            if event["kind"] == "start_refused" and a and event.get("action_id") == a.get("action_id"):
+                rt["notes"].append(f"{a['trial_id']}: the iPad refused the start ({event.get('reason')}); not run")
+                rt["active"] = None
+            if event["kind"] == "participant_stop" and a:
+                rt["notes"].append(f"{a['trial_id']}: Stop pressed on the iPad")
+            out = self.store.append_event(session_id, rec)
+            self._bump()
+            return {"ok": True, "server_seq": out["server_seq"], "unmatched": bool(rec.get("unmatched"))}
+
+    def chunk(self, session_id: str, instance: str, q: dict, data: bytes) -> dict:
+        with self.cond:
+            self._check_claim(self.rt(session_id), instance)
+        try:
+            seq, start, rate = int(q["seq"]), int(q["start_frame"]), int(q["sample_rate"])
+        except (KeyError, ValueError):
+            raise StoreError("seq, start_frame and sample_rate are required integers")
+        return self.store.put_chunk(session_id, q.get("trial_id", ""), q.get("attempt_id", ""),
+                                    seq=seq, start_frame=start, sample_rate=rate, data=data)
+
+    def finalize(self, session_id: str, instance: str, body: dict) -> dict:
+        # Only the controlling page may finalise (R32-F05). A reloaded page
+        # claims first and then finalises what it still holds.
+        with self.cond:
+            self._check_claim(self.rt(session_id), instance)
+        up = self.store.finalize_attempt(session_id, body.get("trial_id", ""), body.get("attempt_id", ""),
+                                         declared=body.get("declared") or {}, trial_record=body.get("record"))
+        with self.cond:
+            rt = self.rt(session_id)
+            # The iPad's trial_terminal report may have been lost while the
+            # connection was down; the finalised record closes the attempt too.
+            a = rt["active"]
+            if a and a["trial_id"] == body["trial_id"] and a["attempt_id"] == body["attempt_id"]:
+                term = (body.get("record") or {}).get("terminal") or {}
+                rt["done"][a["trial_id"]] = {"attempt_id": a["attempt_id"], "reason": term.get("reason"),
+                                             "by": "ipad_finalize"}
+                rt["active"] = None
+            rt["uploads"][f"{body['trial_id']}/{body['attempt_id']}"] = {
+                k: up[k] for k in ("upload_complete", "recording_continuous", "problems", "chunks")}
+            self._bump()
+        return up
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "tanuki-experiment"
+    sys_version = ""
+    cfg: dict = {}
+
+    def log_message(self, fmt, *args):
+        if not self.cfg.get("quiet"):
+            sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+    def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        if body and self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, code: int, obj) -> None:
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json")
+
+    def _err(self, e: StoreError):
+        self._json(e.status, {"error": str(e)})
+
+    def _host_ok(self) -> bool:
+        return self.headers.get("Host", "") in self.cfg["hosts"]
+
+    def _origin_ok(self) -> bool:
+        return self.headers.get("Origin", "") in self.cfg["origins"]
+
+    def _operator(self) -> bool:
+        got = self.headers.get("Authorization", "")
+        return hmac.compare_digest(got.encode(), f"Bearer {self.cfg['op_token']}".encode())
+
+    def _ipad_session(self) -> str | None:
+        return self.cfg["relay"].session_for_cap(self.headers.get("X-Ipad-Capability", ""))
+
+    def _body(self, limit: int) -> bytes | None:
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            self._send(411, b"length required")
+            return None
+        if length < 0:
+            self._send(400, b"bad length")
+            return None
+        if length > limit:
+            self._send(413, b"too large")
+            return None
+        try:
+            raw = self.rfile.read(length)
+        except (TimeoutError, OSError):
+            self.close_connection = True
+            self._send(408, b"timed out")
+            return None
+        if len(raw) != length:
+            self._send(400, b"short body")
+            return None
+        return raw
+
+    def _json_body(self):
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            self._send(415, b"json only")
+            return None
+        raw = self._body(MAX_JSON)
+        if raw is None:
+            return None
+        try:
+            data = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            self._send(400, b"bad json")
+            return None
+        if not isinstance(data, dict):
+            self._send(400, b"json object only")
+            return None
+        return data
+
+    # --- GET -----------------------------------------------------------------------
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(421, b"unknown host")
+        url = urlsplit(self.path)
+        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        relay: Relay = self.cfg["relay"]
+        try:
+            if url.path == "/api/op/state":
+                if not self._operator():
+                    return self._send(403, b"operator credential required")
+                after = int(q.get("after", "-1"))
+                if after >= 0:
+                    relay.wait(after, timeout=self.cfg["poll_s"])
+                return self._json(200, relay.state(safe_id(q.get("session_id"), "session id")))
+            if url.path == "/api/op/sessions":
+                if not self._operator():
+                    return self._send(403, b"operator credential required")
+                return self._json(200, {"sessions": sorted(relay.sessions)})
+            if url.path == "/api/ipad/session":
+                sid = self._ipad_session()
+                if sid is None:
+                    return self._send(403, b"iPad capability required")
+                rec = self.cfg["store"].session(sid)
+                return self._json(200, {"session_id": sid, "plan": rec["plan"], "plan_kind": rec["plan_kind"],
+                                        "stimuli": rec.get("stimuli")})
+            if url.path == "/api/ipad/actions":
+                sid = self._ipad_session()
+                if sid is None:
+                    return self._send(403, b"iPad capability required")
+                acts = relay.poll(sid, q.get("instance", ""), int(q.get("after", "0")), timeout=self.cfg["poll_s"])
+                return self._json(200, {"actions": acts})
+        except StoreError as e:
+            return self._err(e)
+        except ValueError:
+            return self._send(400, b"bad query")
+        if url.path.startswith("/stimuli/"):
+            return self._stimulus(url.path[len("/stimuli/"):])
+        if url.path in ("/", "/experiment/", "/experiment"):
+            return self._send(404, b"open /experiment/researcher.html or the iPad link")
+        route = self.cfg["routes"].get(url.path)
+        if route is None:
+            return self._send(404, b"not found")
+        src, ctype = route
+        body = src.read_bytes()
+        pinned = self.cfg["vendor_sha"].get(url.path)
+        if pinned is not None and hashlib.sha256(body).hexdigest() != pinned:
+            return self._send(500, b"file changed since the server started")
+        return self._send(200, body, ctype)
+
+    do_HEAD = do_GET
+
+    def _stimulus(self, name: str):
+        stim = self.cfg.get("stimuli")
+        if not stim:
+            return self._send(404, b"no stimuli configured")
+        entry = next((c for c in stim["clips"].values() if c["file"] == name), None)
+        if entry is None:
+            return self._send(404, b"not found")
+        body = (self.cfg["stimuli_dir"] / entry["file"]).read_bytes()
+        if hashlib.sha256(body).hexdigest() != entry["sha256"]:
+            return self._send(500, b"stimulus changed since the manifest was written")
+        return self._send(200, body, "audio/wav")
+
+    # --- POST / PUT ---------------------------------------------------------------------
+
+    def do_POST(self):
+        if not self._host_ok():
+            return self._send(421, b"unknown host")
+        if not self._origin_ok():
+            return self._send(403, b"bad origin")
+        url = urlsplit(self.path)
+        relay: Relay = self.cfg["relay"]
+        try:
+            if url.path.startswith("/api/op/"):
+                if not self._operator():
+                    return self._send(403, b"operator credential required")
+                data = self._json_body()
+                if data is None:
+                    return None
+                if url.path == "/api/op/session":
+                    sid = safe_id(data.get("session_id"), "session id")
+                    out = relay.create(sid, data.get("plan"), dev=True, stimuli=self.cfg.get("stimuli"))
+                    out["ipad_url"] = f"{self.cfg['base']}/experiment/ipad.html#cap={out['ipad_capability']}"
+                    return self._json(200, out)
+                if url.path == "/api/op/action":
+                    act = relay.action(safe_id(data.get("session_id"), "session id"), data.get("kind"),
+                                       data.get("trial_id"))
+                    return self._json(200, act)
+                return self._send(404, b"not found")
+            if url.path.startswith("/api/ipad/"):
+                sid = self._ipad_session()
+                if sid is None:
+                    return self._send(403, b"iPad capability required")
+                data = self._json_body()
+                if data is None:
+                    return None
+                if url.path == "/api/ipad/claim":
+                    return self._json(200, relay.claim(sid, data.get("instance")))
+                if url.path == "/api/ipad/heartbeat":
+                    return self._json(200, relay.heartbeat(sid, data.get("instance", "")))
+                if url.path == "/api/ipad/event":
+                    return self._json(200, relay.report(sid, data.get("instance", ""), data.get("event")))
+                if url.path == "/api/ipad/finalize":
+                    return self._json(200, relay.finalize(sid, data.get("instance", ""), data))
+                return self._send(404, b"not found")
+        except StoreError as e:
+            return self._err(e)
+        return self._send(404, b"not found")
+
+    def do_PUT(self):
+        if not self._host_ok():
+            return self._send(421, b"unknown host")
+        if not self._origin_ok():
+            return self._send(403, b"bad origin")
+        url = urlsplit(self.path)
+        if url.path != "/api/ipad/chunk":
+            return self._send(404, b"not found")
+        sid = self._ipad_session()
+        if sid is None:
+            return self._send(403, b"iPad capability required")
+        if self.headers.get("Content-Type", "") != "application/octet-stream":
+            return self._send(415, b"octet-stream only")
+        raw = self._body(MAX_CHUNK_BYTES)
+        if raw is None:
+            return None
+        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        try:
+            return self._json(200, self.cfg["relay"].chunk(sid, q.get("instance", ""), q, raw))
+        except StoreError as e:
+            return self._err(e)
+
+
+def load_stimuli(directory: Path) -> dict | None:
+    m = directory / "manifest.json"
+    if not m.exists():
+        return None
+    man = json.loads(m.read_text(encoding="utf-8"))
+    for clip in man["clips"].values():
+        p = directory / clip["file"]
+        if Path(clip["file"]).name != clip["file"] or not p.exists():
+            raise SystemExit(f"stimulus {clip['file']} missing or not a plain file name")
+        if hashlib.sha256(p.read_bytes()).hexdigest() != clip["sha256"]:
+            raise SystemExit(f"stimulus {clip['file']} does not match its manifest digest")
+    return man
+
+
+def make_server(*, bind: str, port: int, hosts: list[str], data_root: Path, op_token: str,
+                tls: ssl.SSLContext | None = None, stimuli_dir: Path | None = None,
+                quiet: bool = False, poll_s: float = POLL_S, root: Path = ROOT,
+                read_timeout: float = bs.READ_TIMEOUT_S, clock=time.monotonic):
+    scheme = "https" if tls else "http"
+    store = SessionStore(data_root, repo=root)
+    vendor, vendor_problems = bs.vendor_routes(root)
+    vendor = {p.replace("/bench/", "/experiment/", 1): v for p, v in vendor.items()}
+    stimuli = load_stimuli(stimuli_dir) if stimuli_dir else None
+    cfg = {"hosts": set(hosts), "origins": {f"{scheme}://{h}" for h in hosts},
+           "base": f"{scheme}://{hosts[0]}", "op_token": op_token, "store": store,
+           "relay": Relay(store, clock=clock), "quiet": quiet, "poll_s": poll_s,
+           "routes": {**routes(root), **{p: (src, ct) for p, (src, ct, _) in vendor.items()}},
+           "vendor_sha": {p: sha for p, (_, _, sha) in vendor.items()},
+           "vendor_problems": vendor_problems, "stimuli": stimuli, "stimuli_dir": stimuli_dir}
+    handler = type("Handler", (Handler,), {"cfg": cfg, "timeout": read_timeout})
+    httpd = bs.TLSThreadingHTTPServer((bind, port), handler)
+    httpd.tls = tls
+    httpd.handshake_timeout = read_timeout
+    return httpd
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data-root", type=Path, required=True,
+                    help="research-data directory, outside the repository")
+    ap.add_argument("--ip", help="address the iPad will use (default: the default-route address)")
+    ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--dev-stimuli", action="store_true",
+                    help=f"serve synthetic development clips from {DEV_STIMULI.name}/ "
+                         "(tools/make_dev_stimuli.py); never for participants")
+    args = ap.parse_args(argv)
+    ip = args.ip or bs.lan_ip()
+    crt, key = bs.CERT_DIR / "server.crt", bs.CERT_DIR / "server.key"
+    if not crt.exists() or not bs.cert_covers(crt, ip):
+        print("no certificate for this address: run tools/bench_server.py --make-cert", file=sys.stderr)
+        return 2
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(crt, key)
+    op = secrets.token_urlsafe(24)
+    name = __import__("socket").gethostname().lower()
+    hosts = [f"{ip}:{args.port}", f"{name}:{args.port}"]
+    try:
+        httpd = make_server(bind=ip, port=args.port, hosts=hosts, data_root=args.data_root, op_token=op,
+                            tls=tls, stimuli_dir=DEV_STIMULI if args.dev_stimuli else None)
+    except StoreError as e:
+        print(e, file=sys.stderr)
+        return 2
+    cfg = httpd.RequestHandlerClass.cfg
+    print(f"researcher page: https://{ip}:{args.port}/experiment/researcher.html#op={op}")
+    print("  (the #op part is the operator credential: do not show it to the participant)")
+    for p in cfg["vendor_problems"]:
+        print(f"not served: {p}")
+    if not cfg["stimuli"]:
+        print("no stimuli configured: trials cannot play (use --dev-stimuli for development)")
+    print(f"data root: {args.data_root.resolve()}; Ctrl+C stops the server", flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

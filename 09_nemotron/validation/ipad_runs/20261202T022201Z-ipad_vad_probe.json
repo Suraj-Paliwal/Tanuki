@@ -1,0 +1,191 @@
+{
+ "kind": "ipad_vad_probe",
+ "detector": "silero_vad_v6.2.3",
+ "ort_version": "1.22.0",
+ "paced_seconds": 30,
+ "environment": {
+  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+  "cross_origin_isolated": false,
+  "hardware_concurrency": 4,
+  "wasm": true,
+  "wasm_simd": true,
+  "clock_granularity_ms": 1,
+  "page_time_iso": "2026-12-02T02:21:30.527Z",
+  "visibility": "visible"
+ },
+ "status": "PASS",
+ "stage": "done",
+ "errors": [],
+ "import_ms": 30,
+ "model_fetch_ms": 80,
+ "model_bytes": 2327524,
+ "session_create_ms": 345,
+ "io": {
+  "inputs": [
+   "input",
+   "state",
+   "sr"
+  ],
+  "outputs": [
+   "output",
+   "stateN"
+  ]
+ },
+ "burst": {
+  "warmup_calls_ms": [
+   3,
+   2,
+   0,
+   1,
+   1
+  ],
+  "steady": {
+   "n": 932,
+   "median_ms": 0,
+   "p95_ms": 1,
+   "max_ms": 1,
+   "over_budget": 0,
+   "budget_ms": 32,
+   "real_time_factor": 0.005733637339055794
+  },
+  "steady_mean_ms": 0.1834763948497854,
+  "all_calls": {
+   "n": 937,
+   "median_ms": 0,
+   "p95_ms": 1,
+   "max_ms": 3,
+   "over_budget": 0,
+   "budget_ms": 32,
+   "real_time_factor": 0.005936499466382071
+  },
+  "wall_ms": 179
+ },
+ "reference_check": {
+  "status": "PASS",
+  "compared": 937,
+  "reference_length": 937,
+  "max_abs_diff": 4.999427795415734e-06,
+  "at_call": 104,
+  "non_finite": 0,
+  "tolerance": 0.001
+ },
+ "paced": {
+  "warmup_calls_ms": [
+   1,
+   0,
+   0,
+   0,
+   1
+  ],
+  "steady": {
+   "n": 932,
+   "median_ms": 2,
+   "p95_ms": 2,
+   "max_ms": 2,
+   "over_budget": 0,
+   "budget_ms": 32,
+   "real_time_factor": 0.05408395922746781
+  },
+  "steady_mean_ms": 1.73068669527897,
+  "all_calls": {
+   "n": 937,
+   "median_ms": 2,
+   "p95_ms": 2,
+   "max_ms": 2,
+   "over_budget": 0,
+   "budget_ms": 32,
+   "real_time_factor": 0.05386205976520811
+  },
+  "wall_ms": 29959,
+  "start_lateness": {
+   "n": 937,
+   "median_ms": 5,
+   "p95_ms": 5,
+   "max_ms": 5,
+   "over_budget": 0,
+   "budget_ms": 32,
+   "real_time_factor": 0.14781216648879403,
+   "note": "ms each call started after its scheduled time; over_budget = calls that started more than one frame late"
+  },
+  "per_minute_mean_ms": [
+   1.7235859124866595
+  ]
+ },
+ "paced_reference_check": {
+  "status": "PASS",
+  "compared": 937,
+  "reference_length": 937,
+  "max_abs_diff": 4.999427795415734e-06,
+  "at_call": 104,
+  "non_finite": 0,
+  "tolerance": 0.001
+ },
+ "page_errors": [],
+ "events": [
+  {
+   "type": "wake_lock_held",
+   "perf_ms": 8952,
+   "iso": "2026-12-02T02:21:30.521Z",
+   "visibility": "visible"
+  },
+  {
+   "type": "wake_lock_released",
+   "perf_ms": 39711,
+   "iso": "2026-12-02T02:22:01.279Z",
+   "visibility": "visible"
+  }
+ ],
+ "server": {
+  "received_utc": "2026-12-02T02:22:01.249780+00:00",
+  "host": "DESKTOP-8T0BN7E",
+  "client": "172.17.69.71",
+  "server_sha256": "c6ad1b42024ac30edbd7fc31f69e95cf7b4bbfb57a1623422db1b919e551b7fd",
+  "bench_files_sha256": {
+   "tools/ipad_bench/index.html": "428359e87f9ee1f5127b50cff65b02fbe4c659400a514e64ddb2d2a6e69cee93",
+   "tools/ipad_bench/bench.js": "ed21e96e28ed03c559b69e71cf98970c8c597fcc0c79b2e83c88fc2f3a18d55f",
+   "tools/ipad_bench/capture-processor.js": "13703128cdbf29d818f609d4fc89f3773d35b957c54503fbde0ff73169ab1be8",
+   "src/bench/onset.js": "d0cde3d6779fa865d4ae731da1e8f07564d14d1883bcf4a07b0b4bb3952787b7",
+   "tools/ipad_bench/vad.html": "da2b5d27494ee27f14cb7e013b047a96cebe7c6a5ff6c0aa8102a93381a85997",
+   "tools/ipad_bench/vad.js": "be616311cccb82f4c7485eb5fb87a9034e2c0403003cdefa3bd5166dec8fbc73",
+   "src/bench/vad_core.js": "8455f5cd925a8b3a2ab95ec92914fe762abea8faeef28b9bfd662e7703220821",
+   "src/bench/vad_reference.json": "0cdb3eff5253ade2f7e020906bc625707d05fa779c7aed41f65554e3846d5c71",
+   "tools/vad_assets.json": "d311bc593686b6e2d6e12c0898753ac9cbba5905a74bb67a4275667ba2cf8942"
+  },
+  "bench_files_served_sha256": {
+   "/bench/": "428359e87f9ee1f5127b50cff65b02fbe4c659400a514e64ddb2d2a6e69cee93",
+   "/bench/bench.js": "ed21e96e28ed03c559b69e71cf98970c8c597fcc0c79b2e83c88fc2f3a18d55f",
+   "/bench/onset.js": "d0cde3d6779fa865d4ae731da1e8f07564d14d1883bcf4a07b0b4bb3952787b7",
+   "/bench/vad.html": "da2b5d27494ee27f14cb7e013b047a96cebe7c6a5ff6c0aa8102a93381a85997",
+   "/bench/vad.js": "be616311cccb82f4c7485eb5fb87a9034e2c0403003cdefa3bd5166dec8fbc73",
+   "/bench/vad_core.js": "8455f5cd925a8b3a2ab95ec92914fe762abea8faeef28b9bfd662e7703220821",
+   "/bench/vad_reference.json": "0cdb3eff5253ade2f7e020906bc625707d05fa779c7aed41f65554e3846d5c71",
+   "/bench/vendor/vad/ort-1.31.1/ort.wasm.min.mjs": "c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234",
+   "/bench/vendor/vad/silero-v6.2.3/silero_vad.onnx": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+   "/bench/vendor/vad/ort-1.31.1/ort-wasm-simd-threaded.mjs": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3",
+   "/bench/vendor/vad/ort-1.31.1/ort-wasm-simd-threaded.wasm": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+   "/bench/vendor/vad/ten-vad-877d9cf/ten_vad.js": "6ad8404430c1fb33b5910032b971e1a4f1d4ca3c9bf76fe456f0b5dcd9e97c7e",
+   "/bench/vendor/vad/ten-vad-877d9cf/ten_vad.wasm": "1ec0b9640683987e15a4e54e4ce5642b2447c6e5d82b1be889b5099c75434fc3",
+   "/bench/vendor/vad/ort-1.22.0/ort.wasm.min.mjs": "6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265",
+   "/bench/vendor/vad/ort-1.22.0/ort-wasm-simd-threaded.mjs": "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8",
+   "/bench/vendor/vad/ort-1.22.0/ort-wasm-simd-threaded.wasm": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4"
+  },
+  "bench_files_served_at_utc": {
+   "/bench/": "2026-12-02T02:09:49.608267+00:00",
+   "/bench/bench.js": "2026-12-02T02:09:49.949563+00:00",
+   "/bench/onset.js": "2026-12-02T02:21:21.592098+00:00",
+   "/bench/vad.html": "2026-12-02T02:21:21.539282+00:00",
+   "/bench/vad.js": "2026-12-02T02:21:21.551711+00:00",
+   "/bench/vad_core.js": "2026-12-02T02:21:21.578196+00:00",
+   "/bench/vad_reference.json": "2026-12-02T02:21:30.501753+00:00",
+   "/bench/vendor/vad/ort-1.31.1/ort.wasm.min.mjs": "2026-12-02T02:12:10.607582+00:00",
+   "/bench/vendor/vad/silero-v6.2.3/silero_vad.onnx": "2026-12-02T02:21:30.558379+00:00",
+   "/bench/vendor/vad/ort-1.31.1/ort-wasm-simd-threaded.mjs": "2026-12-02T02:12:10.717048+00:00",
+   "/bench/vendor/vad/ort-1.31.1/ort-wasm-simd-threaded.wasm": "2026-12-02T02:12:10.754431+00:00",
+   "/bench/vendor/vad/ten-vad-877d9cf/ten_vad.js": "2026-12-02T02:13:03.976877+00:00",
+   "/bench/vendor/vad/ten-vad-877d9cf/ten_vad.wasm": "2026-12-02T02:13:03.997563+00:00",
+   "/bench/vendor/vad/ort-1.22.0/ort.wasm.min.mjs": "2026-12-02T02:21:30.524677+00:00",
+   "/bench/vendor/vad/ort-1.22.0/ort-wasm-simd-threaded.mjs": "2026-12-02T02:21:30.642333+00:00",
+   "/bench/vendor/vad/ort-1.22.0/ort-wasm-simd-threaded.wasm": "2026-12-02T02:21:30.677381+00:00"
+  }
+ }
+}

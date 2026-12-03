@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Tanuki Experiment</title>
+<style>
+  /* Participant view (goal.md section 9): calm, large text, an obvious Stop,
+     no timer, no transcript, no condition label. Looks the same in every
+     condition; only the phase text changes. */
+  :root {
+    --bg: #f3efe6; --bg2: #e9e2d3; --fg: #2a2723; --muted: #7a7266;
+    --card: #fffdf8; --line: #e2dacb; --accent: #4f7a5c; --accent-soft: #dfe9df;
+    --warn: #b3412a; --warn-soft: #f6e1da; --shadow: 0 10px 30px rgba(60, 45, 20, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1a17; --bg2: #24211d; --fg: #efe9de; --muted: #a59c8e; --card: #2a2622;
+      --line: #3a352f; --accent: #7fb08c; --accent-soft: #2c3a2f; --warn: #e0745c; --warn-soft: #3d2620;
+      --shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; color: var(--fg);
+    background: radial-gradient(120% 80% at 50% 0%, var(--bg) 0%, var(--bg2) 100%) fixed;
+    font: 18px/1.6 -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; max-width: 900px; margin: 0 auto;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+
+  /* top bar */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+  .brand { font-weight: 600; letter-spacing: .02em; color: var(--muted); font-size: 16px; }
+  #mic { display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: var(--warn-soft); color: var(--warn); font-size: 14px; font-weight: 600; }
+  #mic.on { display: inline-flex; }
+  #mic::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor;
+    animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  #devbanner { display: none; margin-top: 10px; padding: 8px 14px; border-radius: 10px; font-size: 14px;
+    background: #f5d76e; color: #3b3000; }
+
+  /* stage: the Tanuki area (the animation arrives in M4) and the phase text */
+  .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+    padding: 24px 0; text-align: center; }
+  .avatar { width: min(46vw, 320px); aspect-ratio: 1; border-radius: 50%; background: var(--card);
+    box-shadow: var(--shadow), inset 0 0 0 1px var(--line); display: grid; place-items: center;
+    transition: box-shadow .6s ease; }
+  .avatar svg { width: 62%; height: 62%; color: var(--muted); opacity: .55; }
+  body[data-phase="AWAITING_SPEECH"] .avatar, body[data-phase="RECALL"] .avatar {
+    box-shadow: var(--shadow), inset 0 0 0 1px var(--line), 0 0 0 10px var(--accent-soft); }
+  #phase { font-size: clamp(26px, 4.6vw, 38px); font-weight: 600; letter-spacing: .04em; min-height: 1.6em; }
+
+  /* setup: the researcher's one tap; hidden once audio is ready */
+  .setup { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px;
+    box-shadow: var(--shadow); max-width: 620px; width: 100%; margin: 0 auto; text-align: left; }
+  .setup h2 { margin: 0 0 6px; font-size: 18px; }
+  #status { margin: 0 0 12px; font-weight: 500; }
+  .note { color: var(--muted); font-size: 15px; margin: 0 0 16px; }
+  .note b { color: var(--fg); }
+  #enable { width: 100%; font: inherit; font-weight: 600; border: 0; border-radius: 14px; padding: 16px;
+    background: var(--accent); color: #fff; }
+  #enable:disabled { opacity: .45; }
+  body[data-stage="ready"] .setup { display: none; }
+  .quiet-status { display: none; text-align: center; color: var(--muted); font-size: 14px; }
+  body[data-stage="ready"] .quiet-status { display: block; }
+  /* During a trial the participant sees only the phase text. */
+  body[data-phase="STORY"] .quiet-status, body[data-phase="INSTRUCTION"] .quiet-status,
+  body[data-phase="AWAITING_SPEECH"] .quiet-status, body[data-phase="RECALL"] .quiet-status { display: none; }
+
+  /* footer: Stop always in the same place */
+  footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  details { color: var(--muted); font-size: 13px; max-width: 60%; }
+  details pre { white-space: pre-wrap; max-height: 220px; overflow: auto; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 11px; }
+  #stop { font: inherit; font-size: 20px; font-weight: 700; border: 0; border-radius: 18px;
+    padding: 18px 30px; min-width: 180px; background: var(--warn); color: #fff; box-shadow: var(--shadow); }
+  #stop:disabled { background: var(--line); color: var(--muted); box-shadow: none; }
+  @media (prefers-color-scheme: dark) { #stop:not(:disabled) { background: #b9472f; } }
+  #stop small { display: block; font-size: 13px; font-weight: 500; opacity: .85; }
+</style>
+</head>
+<body data-stage="setup">
+<div class="app">
+  <header>
+    <span class="brand">Tanuki</span>
+    <span id="mic">マイク オン · Microphone on</span>
+  </header>
+
+  <main class="stage">
+    <div id="devbanner">Development clips (tones). Not for participants.</div>
+    <div class="avatar" aria-hidden="true">
+      <!-- Placeholder until the Tanuki animation (M4). -->
+      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+        <circle cx="50" cy="54" r="34"/><path d="M24 30 L20 12 L38 24"/><path d="M76 30 L80 12 L62 24"/>
+        <circle cx="38" cy="50" r="3" fill="currentColor"/><circle cx="62" cy="50" r="3" fill="currentColor"/>
+        <path d="M44 66 Q50 71 56 66"/>
+      </svg>
+    </div>
+    <div id="phase" aria-live="polite"></div>
+
+    <section class="setup">
+      <h2>Session setup (researcher)</h2>
+      <p id="status">Connecting…</p>
+      <p class="note">Tap the button below once at the start of the session, on this iPad.
+        <b>Tapping it turns on this iPad's microphone.</b> It records continuously during each trial,
+        and the audio is sent only to the local server in this room.</p>
+      <button id="enable" disabled>Turn on microphone and sound</button>
+    </section>
+    <p class="quiet-status" id="quiet"></p>
+  </main>
+
+  <footer>
+    <details><summary>Technical log</summary><pre id="log"></pre></details>
+    <button id="stop" disabled>やめる<small>Stop</small></button>
+  </footer>
+</div>
+<script type="module" src="./ipad.js"></script>
+</body>
+</html>

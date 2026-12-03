@@ -112,3 +112,32 @@ detector is unchanged. It found no regression.
 
 Next: round 3, the last fix verification under §8.
 
+# Round 3 — R23: PASS_FOR_SCOPE. `M1-ipad-008` is complete
+
+[R23](goldfish-fix-verification-R23-round-3.md) checked the 12 snapshot
+digests at the start and the end, and they matched. It reproduced:
+
+- 255 Python tests and 89 JS tests;
+- every simulation line, verbatim, in 354 s;
+- the re-timing output;
+- 21 of 21 and 75 of 75 reverts;
+- 16 of 17 `bench_recheck` reverts. The one miss is a 5-sample tolerance
+  change, worth at most 0.08 ms.
+
+It found R22-F01..F04 fixed and no regression. It confirmed that the user's
+R21-F01 decision is stated accurately, with the bounds attributed
+correctly.
+
+**The base commit moved during the review.** The developer committed the
+reviewed working tree as `bd350d1` ("M1:m6", 2026-12-02 02:32 +09:00).
+The reviewed content is unchanged. Later packets cite `bd350d1`.
+
+## Minors carried forward to `M1-ipad-009` (owner: developer)
+
+These are wording only, with no code change.
+
+| Finding | Carried fix |
+|---|---|
+| R23-F01: the record places the iPad's 12/16 runs in the near-threshold case, which `AGREE_MS` bounds at 3 ms. In fact the threshold detector fired in only 4 of their 60 trials, so nearly every kept onset came from the matched filter alone: the case no rule bounds | Reword `ipad_bench.md` "Reflections, near-threshold click" |
+| R23-F02: loose phrasings | Several places need rewording: <ul><li>"early or late by a few ms" (the record's tables show up to about 12 ms late);</li><li>the `onset.js` comment's "about 2.7 ms", which also omits the matched-filter-only case;</li><li>the status's 4.5 / 7.1 ms, which are simulation maxima over 4 seeds, not ceilings;</li><li>"under 3 ms", which should be "at most 3 ms".</li></ul> |
+

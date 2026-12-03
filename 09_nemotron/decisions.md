@@ -516,6 +516,40 @@ clock, or loudspeaker sound reaching the nearby microphone cannot be told
 apart from the participant's speech. Any of those returns the platform
 question to the developer and the research director.
 
+## D12 — The experiment is bilingual, Japanese and English (2026-12-02)
+
+**Decided by the developer**, recorded in `goal.md` 0.5. Asked what
+"bilingual for Japanese and English" should cover, the developer chose
+"Whole experiment" over "speech detection only" and "conversation mode
+only": a participant can do the experiment in English or in Japanese.
+
+**What it changes.**
+
+- **Materials and protocol:** English stories, rubrics, question wording
+  and encouragement are needed, and so is the research approval for an
+  English arm. These are research-owned (`goal.md` section 14); until then,
+  English material is a development fixture.
+- **Voice:** AivisSpeech is Japanese-only, so an English local voice must be
+  chosen and matched to the Japanese one.
+- **Speech detection:** the detector that sets "where speech ended" must be
+  validated on both languages. Prior work suggests Silero VAD may cut
+  Japanese sentence endings (a vendor report). That would start the pause
+  timer early.
+- **D4 (the detector profile is part of the manipulation):** this now holds
+  per language. If one profile does not fit both, the threshold must mean
+  the same thing in each.
+
+**Conversation mode too** (2026-12-02, R26-F02). Asked whether the later
+conversation mode (M7/M8) is also bilingual, the developer said yes. It
+listens and replies in Japanese or English, so its speech recognition, its
+replies and its voice need both languages. This does not change the order
+of delivery: the experiment comes first.
+
+**What would overturn it.** The research director or the ethics review not
+approving an English arm, which returns the experiment to Japanese only.
+That would not by itself change conversation mode, which is outside the
+experimental protocol.
+
 ---
 
 ## Open research decisions these choices depend on
@@ -529,5 +563,6 @@ in `goal.md` section 14.
 | D4 | The detector profile (frame size, hangover) as part of the frozen manipulation; which reading of "where speech ended" the live deadline counts from (`run_end` or `last_strong`), and the lateness budget beyond which a deadline becomes a deviation |
 | D5 | Superseded for deployment by D11; kept for the development PC |
 | D11 | The final iPad/speaker/microphone configuration, the frozen timing tolerance and the approved data flow |
+| D12 | Approval of an English arm and its materials, the English voice, and whether the speech-detector profile must differ by language (`goal.md` section 14) |
 | D7 | The event precedence table and the rearming rule in `goal.md` section 6 |
 | D9, D10 | Nothing research-owned. Both are engineering choices about where a number is computed; neither changes the manipulation |

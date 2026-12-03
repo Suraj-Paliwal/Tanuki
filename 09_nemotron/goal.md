@@ -1,9 +1,37 @@
 # Tanuki experiment and local conversation — development goal
 
-Version: 0.4 development draft, 2026-11-22 (Japan time). Platform changed from 0.3; review record `reviews/M0-platform-004/`.
+Version: 0.5 development draft, 2026-12-02 (Japan time). Languages changed from 0.4 (see below); platform changed in 0.4, review record `reviews/M0-platform-004/`.
 Status: development specification; no experiment controller or Nemotron integration has been implemented or verified in this folder. Research approval is not asserted.
 
 **Change in 0.4 (developer decision, 2026-11-22).** The experiment runs in the browser on the participant's iPad, not natively on a Windows PC. The iPad plays the stimuli, records the participant and makes every timing decision; a local server on the room network serves the site, stores the recordings and relays the researcher's controls from a second device. Participants are older adults who may not accept anything worn, so output is a loudspeaker, not headphones. Sections 4, 5, 7, 9, 10, 11, 12, 13 and 14 are amended. The Windows-native M1 work done under 0.3 is kept as reference evidence (section 4); it does not establish timing on the iPad.
+
+**Change in 0.5 (developer decision, 2026-12-02; decisions.md D12).** The
+whole experiment is to be **bilingual, Japanese and English**: a participant
+can do it in either language. Wherever this document says "Japanese" about
+the participants, the stimuli, the scripts, the voice or the speech
+detection, read "Japanese or English".
+
+This is a change to the research protocol, and the research plan is in
+Japanese only. So the English materials, the English population and the way
+the two languages are compared or kept apart are research-owned decisions,
+and they are added to section 14. Until they are approved, English
+materials are development fixtures, not stimuli.
+
+Engineering consequences:
+
+- the speech detector and the pause timer must be validated on both
+  languages;
+- the later transcription must handle both;
+- an English voice is needed, because AivisSpeech (`08_avisspeech`) is
+  Japanese-only.
+
+Conversation mode is bilingual too (R26-F02, decided by the developer on
+2026-12-02): it listens and replies in Japanese or English. Its speech
+recognition, its replies and its voice therefore need English as well as
+Japanese.
+
+The section text below is not yet rewritten for 0.5. Sections 1, 3, 5, 6,
+7, 8, 11, 12, 13 and 14 are affected. Only section 14 is amended so far.
 
 ## 1. Outcome and order of delivery
 
@@ -330,6 +358,10 @@ Documentation completion is not evidence that any of these software checks have 
 | Data storage, retention, access, backups and withdrawal process | Research director/university, before collection | No invented retention period or anonymization claim |
 | Reconciled ethics/consent description for local processing | Research director, before collection | Supplied drafts still describe external APIs |
 | Nemotron runtime compatibility and later conversation boundaries | Developer + user, M7 | Does not block the experiment release |
+| Bilingual protocol (0.5): who takes part in English, whether the language is a participant choice or a criterion, English stories, rubrics, question wording, recall instruction and encouragement, the English completion phrase in place of 「以上です」 (which the completion detection listens for), how English and Japanese stimuli are matched, how condition orders are allocated within each language, and whether the two languages are analysed together or apart | Research director/researcher, with English reviewers, before stimulus freeze | Without these, English materials stay development fixtures. The research plan and the ethics/consent description cover Japanese only |
+| English voice: which local TTS, at what licence, matched to the Japanese voice's speed and character | Developer + researcher, before stimulus rendering | AivisSpeech is Japanese-only. A mismatched voice confounds the language comparison |
+| Speech-detector profile per language (frame size, threshold, hangover), if one profile does not fit both | Research director, informed by the speech-detector accuracy checkpoint that follows M1-ipad-010 (which measures only load and cost) | The detector profile is part of the manipulation (D4); two profiles would make the pause threshold mean different things in each language unless matched |
+| Which speech detector to deploy, and its licence: TEN VAD is under Apache 2.0 with additional conditions (no use that competes with Agora; use only for one's own application and its direct end users), and it carries BSD-licensed notices; Silero VAD is MIT | University (licence), developer (choice), before the detector is pinned | A non-standard licence needs the university's agreement before deployment. Comparing detectors during development is not deployment |
 
 These decisions permit development with clearly labeled synthetic fixtures. They block the relevant material freeze or participant deployment, not unrelated engineering work.
 

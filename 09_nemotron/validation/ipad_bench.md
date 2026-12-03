@@ -594,9 +594,18 @@ and it cannot tell a late crossing from an early matched-filter point. With
 a reflection of gain 0.6 / 0.7 / 0.85, 19 / 21 / 13 of 45 delays give a run
 that **passes** with onsets up to 0.81 / 1.54 / 2.67 ms early (R21-F01).
 Over seeds 1–4 at gain 0.85, the worst is 2.98 ms. `AGREE_MS` bounds this
-case at 3 ms, because the threshold detector also fires. The iPad's 12/16
-runs sit in this band, with margins of −1.42 to 0.63 dB. At about 3.5 dB
-per volume step, 13/16, and perhaps 14/16, would too (R22-F02).
+case at 3 ms, but only in trials where the threshold detector fires.
+
+**Where the iPad's quieter runs fall** (R23-F01). The three runs typed
+12/16 have margins of −1.42 to 0.63 dB, and the "12/12" run −2.78 to
+−1.19 dB, so their level is in or near this band (R24-F01). But the
+threshold detector fired in only 4 of their 80 trials (4 of 60 without the
+"12/12" run). All 80 kept onsets came from the matched filter. So for these
+runs, nearly every onset is in the matched-filter-alone case below, which
+no rule bounds. Only the 4 trials where the threshold fired are in the
+near-threshold case. At about 3.5 dB per volume step, 13/16, and perhaps
+14/16, would put the click in this band (R22-F02). There, more trials
+would see the threshold fire.
 
 **Reflections, weak click** (matched filter alone):
 
@@ -617,19 +626,19 @@ to think it unlikely. What makes it unlikely is strength. A reflection of
 speaker-to-microphone path.
 
 **Under a strong reflection, an onset that is not a loud click's leading
-edge can be early or late by a few ms, and the run can still pass**
-(R20-F01, R21-F01, R22-F01). The detector cannot correct this. Near the
+edge can be early by a few ms, or late by up to about 12 ms in these
+tables, and the run can still pass** (R20-F01, R21-F01, R22-F01, R23-F02). The detector cannot correct this. Near the
 threshold it cannot tell a late crossing from an early matched-filter
 point, and without a leading edge it has nothing to check against.
 
-| Onset | Worst early error in a passing run (simulation, "Early onsets in passing runs") | What bounds it |
+| Onset | Worst early error seen in a passing run (simulation maximum over seeds 1–4, "Early onsets in passing runs"; not a ceiling) | What bounds it |
 |---|---|---|
-| Near-threshold click | 2.98 ms at gain 0.85 | `AGREE_MS`: under 3 ms, since both detectors fire |
+| Near-threshold click, threshold detector fired | 2.98 ms at gain 0.85 | `AGREE_MS`: at most 3 ms, since both detectors fire |
 | Matched filter alone | 4.50 ms at gain 0.85; 7.10 ms at gain 1.0 | No rule. Only the size of the reflection: the shape test rejected many of these trials, but not all |
 
 A reflection of 0.85 or more of the direct sound is not expected on the
-iPad's own path. Even 7.1 ms is well inside the worst iPad p95's 18.8 ms
-of headroom. On this iPad the bias was measured instead; see the next
+iPad's own path. The largest early error seen, 7.1 ms, is well inside the
+worst iPad p95's 18.8 ms of headroom. On this iPad the bias was measured instead; see the next
 paragraph.
 
 **How it was checked on this iPad.** Full volume gives leading-edge onsets

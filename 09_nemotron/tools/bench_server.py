@@ -74,7 +74,46 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/bench/bench.js": (bench / "bench.js", js),
         "/bench/capture-processor.js": (bench / "capture-processor.js", js),
         "/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
+        # Speech-detector probe (M1-ipad-010).
+        "/bench/vad.html": (bench / "vad.html", "text/html; charset=utf-8"),
+        "/bench/vad.js": (bench / "vad.js", js),
+        "/bench/vad_core.js": (root / "src" / "bench" / "vad_core.js", js),
+        "/bench/vad_reference.json": (root / "src" / "bench" / "vad_reference.json",
+                                      "application/json"),
     }
+
+
+#: Downloaded detector assets (tools/vad_assets.json, fetched into vendor/ by
+#: tools/fetch_vad_assets.py) are served only with these types, and only if
+#: the file on disk matches its pinned SHA-256 when the server starts.
+VENDOR_TYPES = {".mjs": "text/javascript; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                ".wasm": "application/wasm", ".onnx": "application/octet-stream"}
+
+
+def vendor_routes(root: Path = ROOT) -> tuple[dict[str, tuple[Path, str, str]], list[str]]:
+    """Verified vendor assets as routes under /bench/ -> (file, content type,
+    pinned SHA-256), and what was refused."""
+    manifest = root / "tools" / "vad_assets.json"
+    if not manifest.exists():
+        return {}, ["tools/vad_assets.json not found"]
+    out, problems = {}, []
+    for a in json.loads(manifest.read_text(encoding="utf-8"))["assets"]:
+        rel = Path(a["path"])
+        ctype = VENDOR_TYPES.get(rel.suffix)
+        if ctype is None:
+            continue                       # licences and notes stay on disk
+        if rel.is_absolute() or ".." in rel.parts or rel.parts[0] != "vendor":
+            problems.append(f"{a['path']}: outside vendor/")
+            continue
+        src = root / rel
+        if not src.exists():
+            problems.append(f"{a['path']}: missing (run tools/fetch_vad_assets.py)")
+            continue
+        if hashlib.sha256(src.read_bytes()).hexdigest() != a["sha256"]:
+            problems.append(f"{a['path']}: SHA-256 does not match the manifest")
+            continue
+        out["/bench/" + rel.as_posix()] = (src, ctype, a["sha256"])
+    return out, problems
 
 
 def bench_digests(root: Path = ROOT) -> dict[str, str]:
@@ -84,7 +123,12 @@ def bench_digests(root: Path = ROOT) -> dict[str, str]:
         if path.endswith("/"):
             continue
         out[str(src.relative_to(root)).replace("\\", "/")] = \
-            hashlib.sha256(src.read_bytes()).hexdigest()
+            hashlib.sha256(src.read_bytes()).hexdigest() if src.exists() else "missing"
+    # Vendor files are checked against this manifest at start; its digest
+    # identifies them (they are too large to rehash for every result).
+    manifest = root / "tools" / "vad_assets.json"
+    if manifest.exists():
+        out["tools/vad_assets.json"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
     return out
 
 
@@ -139,11 +183,19 @@ class BenchHandler(BaseHTTPRequestHandler):
             return self._send(404, b"not found")
         src, ctype = route
         body = src.read_bytes()
+        digest = hashlib.sha256(body).hexdigest()
+        # A vendor file must still match its pinned digest when it is served,
+        # not only when the server started (R26-F04).
+        pinned = self.cfg["vendor_sha"].get(path)
+        if pinned is not None and digest != pinned:
+            return self._send(500, b"file changed since the server started")
         # What the iPad was actually given, by path, at the moment it was
         # served; saved with the next result. A digest taken only at save time
-        # would hide an edit made between load and save (R18-F09).
+        # would hide an edit made between load and save (R18-F09). The time
+        # tells which page load a later result belongs to (R26-F04).
         with self.cfg["lock"]:
-            self.cfg["served"][path] = hashlib.sha256(body).hexdigest()
+            self.cfg["served"][path] = digest
+            self.cfg["served_at"][path] = _now().isoformat()
         return self._send(200, body, ctype)
 
     do_HEAD = do_GET
@@ -190,6 +242,7 @@ class BenchHandler(BaseHTTPRequestHandler):
             "client": self.client_address[0], "server_sha256": SERVER_SHA256,
             "bench_files_sha256": bench_digests(self.cfg["root"]),
             "bench_files_served_sha256": dict(self.cfg["served"]),
+            "bench_files_served_at_utc": dict(self.cfg["served_at"]),
         }
         out: Path = self.cfg["out"]
         out.mkdir(parents=True, exist_ok=True)
@@ -242,9 +295,13 @@ def make_server(*, bind: str, port: int, hosts: list[str], token: str,
                 tls: ssl.SSLContext | None = None, quiet: bool = False,
                 read_timeout: float = READ_TIMEOUT_S) -> ThreadingHTTPServer:
     scheme = "https" if tls else "http"
+    vendor, vendor_problems = vendor_routes(root)
     cfg = {"hosts": set(hosts), "origins": {f"{scheme}://{h}" for h in hosts},
-           "token": token, "out": out, "root": root, "routes": routes(root),
-           "lock": threading.Lock(), "quiet": quiet, "served": {}}
+           "token": token, "out": out, "root": root,
+           "routes": {**routes(root), **{p: (src, ct) for p, (src, ct, _) in vendor.items()}},
+           "lock": threading.Lock(), "quiet": quiet, "served": {}, "served_at": {},
+           "vendor_problems": vendor_problems,
+           "vendor_sha": {path: sha for path, (_, _, sha) in vendor.items()}}
     # BaseHTTPRequestHandler applies `timeout` to the connection's socket.
     handler = type("Handler", (BenchHandler,), {"cfg": cfg, "timeout": read_timeout})
     httpd = TLSThreadingHTTPServer((bind, port), handler)
@@ -454,6 +511,10 @@ def main(argv=None) -> int:
     httpd = make_server(bind=ip, port=args.port, hosts=hosts, token=token,
                         out=args.out, tls=tls)
     print(f"bench on the iPad:                  https://{ip}:{args.port}/bench/?t={token}")
+    print(f"speech-detector probe on the iPad:  https://{ip}:{args.port}/bench/vad.html?t={token}")
+    cfg = getattr(getattr(httpd, "RequestHandlerClass", None), "cfg", {})
+    for problem in cfg.get("vendor_problems", []):
+        print(f"not served: {problem}")
     print(f"results are saved in {args.out}; Ctrl+C stops the server", flush=True)
     try:
         httpd.serve_forever()

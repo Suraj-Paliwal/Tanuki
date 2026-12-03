@@ -16,8 +16,12 @@ Python 3.13 with `pip install -r requirements.txt` (numpy, sounddevice). From
 this folder:
 
 ```text
-python -m unittest discover -s tests -p "test_*.py"   # 255 tests, no devices
-node --test tests/test_clock_adapter.mjs tests/test_bench_onset.mjs   # 89 tests: avatar clock, iPad bench analysis
+python -m unittest discover -s tests -p "test_*.py"   # 290 tests, no devices
+node --test tests/*.mjs                               # 148 tests: avatar clock, iPad bench, speech detector, trial controller, runner
+python tools/make_dev_stimuli.py                      # synthetic tones for development (never for participants)
+python tools/experiment_server.py --data-root <dir outside the repo> --dev-stimuli   # experiment pages (M3)
+python tools/fetch_vad_assets.py                      # pinned speech-detector files into vendor/ (needs internet once)
+node tools/vad_reference.mjs                          # speech detectors under Node: PC timings, reference outputs
 python tools/check_audio.py                           # device inventory + synthetic
 python tools/verify_snapshot.py --baseline            # renderer snapshot provenance
 python preflight.py --config config/experiment.json   # session preflight
