@@ -329,8 +329,41 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(cap_st[0], 404, "a missing file is a clean 404, not a dropped connection")
 
     def test_a_typed_plan_is_recorded_as_a_development_plan(self):
+        # R36-F02, with a rendered (not synthetic) set, as R38-F03 asked.
+        self.httpd.RequestHandlerClass.cfg["stimuli"]["kind"] = "study-draft"
+        stim = self.tmp / "stim"
+        man = json.loads((stim / "manifest.json").read_text(encoding="utf-8"))
+        man["kind"] = "study-draft"
+        (stim / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
         cap = self.session()
-        self.assertEqual(self.req("GET", "/api/ipad/session", cap=cap)[1]["plan_kind"], "development")  # R36-F02
+        self.assertEqual(self.req("GET", "/api/ipad/session", cap=cap)[1]["plan_kind"], "development")
+
+    def test_the_researcher_page_read_rechecks_the_files(self):
+        # R36-F01 / R38-F03: tampering after start shows on the next page read.
+        self.assertEqual(self.req("GET", "/api/op/sessions", op="OP")[1]["stimuli"]["problems"], [])
+        (self.tmp / "stim" / "instruction.wav").write_bytes(b"RIFFzz")
+        probs = self.req("GET", "/api/op/sessions", op="OP")[1]["stimuli"]["problems"]
+        self.assertTrue(any("instruction.wav" in p for p in probs), probs)
+
+    def test_a_corrupt_manifest_is_reported_not_a_dropped_connection(self):
+        (self.tmp / "stim" / "manifest.json").write_text("{not json", encoding="utf-8")
+        st, out = self.req("POST", "/api/op/session", {"session_id": "Z1", "plan": PLAN}, op="OP")
+        self.assertEqual(st, 409, out)
+        self.assertTrue(any("cannot be read" in p for p in out["stimuli_problems"]))  # R38-F01
+        self.assertEqual(self.req("GET", "/api/op/sessions", op="OP")[0], 200)
+
+    def test_a_session_gets_only_the_files_it_was_created_with(self):
+        # R38-F02: a re-render after creation is refused for that session's iPad.
+        cap = self.session()
+        self.assertEqual(self.req("GET", "/stimuli/instruction.wav", cap=cap)[0], 200)
+        stim = self.tmp / "stim"
+        make_dev_stimuli.CLIPS["instruction"] = (2.5, [(0.3, 0.4, 700.0)])
+        try:
+            make_dev_stimuli.build(stim)
+        finally:
+            make_dev_stimuli.CLIPS["instruction"] = (2.0, [(0.3, 0.4, 660.0), (1.0, 0.4, 660.0)])
+        st, body = self.req("GET", "/stimuli/instruction.wav", cap=cap)
+        self.assertEqual(st, 409, body)
 
     def test_a_missing_or_changed_stimulus_is_named_and_blocks_a_new_session(self):
         stim = self.tmp / "stim"

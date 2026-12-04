@@ -25,6 +25,10 @@ numpy==2.3.5
 # this (not the browser) is the audio clock; see goal.md section 5.
 sounddevice==0.5.5
 
+# Stimulus preparation (M2, voices.py): polyphase resampling of engine output
+# to 48 kHz. Measured environment 2026-12-04: scipy 1.16.3.
+scipy==1.16.3
+
 # --- not yet required by committed code -------------------------------------
 # Silero VAD will run through ONNX Runtime on CPU (M3, vad.py). onnxruntime
 # 1.24.4 is present in the measured environment, but no committed module
@@ -36,8 +40,10 @@ sounddevice==0.5.5
 # with the standard library's wave module, which keeps the recording path
 # dependency-free.
 #
-# whisper.cpp (M5 transcription) and AivisSpeech Engine (M2 preparation) are
-# separate local downloads, not pip packages. The experiment mode must run with
+# whisper.cpp (M5 transcription), AivisSpeech Engine and VOICEVOX Nemo (M2
+# preparation) are separate local downloads, not pip packages: see SETUP.md
+# and tools/install_voices.py. The experiment itself never needs them; it
+# plays the rendered files in stimuli/study/. The experiment mode must run with
 # neither Nemotron nor a transcription model loaded.
 #
 # Everything else used by the controller is Python standard library: wave,

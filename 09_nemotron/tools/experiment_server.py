@@ -522,10 +522,14 @@ class Handler(BaseHTTPRequestHandler):
     def _recheck_stimuli(self):
         d = self.cfg.get("stimuli_dir")
         if d is not None:
-            self.cfg["stimuli"], self.cfg["stimuli_problems"] = check_stimuli(d)
+            with self.cfg["stimuli_lock"]:              # R38-F04: results never mixed
+                self.cfg["stimuli"], self.cfg["stimuli_problems"] = check_stimuli(d)
 
     def _stimulus(self, name: str):
-        stim = self.cfg.get("stimuli")
+        # The session's iPad is checked against the manifest frozen into its
+        # session; a re-render since then is refused here (R38-F02).
+        sid = self._ipad_session()
+        stim = self.cfg["store"].session(sid).get("stimuli") if sid else self.cfg.get("stimuli")
         if not stim:
             return self._send(404, b"no stimuli configured")
         # A clip's audio, or its lip-sync track; each only if the manifest names it.
@@ -543,6 +547,8 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self._send(404, f"stimulus file {name} is missing".encode())
         if hashlib.sha256(body).hexdigest() != digest:
+            if sid:
+                return self._send(409, f"{name} has changed since this session was created; create a new session".encode())
             return self._send(500, b"stimulus changed since the manifest was written")
         return self._send(200, body, ctype)
 
@@ -632,7 +638,12 @@ def check_stimuli(directory: Path) -> tuple[dict | None, list[str]]:
     m = directory / "manifest.json"
     if not m.exists():
         return None, [f"{directory.name}/manifest.json not found"]
-    man = json.loads(m.read_text(encoding="utf-8"))
+    try:
+        man = json.loads(m.read_text(encoding="utf-8"))
+        if not isinstance(man.get("clips"), dict):
+            raise ValueError("no clips")
+    except (OSError, ValueError) as e:                 # R38-F01: reported, not a dropped connection
+        return None, [f"{directory.name}/manifest.json cannot be read: {e}"]
     problems = []
     for key, clip in man["clips"].items():
         for name, digest, what in ((clip["file"], clip["sha256"], "audio"),
@@ -682,7 +693,7 @@ def make_server(*, bind: str, port: int, hosts: list[str], data_root: Path, op_t
            "routes": {**routes(root), **{p: (src, ct) for p, (src, ct, _) in vendor.items()}},
            "vendor_sha": {p: sha for p, (_, _, sha) in vendor.items()},
            "vendor_problems": vendor_problems, "stimuli": stimuli, "stimuli_dir": stimuli_dir,
-           "stimuli_problems": stimuli_problems,
+           "stimuli_problems": stimuli_problems, "stimuli_lock": threading.Lock(),
            "avatars": available_avatars(vendor)}
     handler = type("Handler", (Handler,), {"cfg": cfg, "timeout": read_timeout})
     httpd = bs.TLSThreadingHTTPServer((bind, port), handler)

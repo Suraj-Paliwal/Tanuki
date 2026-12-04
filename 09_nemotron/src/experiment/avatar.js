@@ -124,7 +124,7 @@ export class MappedLipSync extends TanukiLipSync {
  */
 export function displayRefusal(view) {
   if (!view) return 'the Tanuki has not loaded';
-  if (view.lost) return 'the Tanuki is not being displayed';
+  if (view.lost) return 'the Tanuki is not being displayed; reload this page';
   if (view.losses > 0) return 'the Tanuki display was reset; reload this page';
   return null;
 }

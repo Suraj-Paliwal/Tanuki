@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 2026-12-03 (Japan time).
+Updated: 2026-12-04 (Japan time).
 
 ## Current state
 
@@ -46,7 +46,7 @@ Updated: 2026-12-03 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **460 tests pass** (2026-12-03, M4 Tanuki and M2 voice tooling): 302 Python and 158 JavaScript. After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+- **468 tests pass** (2026-12-04, M4-001 and M2-001 complete): 309 Python and 159 JavaScript. After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
   34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
   and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
   speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
@@ -76,7 +76,7 @@ Updated: 2026-12-03 (Japan time).
 | `tools/avatar_clock_check.html` | Bench harness for the real renderer. **Not yet opened** |
 | `src/bench/onset.js`, `tools/ipad_bench/`, `tools/bench_server.py` | iPad audio bench (`M1-ipad-005`): click and capture tests in Safari, analysis module, local HTTPS server with a name-constrained bench CA. **Not yet run on the iPad** |
 | `validation/ipad_bench.md` | What the bench measures, its limits, and the run procedure; results go here |
-| `tests/` | 460 tests: 302 Python on the fake backend with a manual clock or loopback HTTP/HTTPS, 158 JavaScript on an injected clock or simulated captures |
+| `tests/` | 468 tests: 309 Python on the fake backend with a manual clock or loopback HTTP/HTTPS, 159 JavaScript on an injected clock or simulated captures |
 | `src/experiment/` | iPad controller (M3): `pause.js`, `trial.js` (decisions), `capture.js` (capture timeline, detector feed, chunking), `runner.js` (audio-clock driver), `upload.js` (keep-until-verified queue) |
 | `experiment/`, `tools/experiment_server.py`, `session_store.py` | iPad page, researcher page, local server and session storage (M3). **Not yet run on the iPad** |
 | `validation/experiment_headless.md` | Headless PC run of the pages with a file as fake microphone input; not an iPad result |
@@ -178,15 +178,14 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
-00. **`M4-001` built (2026-12-03), under review.** The participant iPad shows
-   the Tanuki: either the existing 3D model or Boy's (exported from
-   `../Boy/Suraj_Tanuki.blend` by `tools/export_boy_model.py`), chosen per
-   session on the researcher page and fixed for the session. The mouth
-   follows each clip's lip-sync track on the page's audio clock
-   (`src/experiment/avatar.js`, `experiment/avatar_view.js`). Headless check:
-   `validation/experiment_headless.md`, run 6. Open: Boy's model has no blink
-   shape key; frame rate and mouth-to-sound timing are unmeasured on the iPad.
-   The iPad run in item 0 now also covers the Tanuki.
+00. **`M4-001` and `M2-001` are complete (2026-12-04; R37 and R38 PASS_FOR_SCOPE).**
+   Next: **the iPad run** (opens the iPad's microphone): the experiment pages
+   with the development clips and both Tanuki models (capture continuity,
+   detector lag, output latency, speaker leakage, screen lock, frame rate,
+   mouth-to-sound look), and the Voice Preview on the iPad's speaker. Then,
+   when the researcher's P00 and S07–S09 texts arrive: choose a voice, render
+   the 12 clips, and run a session on them with both engines stopped
+   (the researcher's acceptance check).
 0. **`M3-001` is complete (2026-12-02).** Next: run the experiment pages on the
    iPad with the development clips (this opens the iPad's microphone). Check
    on the device: the capture timeline (gaps, rewinds), the detector's
@@ -292,9 +291,9 @@ python preflight.py --config config/experiment.json --check-capture   # opens th
 |---|---|---|
 | M0 specification/review | `goal.md` 0.4 (iPad platform) reviewed: `M0-platform-004` complete (R13); research-owned decisions open | `goal.md`, `decisions.md` D11, historical design review |
 | M1 audio feasibility | **Restarted for the iPad under 0.4.** iPad bench built and reviewed (`M1-ipad-005` complete, R16). First iPad runs on 2026-12-01: round trip 77.3 ms p95 net when scheduled ahead (PASS against the candidate target); uninterrupted 30 s and 300 s captures are continuous; in the one interrupted run the audio clock paused with no gap in the frames (`validation/ipad_bench.md`). The Windows-native layer (device/timing layer, preflight, avatar adapter) is built and reviewed, and is now PC reference only | `validation/audio_spike.md`, `validation/avatar_clock.md`, `validation/hardware_2026-11-22.md`, `reviews/`; capture FAIL on WASAPI (HW-1); acoustic onset measured on one output through the microphone path, without an electrical reference (HW-2); visual synchronisation NOT_RUN |
-| M2 materials/tooling | **Voice Preview and render tooling built (2026-12-03), not yet reviewed**: `voices.py` (AivisSpeech and VOICEVOX Nemo, common loudness -20 dBFS, lip-sync track built and verified per clip), `tools/voice_lab.py` + `experiment/voice_lab.*` (audition on the iPad with the Tanuki; choose a voice; render 12 clips to `stimuli/study/` with a manifest of versions, IDs, speeds, durations, hashes). The experiment server plays only that set and refuses a session while any file is missing or changed. Texts: `stimuli/source/texts.json` has S01–S06 (original draft) and both scripts; **P00, S07–S09 and the allocation table were not received** | Installed here: AivisSpeech 1.2.0 with まお and コハク only; morioki, fumifumi, みちのくあいり, 阿井田 茂, らせつん not installed; VOICEVOX Nemo not installed (regular VOICEVOX 0.25.1 is). AivisSpeech output varies slightly between runs (instruction 12.04 s vs 12.36 s), so clips are rendered once and replayed |
+| M2 materials/tooling | **Voice Preview and render tooling: `M2-001` complete (R38)**: `voices.py` (AivisSpeech and VOICEVOX Nemo, common loudness -20 dBFS, lip-sync track built and verified per clip), `tools/voice_lab.py` + `experiment/voice_lab.*` (audition on the iPad with the Tanuki; choose a voice; render 12 clips to `stimuli/study/` with a manifest of versions, IDs, speeds, durations, hashes). The experiment server plays only that set and refuses a session while any file is missing or changed. Texts: `stimuli/source/texts.json` has S01–S06 (original draft) and both scripts; **P00, S07–S09 and the allocation table were not received** | Installed 2026-12-04 at the developer's request: morioki, fumifumi, みちのくあいり, 阿井田 茂, らせつん from AivisHub (ACML 1.0) into AivisSpeech 1.2.0, and VOICEVOX Nemo engine 0.26.0 (Windows CPU, SHA-256 checked) in `runtime/nemo/`; all 19 audition rows are installed (`tools/install_voices.py`, SETUP.md). AivisSpeech output varies slightly between runs (instruction 12.04 s vs 12.36 s), so clips are rendered once and replayed |
 | M3 controller | **Built 2026-12-02; `M3-001` complete (R32 NOT_READY, 6 Major and 6 Minor fixed; R33 PASS_FOR_SCOPE, 1 Minor fixed). Not yet run on the iPad.** Decisions: `src/experiment/pause.js` (port of timing.py, checked against a Python-generated fixture) and `trial.js` (section 6 state machine). Wiring: `capture.js`, `runner.js` (ticks from the capture worklet, clip ends from the schedule, Stop/fault/completion applied at once), `upload.js` (chunks kept on the iPad until the server verifies the attempt). Pages: `experiment/ipad.html` (the microphone opens only on a labelled tap; a "Microphone on" indicator stays visible) and `experiment/researcher.html`. Server: `tools/experiment_server.py` (operator credential, per-session iPad capability, one controlling page, relay) and `session_store.py` (float32 WAV, gaps and overlaps kept apart, never filled). Headless PC run: three trials ended as expected; the 0.5 s prompt was committed 2 ms after its deadline | `tests/test_trial.mjs` (21), `tests/test_runner.mjs` (26), `tests/test_pause_parity.py` (2), `tests/test_experiment_server.py` (23), `validation/experiment_headless.md`; open: iPad run, speaker leakage into the detector, the Tanuki animation (M4), server restart loses in-memory relay state; connection loss is detected by a 2 s heartbeat with a 4 s timeout, untested against a real network drop |
-| M4 interface | **Tanuki in the participant view built (`M4-001`, under review)**: two models, per-session choice, mouth on the audio clock; headless only | Not run on the iPad; researcher break/rating controls not built |
+| M4 interface | **Tanuki in the participant view: `M4-001` complete (R37)**: two models, per-session choice, mouth on the audio clock, display loss ends a trial and needs a reload; headless only | Not run on the iPad; researcher break/rating controls not built |
 | M5 analysis/export | Not started | No implementation evidence |
 | M6 experiment validation | Not started | Final-hardware tests and research gates pending |
 | M7 model feasibility | Not started | RTX 2080 Ti compatibility/performance unverified |

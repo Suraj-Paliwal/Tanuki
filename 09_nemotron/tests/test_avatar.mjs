@@ -119,7 +119,7 @@ test('frame statistics: intervals, long frames and draw time', () => {
 test('a trial needs the Tanuki loaded, drawn, and never lost since load (R34-F01, R35-F01)', () => {
   assert.match(displayRefusal(null), /not loaded/);
   assert.equal(displayRefusal({ lost: false, losses: 0 }), null);
-  assert.match(displayRefusal({ lost: true, losses: 1 }), /not being displayed/);
+  assert.match(displayRefusal({ lost: true, losses: 1 }), /not being displayed; reload/);
   assert.match(displayRefusal({ lost: false, losses: 1 }), /reload/, 'a restored context still needs a reload');
 });
 

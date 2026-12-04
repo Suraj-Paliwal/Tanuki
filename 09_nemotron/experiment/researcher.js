@@ -5,7 +5,9 @@
 const $ = (id) => document.getElementById(id);
 
 const opFromHash = new URLSearchParams(location.hash.slice(1)).get('op');
-if (opFromHash) { sessionStorage.setItem('opToken', opFromHash); history.replaceState(null, '', location.pathname); }
+const sidFromHash = new URLSearchParams(location.hash.slice(1)).get('sid');   // reopen an existing session
+if (sidFromHash) sessionStorage.setItem('sessionId', sidFromHash);
+if (opFromHash || sidFromHash) { if (opFromHash) sessionStorage.setItem('opToken', opFromHash); history.replaceState(null, '', location.pathname); }
 const OP = sessionStorage.getItem('opToken') || '';
 
 const DEV_PLAN = [
@@ -146,16 +148,29 @@ $('createBtn').onclick = async () => {
   }
 };
 
-// Offer only the models this server can serve; show any stimulus file that needs attention.
-if (OP) api('/api/op/sessions').then((r) => {
-  const st = r.stimuli || {};
-  if (st.problems?.length) {
-    $('createMsg').textContent = `Stimulus files need attention before a session can start: ${st.problems.join('; ')}`;
-    $('createBtn').disabled = true;
-  } else if (st.kind) {
-    $('createMsg').textContent = `Stimuli: ${st.kind}, ${st.clips} clips${st.voice ? ` · ${st.voice.voice} · ${st.voice.style} ${st.voice.speed}×` : ''}`;
-  }
-  for (const o of [...$('avatar').options]) if (r.avatars && !r.avatars.includes(o.value)) { o.disabled = true; o.textContent += ' (not available)'; }
-}).catch(() => {});
+// Offer only the models this server can serve; show any stimulus file that
+// needs attention. Re-read every 10 s while the form is shown, so a re-render
+// in the Voice Preview shows here (R38-F04).
+let avatarsMarked = false;
+async function stimulusStatus() {
+  if (!OP || $('create').hidden) return;
+  try {
+    const r = await api('/api/op/sessions');
+    const st = r.stimuli || {};
+    if (st.problems?.length) {
+      $('createMsg').textContent = `Stimulus files need attention before a session can start: ${st.problems.join('; ')}`;
+      $('createBtn').disabled = true;
+    } else {
+      $('createBtn').disabled = false;
+      if (st.kind) $('createMsg').textContent = `Stimuli: ${st.kind}, ${st.clips} clips${st.voice ? ` · ${st.voice.voice} · ${st.voice.style} ${st.voice.speed}×` : ''}`;
+    }
+    if (!avatarsMarked && r.avatars) {
+      avatarsMarked = true;
+      for (const o of [...$('avatar').options]) if (!r.avatars.includes(o.value)) { o.disabled = true; o.textContent += ' (not available)'; }
+    }
+  } catch { /* the create call reports errors */ }
+}
+stimulusStatus();
+setInterval(stimulusStatus, 10000);
 if (!OP) $('createMsg').textContent = 'Open this page with the link the server printed.';
 if (sid) { $('create').hidden = true; watch(); }

@@ -27,3 +27,14 @@ Report: [goldfish-fix-verification-R35-round-2.md](goldfish-fix-verification-R35
 | nit: `frames_note` said "draw time" | — | Now "CPU submit time". | — |
 
 Round 3: fix verification of R35-F01, [packet-round-3.md](packet-round-3.md).
+
+## Round 3 — R37 fix verification: PASS_FOR_SCOPE (2 new Minor)
+
+Report: [goldfish-fix-verification-R37-round-3.md](goldfish-fix-verification-R37-round-3.md). R35-F01 closed (executed: no trial before a reload; a reload restores normal operation, one microphone stream, one canvas; a loss during a trial ends it as FAULT with `context_losses` recorded — in R37's run the watchdog's `detector_backlog` fired first, so the fault kind is not always `avatar_context_lost`). R35-F02 fixed; R35-F03 partly, completed by R37-F01 below.
+
+| Finding | Severity | Fix |
+|---|---|---|
+| R37-F01 a failed load kept a restorable GL context that could still stall a trial | Minor | The `disposed` check comes before `preventDefault()`, and a failed load calls `renderer.forceContextLoss()` after disposing. |
+| R37-F02 after a lasting loss neither the iPad nor the researcher note said to reload; Enable could say "Ready" while every start would be refused | Minor | The lost reason ends "reload this page"; `onContextLost` sets the reload status; `readyStatus()` replaces "Ready"/"Recording saved" with the refusal when the display cannot run a trial. |
+
+Fixed without re-review (lighter cadence). Headless normal trial afterwards: Boy's model, mouth moving, upload complete and continuous. Suites: 309 Python, 159 JavaScript. **`M4-001` is complete.**

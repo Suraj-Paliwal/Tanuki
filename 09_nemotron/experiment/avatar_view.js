@@ -64,7 +64,8 @@ export async function createAvatarView(canvas, avatarId, { maxFps = 30, maxPixel
   // A loss is counted and never forgotten: a restored context may draw the
   // Tanuki differently (R35-F01), so the page needs a reload (displayRefusal).
   let lost = false, losses = 0, disposed = false;
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (disposed) return; lost = true; losses++; onContextLost(); });
+  // A disposed view does not keep its context restorable (R37-F01).
+  canvas.addEventListener('webglcontextlost', (e) => { if (disposed) return; e.preventDefault(); lost = true; losses++; onContextLost(); });
   canvas.addEventListener('webglcontextrestored', () => { if (disposed) return; lost = false; onContextRestored(); });
 
   let timer, gltf;
@@ -77,6 +78,7 @@ export async function createAvatarView(canvas, avatarId, { maxFps = 30, maxPixel
     // A failed load leaves nothing behind that could still report (R35-F03).
     disposed = true;
     renderer.dispose();
+    renderer.forceContextLoss();          // release the GL context itself (R37-F01)
     throw e;
   } finally { clearTimeout(timer); }
   const model = gltf.scene || gltf.scenes[0];

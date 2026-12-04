@@ -364,8 +364,14 @@ async function finalize(a) {
   // The server has checked the attempt and recorded any problem; what it
   // acknowledged can go. Refused chunks stay (R32-F08).
   try { await queue.release(session.session_id, a.attempt_id); } catch (e) { log(`release: ${e.message}`); }
-  setStatus(up.upload_complete ? 'Recording saved on the server. Waiting for the researcher.'
+  readyStatus(up.upload_complete ? 'Recording saved on the server. Waiting for the researcher.'
     : 'The server found a problem with this recording; the researcher has been told.');
+}
+
+/** A status that never says "Ready" while every start would be refused (R37-F02). */
+function readyStatus(text) {
+  const refusal = displayRefusal(view);
+  setStatus(refusal ? `${text} The next trial cannot start: ${refusal}.` : text);
 }
 
 function avatarRecord() {
@@ -455,6 +461,9 @@ $('enable').onclick = async () => {
   $('enable').disabled = true;
   try {
     report({ kind: 'enable_tapped' });
+    // Safari mutes Web Audio while the iPad is in Silent mode unless the page declares itself
+    // a playback-and-recording page (Safari 16.4+). Without this the stimuli can be silent.
+    if (navigator.audioSession) { try { navigator.audioSession.type = 'play-and-record'; } catch { /* older Safari */ } }
     ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
     await ctx.resume();
     stream = await navigator.mediaDevices.getUserMedia({ audio: {
@@ -473,7 +482,8 @@ $('enable').onclick = async () => {
     audioInfo = { sample_rate: ctx.sampleRate, base_latency: ctx.baseLatency ?? null,
       output_latency: ctx.outputLatency ?? null,
       output_delay_source: typeof ctx.outputLatency === 'number' && ctx.outputLatency > 0 ? 'outputLatency' : 'baseLatency',
-      track_settings: track.getSettings?.() ?? null, user_agent: navigator.userAgent };
+      track_settings: track.getSettings?.() ?? null, user_agent: navigator.userAgent,
+      audio_session_type: navigator.audioSession?.type ?? null };
     if (ctx.sampleRate !== 48000) throw new Error(`audio runs at ${ctx.sampleRate} Hz; the detector feed needs 48000`);
     setStatus('Loading the speech detector and sounds…');
     detector = await loadDetector();
@@ -486,7 +496,7 @@ $('enable').onclick = async () => {
     ready = true;
     report({ kind: 'audio_enabled', audio: audioInfo, detector: DETECTOR, profile: PROFILE,
       avatar: { ...view.profile, morphs: view.morphs, render: view.renderInfo() } });
-    setStatus('Ready. Waiting for the researcher to start a trial.');
+    readyStatus('Ready. Waiting for the researcher to start a trial.');
     document.body.dataset.stage = 'ready';
     showPhase();
     log(`audio ${JSON.stringify(audioInfo)}`);
@@ -546,6 +556,7 @@ function loadAvatar() {
     onContextLost: () => {
       if (canvas !== $('tanuki')) return;          // a replaced canvas (R35-F03)
       document.body.dataset.avatar = 'failed';
+      setStatus('The Tanuki display was lost. Reload this page before the next trial.');   // R37-F02
       log('tanuki: WebGL context lost');
       // A trial whose display changed mid-way is not the same condition (R34-F01).
       if (attempt && !attempt.runner.ctl.terminal) pageFault('avatar_context_lost');
