@@ -102,7 +102,13 @@
   <section class="card" id="link" hidden style="margin-bottom:14px">
     <h2>iPad link</h2>
     <p class="muted" style="margin-top:0">Open this in Safari on the participant iPad. It carries the iPad's session capability.</p>
-    <code id="ipadUrl"></code>
+    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
+      <img id="ipadQr" alt="QR code of the iPad link" hidden style="width:220px; height:220px; background:#fff; border-radius:8px; image-rendering:pixelated">
+      <div style="flex:1; min-width:240px">
+        <p id="ipadQrHint" class="muted" hidden style="margin-top:0">On the iPad, open the Camera, point it at this code and tap the link. Close any older Tanuki tabs first.</p>
+        <code id="ipadUrl"></code>
+      </div>
+    </div>
   </section>
 
   <div class="grid" id="live" hidden>

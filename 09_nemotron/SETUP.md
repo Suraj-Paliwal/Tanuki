@@ -9,12 +9,12 @@ Nothing here sends participant data anywhere. Downloads (speech detector, voice 
 | Need | Version used | For |
 |---|---|---|
 | Python | 3.13 | server, tools, tests |
-| Python packages | `requirements.txt` (numpy 2.3.5, sounddevice 0.5.5, scipy 1.16.3) | |
+| Python packages | `requirements.txt` (numpy 2.3.5, sounddevice 0.5.5, scipy 1.16.3, segno 1.6.1) | |
 | Node.js | 24 | JavaScript tests |
 | Microsoft Edge | any current | optional: headless page checks |
 | Blender | 5.1 | optional: re-exporting Boy's Tanuki |
 | AivisSpeech Engine | 1.2.0 (`../08_avisspeech/runtime/Windows-x64/run.exe`) | voice preview and rendering only |
-| VOICEVOX Nemo engine | 0.26.0 (`runtime/nemo/`) | voice preview and rendering only |
+| VOICEVOX Nemo engine | 0.26.0 (`runtime/nemo/`) | voice preview and rendering only; also times the Tanuki's mouth for AivisSpeech voices (keep it running while rendering) |
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -70,7 +70,7 @@ To stop the engines afterwards: `Get-Process run | Where-Object { $_.Path -like 
 ## 4. Study materials
 
 - `stimuli/source/texts.json`: story texts, seven-unit rubrics and the two fixed scripts. P00 and S07–S09 must be filled in before the study clips can be rendered.
-- Voice Preview (researcher setup only): `python tools/voice_lab.py`, open the printed `…/voice_lab.html#op=…` link on the iPad, compare voices, press **Use this voice**, then **Render the 12 study clips**. This writes `stimuli/study/` (12 WAV files, 12 lip-sync tracks, `manifest.json`).
+- Voice Preview (researcher setup only): `python tools/voice_lab.py`, open the printed `…/voice_lab.html#op=…` link on the iPad, compare voices, press **Use this voice**, then **Render the 12 study clips**. This writes `stimuli/study/` (12 WAV files, 12 lip-sync tracks, `manifest.json`). Keep **both** engines running while rendering: an AivisSpeech voice reports no sound timing, so its mouth is timed against three Nemo reference voices (`lipsync_timing.py`). Without Nemo the render stops and says so.
 - After rendering, the engines can be stopped: sessions play the saved files.
 
 ## 5. Running a session
@@ -79,7 +79,7 @@ To stop the engines afterwards: `Get-Process run | Where-Object { $_.Path -like 
 python tools/experiment_server.py --data-root C:\Users\suraj\tanuki-data
 ```
 
-The data root must be outside this folder. Open the printed researcher link on the second device, choose the Tanuki model, create the session, and open the iPad link in Safari on the participant iPad. **Tapping "Turn on microphone and sound" on the iPad turns on its microphone.** If any stimulus file is missing or changed, the researcher page names it and no session can be created.
+The data root must be outside this folder. Open the printed researcher link on the second device, choose the Tanuki model, create the session, and open the iPad link in Safari on the participant iPad: scan the QR code the researcher page shows with the iPad's Camera, which avoids copying the long link by hand. Close older Tanuki tabs on the iPad first. Turn off Silent mode and turn the volume up. To reopen a session's researcher page later, add `&sid=<session id>` to the researcher link. **Tapping "Turn on microphone and sound" on the iPad turns on its microphone.** If any stimulus file is missing or changed, the researcher page names it and no session can be created.
 
 For development without the study clips: `python tools/make_dev_stimuli.py`, then add `--dev-stimuli` to the server command (synthetic tones; never for participants).
 

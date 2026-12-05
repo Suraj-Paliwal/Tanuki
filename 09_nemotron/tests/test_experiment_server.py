@@ -202,6 +202,8 @@ class ServerTest(unittest.TestCase):
         st, out = self.req("POST", "/api/op/session", {"session_id": sid, "plan": PLAN}, op="OP")
         self.assertEqual(st, 200, out)
         self.assertIn("#cap=", out["ipad_url"])
+        # The researcher page shows the link as a QR code for the iPad camera (2026-12-04).
+        self.assertTrue(out["ipad_qr"].startswith("data:image/svg+xml"), out["ipad_qr"][:40])
         return out["ipad_capability"]
 
     def claim(self, cap, inst="pA", *, enable=True):
@@ -334,9 +336,28 @@ class ServerTest(unittest.TestCase):
         stim = self.tmp / "stim"
         man = json.loads((stim / "manifest.json").read_text(encoding="utf-8"))
         man["kind"] = "study-draft"
+        for clip in man["clips"].values():
+            clip["track_timing"] = "reference-aligned"
         (stim / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
         cap = self.session()
         self.assertEqual(self.req("GET", "/api/ipad/session", cap=cap)[1]["plan_kind"], "development")
+
+    def test_rendered_clips_must_be_phoneme_timed(self):
+        # R41-F05: a rendered set whose tracks are the old estimate, or say nothing, is refused.
+        stim = self.tmp / "stim"
+        man = json.loads((stim / "manifest.json").read_text(encoding="utf-8"))
+        man["kind"] = "study-draft"
+        keys = [k for k, c in man["clips"].items() if c.get("track")]
+        self.assertTrue(keys)
+        for k in keys:
+            man["clips"][k]["track_timing"] = "engine-phoneme-timing"
+        man["clips"][keys[0]]["track_timing"] = "audio-aligned-estimate"
+        man["clips"][keys[-1]].pop("track_timing")
+        (stim / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
+        probs = es.check_stimuli(stim)[1]
+        self.assertTrue(any(keys[0] in p and "not phoneme-timed (audio-aligned-estimate)" in p for p in probs), probs)
+        self.assertTrue(any(keys[-1] in p and "not phoneme-timed (not recorded)" in p for p in probs), probs)
+        self.assertEqual(len([p for p in probs if "phoneme-timed" in p]), 2 if len(keys) > 1 else 1)
 
     def test_the_researcher_page_read_rechecks_the_files(self):
         # R36-F01 / R38-F03: tampering after start shows on the next page read.

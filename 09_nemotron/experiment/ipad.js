@@ -70,8 +70,11 @@ function openDb() {
   return new Promise((resolve, reject) => {
     const r = indexedDB.open('tanuki-chunks', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('chunks');
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    // A fixed version-1 open is never "blocked"; a stuck open is bounded instead (R39-F03).
+    let late = false;
+    const timer = setTimeout(() => { late = true; reject(new Error('the iPad storage did not open within 10 s; close the other Tanuki tabs and reload')); }, 10000);
+    r.onsuccess = () => { clearTimeout(timer); if (late) r.result.close(); else resolve(r.result); };
+    r.onerror = () => { clearTimeout(timer); reject(r.error); };
   });
 }
 
@@ -580,7 +583,11 @@ function loadAvatar() {
 
 async function boot() {
   if (!CAP) { setStatus('Open this page with the link the researcher page shows.'); return; }
-  queue = new UploadQueue({ store: new IdbStore(await openDb()), send: sendChunk });
+  setStatus('Opening local storage…');
+  let db;
+  try { db = await openDb(); } catch (e) { setStatus(`Cannot start: ${e.message}`); return; }
+  queue = new UploadQueue({ store: new IdbStore(db), send: sendChunk });
+  setStatus('Connecting to the server…');
   queue.onChange((s) => { if (s.last_error && s.failures) log(`upload retry: ${s.last_error}`); });
   try {
     session = await api('/api/ipad/session');
@@ -590,6 +597,7 @@ async function boot() {
   if (manifest.kind === 'development-synthetic') $('devbanner').style.display = 'block';
   avatarLoading = loadAvatar();
   // No participant audio carries into another session (goal.md section 10).
+  setStatus('Checking for recordings kept on this iPad…');
   const held = await queue.held();
   if (held.some((c) => c.session_id !== session.session_id)) {
     setStatus('Audio from an earlier session is still on this iPad and has not been verified by the server. Open that session\'s link to upload it before starting this one.');
@@ -614,4 +622,4 @@ async function boot() {
   pollLoop();
 }
 
-boot();
+boot().catch((e) => setStatus(`Cannot start: ${e.message}`));

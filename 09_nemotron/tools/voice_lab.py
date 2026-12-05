@@ -161,6 +161,10 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
         r = voices.synthesize(engine, row["style_id"], text, float(speed))
         if not r["verify"]["ok"]:
             problems.append(f"{key}: {'; '.join(r['verify']['problems'])}")
+        if r["track"]["timing"] == "audio-aligned-estimate":
+            # Study clips are phoneme-timed only: an AivisSpeech voice needs VOICEVOX Nemo
+            # running for its reference voices (voices.nemo_references).
+            problems.append(f"{key}: the mouth could not be phoneme-timed; start VOICEVOX Nemo and render again")
         wav, trk = f"{key}.wav", f"{key}.track.json"
         (tmp / wav).write_bytes(r["wav"])
         tb = (json.dumps(r["track"], ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
@@ -169,7 +173,8 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
                       "track": trk, "track_sha256": hashlib.sha256(tb).hexdigest(), "text": text,
                       "reading": r["reading"], "speech_span_s": r["speech_span_s"],
                       "leading_silence_s": r["leading_silence_s"], "loudness_dbfs": r["loudness_dbfs"],
-                      "gain_db": r["gain_db"], "track_verify": r["verify"]}
+                      "gain_db": r["gain_db"], "track_verify": r["verify"],
+                      "track_timing": r["track"]["timing"], "track_references": r["track"].get("references")}
     if problems:
         raise LabError("track check failed: " + " | ".join(problems), 500)
     manifest = {
@@ -182,7 +187,8 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
                   "model_name": row.get("model_name"), "model_version": row.get("model_version"),
                   "style": row["style"], "style_id": row["style_id"], "speed": float(speed)},
         "processing": {"sample_rate": voices.RATE, "format": "PCM 16-bit mono", "loudness_dbfs": voices.LOUDNESS_DBFS,
-                       "peak_dbfs": voices.PEAK_DBFS, "track_method": "engine reading aligned to waveform energy (08_avisspeech)"},
+                       "peak_dbfs": voices.PEAK_DBFS, "track_method": "mora timing from the engine (VOICEVOX Nemo) or carried from three timed "
+                                       "Nemo reference voices by MFCC alignment (lipsync_timing.py); per clip in track_timing"},
         "texts_sha256": hashlib.sha256(texts_path.read_bytes()).hexdigest(),
         "clips": clips,
         "stories": {s: s for s in STORY_IDS},

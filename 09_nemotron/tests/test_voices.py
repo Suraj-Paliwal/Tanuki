@@ -21,6 +21,9 @@ import voices  # noqa: E402
 import voice_lab  # noqa: E402
 import experiment_server as es  # noqa: E402
 
+# No test reaches a running Nemo for alignment references; FakeNemo stands in where needed.
+voices.REFERENCE_ENGINE = None
+
 
 def speechlike(syllables: int, rate: int = 24000, level: float = 0.3) -> bytes:
     """Voiced bursts (0.15 s) with short gaps and a pause in the middle."""
@@ -64,6 +67,26 @@ class FakeEngine:
         if endpoint == "/synthesis":
             n = sum(len(p["moras"]) for p in body["accent_phrases"])
             return speechlike(n)
+        raise AssertionError(endpoint)
+
+
+class FakeNemo:
+    """The three reference voices; /mora_data gives each mora fixed lengths."""
+    key, label, base = "nemo", "VOICEVOX Nemo", "fake"
+
+    def __init__(self):
+        self.calls = []
+
+    def request(self, endpoint, params=None, body=None, post=False, timeout=None):
+        self.calls.append(endpoint)
+        if endpoint == "/speakers":
+            return [{"name": n, "styles": [{"name": "ノーマル", "id": i}]} for i, n in enumerate(["女声1", "男声2", "女声3"])]
+        if endpoint == "/mora_data":
+            return [{**p, "moras": [{**m, "consonant_length": 0.0, "vowel_length": 0.15} for m in p["moras"]],
+                     **({"pause_mora": {**p["pause_mora"], "vowel_length": 0.45}} if p.get("pause_mora") else {})}
+                    for p in body]
+        if endpoint == "/synthesis":
+            return speechlike(sum(len(p["moras"]) for p in body["accent_phrases"]))
         raise AssertionError(endpoint)
 
 
@@ -116,6 +139,67 @@ class AudioTest(unittest.TestCase):
         self.assertFalse(v["ok"], "a mouth that never opens fails (R36-F03)")
         self.assertIn("the mouth never opens", v["problems"])
 
+    def test_a_voice_without_timing_is_aligned_to_the_three_reference_voices(self):
+        nemo = FakeNemo()
+        voices.REFERENCE_ENGINE = lambda: nemo
+        try:
+            out = voices.synthesize(FakeEngine(), 1, "あ" * 30, 1.0)
+        finally:
+            voices.REFERENCE_ENGINE = None
+        self.assertEqual(out["track"]["timing"], "reference-aligned")
+        self.assertEqual([r["voice"] for r in out["track"]["references"]], ["女声1/ノーマル", "男声2/ノーマル", "女声3/ノーマル"])
+        self.assertEqual(nemo.calls.count("/synthesis"), 3)
+        self.assertTrue(out["verify"]["ok"], out["verify"])
+        # Without Nemo the older estimate is used, and says so.
+        self.assertEqual(voices.synthesize(FakeEngine(), 1, "あ" * 30, 1.0)["track"]["timing"], "audio-aligned-estimate")
+
+    def test_a_failed_alignment_falls_back_to_the_labelled_estimate(self):
+        # R41-F03: an alignment error must not lose the clip; the estimate is labelled, and
+        # study renders refuse it.
+        class BadNemo(FakeNemo):
+            def request(self, endpoint, params=None, body=None, post=False, timeout=None):
+                out = super().request(endpoint, params, body, post, timeout)
+                if endpoint == "/mora_data" and self.calls.count("/mora_data") == 3:
+                    out[0]["moras"] = out[0]["moras"][:-1]      # the third voice reads one mora short
+                return out
+        voices.REFERENCE_ENGINE = BadNemo
+        try:
+            out = voices.synthesize(FakeEngine(), 1, "あ" * 30, 1.0)
+        finally:
+            voices.REFERENCE_ENGINE = None
+        self.assertEqual(out["track"]["timing"], "audio-aligned-estimate")
+
+    def test_the_track_check_rules_each_catch_their_case(self):
+        # R41-F02: long voiced runs with pauses; a mouth 80 ms late is caught as out of step,
+        # one open for only a quarter of each run as following the speech weakly.
+        rate = voices.RATE
+        rng = np.random.default_rng(3)
+        ons, offs = rng.uniform(0.5, 0.9, 8), rng.uniform(0.25, 0.4, 8)
+        parts = [np.zeros(int(0.3 * rate))]
+        for on, off in zip(ons, offs):
+            t = np.arange(int(on * rate)) / rate
+            parts += [0.3 * np.sin(2 * np.pi * 200 * t), np.zeros(int(off * rate))]
+        x = np.concatenate(parts)
+        dur = len(x) / rate
+
+        def track(shift=0.0, frac=1.0):
+            keys, t = [], 0.3
+            for on, off in zip(ons, offs):
+                a = t + shift
+                keys += [[a, 0.0], [a + 0.005, 1.0], [a + on * frac - 0.005, 1.0], [a + on * frac, 0.0]]
+                t += on + off
+            keys = [[0.0, 0.0]] + [[round(k, 4), v] for k, v in keys] + [[round(dur, 4), 0.0]]
+            tr = {v: [[0.0, 0.0], [round(dur, 4), 0.0]] for v in voices.VISEMES}
+            tr["A"] = keys
+            return {"duration": round(dur, 4), "tracks": tr}
+
+        self.assertTrue(voices.verify_track(track(), x)["ok"])
+        late = voices.verify_track(track(shift=0.08), x)
+        self.assertTrue(any("out of step" in p for p in late["problems"]), late)
+        weak = voices.verify_track(track(frac=0.25), x)
+        self.assertEqual([p for p in weak["problems"] if "weakly" in p], weak["problems"], weak)
+        self.assertTrue(weak["problems"], weak)
+
     def test_speed_must_be_finite_and_in_range(self):
         for bad in (9, 0.2, float("nan"), float("inf"), True, "1"):
             with self.assertRaises(ValueError, msg=bad):
@@ -160,8 +244,18 @@ class RenderTest(unittest.TestCase):
         texts = self.texts()
         eng = FakeEngine()
         row = next(r for r in voices.catalog({"aivisspeech": eng.info()}) if r.get("style_id") == 2)
-        man = voice_lab.render_study(eng, row, 0.9, json.loads(texts.read_text(encoding="utf-8")),
-                                     self.tmp / "study", texts)
+        # Without Nemo an AivisSpeech voice cannot be phoneme-timed, and nothing is swapped in.
+        with self.assertRaises(voice_lab.LabError) as e:
+            voice_lab.render_study(eng, row, 0.9, json.loads(texts.read_text(encoding="utf-8")), self.tmp / "study", texts)
+        self.assertIn("start VOICEVOX Nemo", str(e.exception))
+        self.assertFalse((self.tmp / "study").exists())
+        voices.REFERENCE_ENGINE = FakeNemo
+        try:
+            man = voice_lab.render_study(eng, row, 0.9, json.loads(texts.read_text(encoding="utf-8")),
+                                         self.tmp / "study", texts)
+        finally:
+            voices.REFERENCE_ENGINE = None
+        self.assertTrue(all(c["track_timing"] == "reference-aligned" for c in man["clips"].values()))
         self.assertEqual(len(man["clips"]), 12)
         self.assertEqual(man["voice"]["style_id"], 2)
         self.assertEqual(man["voice"]["speed"], 0.9)

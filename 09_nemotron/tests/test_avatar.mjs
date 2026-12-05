@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AVATARS, BOY_MAP, CHANNELS, MorphBinding, MappedLipSync, FrameStats, avatarProfile, identityMap, displayRefusal }
   from '../src/experiment/avatar.js';
+import * as AVATARS_MODULE from '../src/experiment/avatar.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BOY_KEYS = ['A,E,I', 'CDGKNSTXYZ', 'L', 'FV', 'O', 'U', 'R', 'SH,J', 'BMP', 'H'];
@@ -125,4 +126,64 @@ test('a trial needs the Tanuki loaded, drawn, and never lost since load (R34-F01
 
 test('CHANNELS are the driver\'s channels', () => {
   assert.deepEqual(CHANNELS, EXISTING_KEYS);
+});
+
+test("Boy's mouth gap: faces edge-on while closed and facing the viewer when open are found", () => {
+  const { uncoveredFaces } = AVATARS_MODULE;
+  // Face 0: an ordinary skin triangle that only slides. Face 1: a lip-gap triangle that is
+  // flat (edge-on) while closed and opens to face +z. Face 2: a skin face that turns away.
+  const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0,
+    0, 0, 0, 1, 0, 0, 0.5, 0, 0.2,
+    0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const delta = new Float32Array(27);
+  for (const i of [0, 3, 6]) delta[i] = 0.1;          // face 0 slides right
+  delta[16] = 1;                                       // face 1: its third vertex moves to y = 1, so it faces +z
+  delta[25] = -1;                                      // face 2 collapses to zero area
+  const sel = uncoveredFaces(pos, null, delta);
+  assert.deepEqual([...sel], [0, 1, 0]);
+  const idx = new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual([...uncoveredFaces(pos, idx, delta)], [0, 1, 0], 'indexed geometry gives the same');
+  assert.deepEqual([...uncoveredFaces(pos, null, new Float32Array(27))], [0, 0, 0], 'a closed mouth uncovers nothing');
+});
+
+test("only Boy's model asks for a mouth interior, and every vowel that opens a mask shape darkens it", () => {
+  assert.equal(AVATARS.existing.mouthInterior, undefined);
+  const mi = AVATARS.boy.mouthInterior;
+  for (const shape of Object.keys(mi.targets)) assert.ok(BOY_KEYS.includes(shape), shape);
+  // Any channel that BOY_MAP routes into a masked shape must darken that shape's mask,
+  // or the mouth opens on that vowel with its grey, hollow inside showing (R39-F01: い).
+  for (const [channel, parts] of Object.entries(BOY_MAP)) {
+    for (const [shape, w] of Object.entries(parts)) {
+      if (w > 0 && mi.targets[shape]) assert.ok(mi.targets[shape].includes(channel), `${channel} opens ${shape}`);
+    }
+  }
+  for (const v of ['A', 'I', 'U', 'E', 'O']) {
+    assert.ok(Object.values(mi.targets).some((chans) => chans.includes(v)), `${v} darkens some mask`);
+  }
+});
+
+test("Boy's teeth and tongue: each gap vertex gets its place across (u) and up (v) the opening", () => {
+  const { mouthCoords } = AVATARS_MODULE;
+  // Two gap faces sharing an edge, in one slice: lower lip at y = 0 dropping by 0.2 when
+  // open, upper lip at y = 0.1 staying put; a third face is not in the gap.
+  const pos = new Float32Array([-1, 0, 0, 1, 0, 0, -1, 0.1, 0, 1, 0.1, 0, 5, 5, 0]);
+  const index = new Uint32Array([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  const delta = new Float32Array(15);
+  delta[1] = delta[4] = -0.2;
+  const uv = mouthCoords(pos, index, new Set([0, 1]), delta, { slices: 1 });
+  const at = (i) => [uv[2 * i], uv[2 * i + 1]].map((x) => +x.toFixed(3));
+  assert.deepEqual(at(0), [-1, 0], 'lower left: the far side, the bottom');
+  assert.deepEqual(at(1), [1, 0]);
+  assert.deepEqual(at(2), [-1, 1], 'upper lip: the top');
+  assert.deepEqual(at(3), [1, 1]);
+  assert.deepEqual(at(4), [0, 0], 'a vertex outside the gap is left at zero');
+  assert.deepEqual([...mouthCoords(pos, index, new Set(), delta)], new Array(10).fill(0), 'no gap, nothing placed');
+});
+
+test("Boy's teeth and tongue: colours set, the tongue moves only with vowels he has, rounded vowels cover the teeth", () => {
+  const t = AVATARS.boy.mouthInterior.teeth;
+  assert.ok(Number.isInteger(t.teeth) && Number.isInteger(t.tongue));
+  for (const [c, w] of Object.entries(t.lift)) { assert.ok(CHANNELS.includes(c), c); assert.ok(w > 0 && w <= 1, c); }
+  assert.ok(t.lift.I > (t.lift.A ?? 0) && t.lift.I > (t.lift.O ?? 0), 'い lifts the tongue more than あ or お');
+  assert.deepEqual(t.round, ['O', 'U']);
 });

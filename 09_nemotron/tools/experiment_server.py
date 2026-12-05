@@ -582,6 +582,7 @@ class Handler(BaseHTTPRequestHandler):
                     out = relay.create(sid, data.get("plan"), dev=True, stimuli=self.cfg.get("stimuli"),
                                        avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"])
                     out["ipad_url"] = f"{self.cfg['base']}/experiment/ipad.html#cap={out['ipad_capability']}"
+                    out["ipad_qr"] = ipad_qr(out["ipad_url"])
                     return self._json(200, out)
                 if url.path == "/api/op/action":
                     act = relay.action(safe_id(data.get("session_id"), "session id"), data.get("kind"),
@@ -646,6 +647,9 @@ def check_stimuli(directory: Path) -> tuple[dict | None, list[str]]:
         return None, [f"{directory.name}/manifest.json cannot be read: {e}"]
     problems = []
     for key, clip in man["clips"].items():
+        # Study clips are phoneme-timed (voice_lab.render_study, LIPSYNC-001; R41-F05).
+        if man.get("kind") != "development-synthetic" and clip.get("track")                 and clip.get("track_timing") not in ("engine-phoneme-timing", "reference-aligned"):
+            problems.append(f"{key}: lip-sync track is not phoneme-timed ({clip.get('track_timing') or 'not recorded'}); render again")
         for name, digest, what in ((clip["file"], clip["sha256"], "audio"),
                                    (clip.get("track"), clip.get("track_sha256"), "lip-sync track")):
             if name is None:
@@ -673,6 +677,17 @@ def load_stimuli(directory: Path) -> dict | None:
     if problems:
         raise SystemExit("; ".join(problems))
     return man
+
+
+def ipad_qr(url: str) -> str | None:
+    """The iPad link as a QR code (an SVG data URI) for the iPad's camera, so the
+    long capability link never has to be copied by hand. Drawn locally (segno);
+    None if segno is not installed, and the page then shows the link only."""
+    try:
+        import segno
+    except ImportError:
+        return None
+    return segno.make(url, error="m").svg_data_uri(scale=6, border=4)
 
 
 def make_server(*, bind: str, port: int, hosts: list[str], data_root: Path, op_token: str,

@@ -45,7 +45,16 @@ export function identityMap(channels = CHANNELS) {
 
 export const AVATARS = Object.freeze({
   existing: { id: 'existing', label: 'Existing Tanuki (08_avisspeech)', url: './model/tanuki.gltf', morphMap: identityMap() },
-  boy: { id: 'boy', label: "Boy's Tanuki", url: './model/boy/tanuki_boy.gltf', morphMap: BOY_MAP },
+  boy: { id: 'boy', label: "Boy's Tanuki", url: './model/boy/tanuki_boy.gltf', morphMap: BOY_MAP,
+    // No inner mouth in this model: darken the gap that the wide-open shape uncovers, by how far
+    // any vowel is open (avatar_view.js markMouthInterior). The A,E,I mask also covers the gap of
+    // い (CDGKNSTXYZ in BOY_MAP; R39-F01), お and う. Those shapes' own masks catch cheek faces
+    // turning towards the viewer, so they are not used (R40-F01; headless pose checks 2026-12-04).
+    mouthInterior: { targets: { 'A,E,I': ['A', 'I', 'U', 'E', 'O'] }, color: 0x2a1012,
+      // Teeth and a tongue painted into that gap (mouthCoords below; avatar_view.js), as in Boy's chart.
+      // The tongue rises for the front vowels (い high, え and う less) and lies low for あ and お;
+      // rounded lips (お, う) cover most of the teeth.
+      teeth: { teeth: 0xf2eee4, tongue: 0xc2545f, lift: { I: 0.8, E: 0.45, U: 0.3 }, round: ['O', 'U'] } } },
 });
 export const DEFAULT_AVATAR = 'existing';
 
@@ -153,4 +162,65 @@ export class FrameStats {
       submit_p95_ms: q(this.work, 0.95), submit_max_ms: this.work.length ? +Math.max(...this.work).toFixed(1) : null,
       submit_note: 'CPU time to update and submit a frame; excludes GPU time' };
   }
+}
+
+/**
+ * Faces uncovered when a mouth shape opens, for a model with no mouth interior:
+ * faces whose signed front-view area (x-y plane, + facing the viewer at +z) under
+ * the shape exceeds `growth` times their closed area plus a small floor (half the
+ * median closed face size), i.e. faces that are edge-on or hidden while closed and
+ * face the viewer when open. positions: flat xyz; index: flat triangle indices (or
+ * null); delta: the shape's relative offsets. Returns a Uint8Array, 1 per face picked.
+ */
+export function uncoveredFaces(positions, index, delta, { growth = 3 } = {}) {
+  const faces = index ? index.length / 3 : positions.length / 9;
+  const v = (f, k) => (index ? index[3 * f + k] : 3 * f + k);
+  const area = (d, f) => {
+    const a = v(f, 0), b = v(f, 1), c = v(f, 2);
+    const x = (i) => positions[3 * i] + (d ? d[3 * i] : 0);
+    const y = (i) => positions[3 * i + 1] + (d ? d[3 * i + 1] : 0);
+    return 0.5 * ((x(b) - x(a)) * (y(c) - y(a)) - (x(c) - x(a)) * (y(b) - y(a)));
+  };
+  const closed = new Float64Array(faces);
+  for (let f = 0; f < faces; f++) closed[f] = area(null, f);
+  const step = Math.max(1, Math.floor(faces / 5000));
+  const sample = [];
+  for (let f = 0; f < faces; f += step) sample.push(Math.abs(closed[f]));
+  sample.sort((p, q) => p - q);
+  const floor = 0.5 * (sample[sample.length >> 1] ?? 0);
+  const out = new Uint8Array(faces);
+  for (let f = 0; f < faces; f++) if (area(delta, f) > growth * Math.max(closed[f], 0) + floor) out[f] = 1;
+  return out;
+}
+
+/**
+ * Where each vertex of the mouth gap sits in the opening, for painting teeth and a
+ * tongue into it (Boy's model has neither). u: across the mouth, -1..1 over the gap's
+ * closed-pose x extent. v: 0 at the bottom of the opening to 1 at its top, measured
+ * in the front view of the open shape within the vertex's own slice across the mouth
+ * (the opening is a curved smile, so one height for all of it would not fit). Other
+ * shapes carry the same coordinates. Computed once at load.
+ */
+export function mouthCoords(positions, index, faces, delta, { slices = 16 } = {}) {
+  const vert = (f, k) => (index ? index[3 * f + k] : 3 * f + k);
+  const vs = new Set();
+  for (const f of faces) for (let k = 0; k < 3; k++) vs.add(vert(f, k));
+  const out = new Float32Array((positions.length / 3) * 2);
+  if (!vs.size) return out;
+  let x0 = Infinity, x1 = -Infinity;
+  for (const i of vs) { x0 = Math.min(x0, positions[3 * i]); x1 = Math.max(x1, positions[3 * i]); }
+  const cx = (x0 + x1) / 2, hw = Math.max(1e-6, (x1 - x0) / 2);
+  const slice = (i) => Math.min(slices - 1, Math.floor(((positions[3 * i] - x0) / (2 * hw)) * slices));
+  const y = (i) => positions[3 * i + 1] + delta[3 * i + 1];
+  const lo = new Array(slices).fill(Infinity), hi = new Array(slices).fill(-Infinity);
+  for (const i of vs) { const s = slice(i); lo[s] = Math.min(lo[s], y(i)); hi[s] = Math.max(hi[s], y(i)); }
+  for (const i of vs) {
+    const s = slice(i);
+    // Each slice with its neighbours, so a sparse slice does not give a false edge.
+    let l = Infinity, h = -Infinity;
+    for (let k = Math.max(0, s - 1); k <= Math.min(slices - 1, s + 1); k++) { l = Math.min(l, lo[k]); h = Math.max(h, hi[k]); }
+    out[2 * i] = (positions[3 * i] - cx) / hw;
+    out[2 * i + 1] = Math.min(1, Math.max(0, (y(i) - l) / Math.max(1e-6, h - l)));
+  }
+  return out;
 }

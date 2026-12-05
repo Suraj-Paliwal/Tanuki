@@ -46,7 +46,7 @@ Updated: 2026-12-04 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **468 tests pass** (2026-12-04, M4-001 and M2-001 complete): 309 Python and 159 JavaScript. After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+- **481 tests pass** (2026-12-05, LIPSYNC-001): 318 Python and 163 JavaScript. After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
   34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
   and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
   speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
@@ -76,7 +76,7 @@ Updated: 2026-12-04 (Japan time).
 | `tools/avatar_clock_check.html` | Bench harness for the real renderer. **Not yet opened** |
 | `src/bench/onset.js`, `tools/ipad_bench/`, `tools/bench_server.py` | iPad audio bench (`M1-ipad-005`): click and capture tests in Safari, analysis module, local HTTPS server with a name-constrained bench CA. **Not yet run on the iPad** |
 | `validation/ipad_bench.md` | What the bench measures, its limits, and the run procedure; results go here |
-| `tests/` | 468 tests: 309 Python on the fake backend with a manual clock or loopback HTTP/HTTPS, 159 JavaScript on an injected clock or simulated captures |
+| `tests/` | 470 tests: 309 Python on the fake backend with a manual clock or loopback HTTP/HTTPS, 161 JavaScript on an injected clock or simulated captures |
 | `src/experiment/` | iPad controller (M3): `pause.js`, `trial.js` (decisions), `capture.js` (capture timeline, detector feed, chunking), `runner.js` (audio-clock driver), `upload.js` (keep-until-verified queue) |
 | `experiment/`, `tools/experiment_server.py`, `session_store.py` | iPad page, researcher page, local server and session storage (M3). **Not yet run on the iPad** |
 | `validation/experiment_headless.md` | Headless PC run of the pages with a file as fake microphone input; not an iPad result |
@@ -178,14 +178,36 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+0000. **Lip-sync timing and Boy's teeth and tongue (2026-12-05, `LIPSYNC-001`, `validation/lipsync_timing.md`).**
+   - DEV-04 on the iPad: Boy's dark mouth looked natural. The researcher asked for teeth and a tongue, as in Boy's chart, and said the lip sync still looked odd.
+   - Cause: the old track spread moras evenly and warped them to loudness. On 40 Nemo clips with known timing it showed the spoken vowel in 0.25 of open frames (median).
+   - Now (`lipsync_timing.py`):
+     - Nemo voices use the engine's phoneme lengths: 0.93.
+     - AivisSpeech voices are aligned to three timed Nemo reference voices: 0.80, vowel onsets within a median 16 ms.
+     - Study renders need Nemo running.
+   - Boy's mouth gap is painted with teeth, a tongue that rises with い/え/う, and a lip edge.
+   - Next:
+     1. Goldfish review of `LIPSYNC-001`.
+     2. An iPad look: Voice Preview with Boy's model and a few voices (no microphone).
+000. **First iPad run of the experiment pages done (2026-12-04, `validation/experiment_ipad.md`).**
+   - Sessions DEV-01 (existing model) and DEV-02 (Boy's model) ran correctly:
+     - all uploads verified, with no capture gaps;
+     - detector lag 3.3 ms (p95);
+     - steady 36 ms frames;
+     - the tones were not detected as speech;
+     - screen lock ended the trial as FAULT.
+   - Fixed during and after the run; **`IPAD-001` complete** (R39 NOT_READY: 1 Major and 3 Minor fixed; R40 PASS_FOR_SCOPE: 3 Minor fixed):
+     - Silent-mode audio (`audioSession`);
+     - startup status and the local-store timeout on the iPad;
+     - the `#sid=` reopen link;
+     - Boy's dark mouth interior (`uncoveredFaces` and `markMouthInterior`);
+     - the iPad link as a QR code on the researcher page (`ipad_qr`, segno 1.6.1).
+   - Next:
+     1. The Voice Preview on the iPad's speaker (Part 2; no microphone).
+     2. A quick look at Boy's mouth on the iPad, including the thin upper-lip strip at O and U (R40 note).
+   - Then, when the P00 and S07–S09 texts arrive: choose a voice, render the 12 clips, and run the acceptance check with both engines stopped.
 00. **`M4-001` and `M2-001` are complete (2026-12-04; R37 and R38 PASS_FOR_SCOPE).**
-   Next: **the iPad run** (opens the iPad's microphone): the experiment pages
-   with the development clips and both Tanuki models (capture continuity,
-   detector lag, output latency, speaker leakage, screen lock, frame rate,
-   mouth-to-sound look), and the Voice Preview on the iPad's speaker. Then,
-   when the researcher's P00 and S07–S09 texts arrive: choose a voice, render
-   the 12 clips, and run a session on them with both engines stopped
-   (the researcher's acceptance check).
+   The iPad run they called for is item 000.
 0. **`M3-001` is complete (2026-12-02).** Next: run the experiment pages on the
    iPad with the development clips (this opens the iPad's microphone). Check
    on the device: the capture timeline (gaps, rewinds), the detector's

@@ -29,6 +29,11 @@ sounddevice==0.5.5
 # to 48 kHz. Measured environment 2026-12-04: scipy 1.16.3.
 scipy==1.16.3
 
+# The researcher page shows the iPad link as a QR code, drawn on this PC
+# (tools/experiment_server.py ipad_qr). Optional: without it the page shows the
+# link only. Measured environment 2026-12-04: segno 1.6.1.
+segno==1.6.1
+
 # --- not yet required by committed code -------------------------------------
 # Silero VAD will run through ONNX Runtime on CPU (M3, vad.py). onnxruntime
 # 1.24.4 is present in the measured environment, but no committed module

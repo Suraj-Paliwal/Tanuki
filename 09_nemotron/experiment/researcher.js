@@ -139,6 +139,9 @@ $('createBtn').onclick = async () => {
     sid = out.session_id;
     sessionStorage.setItem('sessionId', sid);
     $('ipadUrl').textContent = out.ipad_url;
+    if (out.ipad_qr?.startsWith('data:image/svg+xml')) {
+      $('ipadQr').src = out.ipad_qr; $('ipadQr').hidden = false; $('ipadQrHint').hidden = false;
+    }
     $('link').hidden = false;
     $('create').hidden = true;
     watch();
