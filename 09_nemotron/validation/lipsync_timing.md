@@ -17,7 +17,7 @@ Loudness shows when the voice is on, not which vowel is sounding. `verify_track`
 
 - **VOICEVOX Nemo** reports each mora's consonant and vowel length, and synthesises those lengths, divided by the speed. The old track ignored them.
   - The audio length differs from the sum of the lengths by −33 to +59 ms at ×1.0 (R41's measurement; R41-F04 corrected an earlier "within 10 ms").
-  - At a 「？」, Nemo adds a 0.15 s rising mora that is not in the query (R41-F01). `timeline` now adds it, as the engine does. On three test sentences with one or two questions, the timeline's end then came within 6–24 ms of the audio's end, against 24–323 ms without it.
+  - At a 「？」, Nemo adds a 0.15 s rising mora that is not in the query (R41-F01). `timeline` now adds it, as the engine does. On three test sentences with one or two questions, the timeline's end then came within 6–24 ms of the audio's end, against 144–323 ms without it.
 - **AivisSpeech** reports no lengths: every `consonant_length` and `vowel_length` is 0.
 
 ### Change (`lipsync_timing.py`, `voices.make_track`)

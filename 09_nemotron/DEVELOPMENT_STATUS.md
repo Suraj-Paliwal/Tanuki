@@ -46,7 +46,7 @@ Updated: 2026-12-04 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **481 tests pass** (2026-12-05, LIPSYNC-001): 318 Python and 163 JavaScript. After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+- **487 tests pass** (2026-12-05, LIPSYNC-001 complete): 324 Python and 163 JavaScript. After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
   34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
   and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
   speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
@@ -187,7 +187,7 @@ files. Everything after it is uncommitted:
      - Study renders need Nemo running.
    - Boy's mouth gap is painted with teeth, a tongue that rises with い/え/う, and a lip edge.
    - Next:
-     1. Goldfish review of `LIPSYNC-001`.
+     1. **`LIPSYNC-001` complete** (R41 NOT_READY: 1 Major and 4 Minor fixed; R42 PASS_FOR_SCOPE: 1 Minor fixed).
      2. An iPad look: Voice Preview with Boy's model and a few voices (no microphone).
 000. **First iPad run of the experiment pages done (2026-12-04, `validation/experiment_ipad.md`).**
    - Sessions DEV-01 (existing model) and DEV-02 (Boy's model) ran correctly:

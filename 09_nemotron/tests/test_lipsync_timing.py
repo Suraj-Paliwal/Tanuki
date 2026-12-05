@@ -159,6 +159,18 @@ class TrackSourceTest(unittest.TestCase):
         self.assertTrue(tl[0]["tv"] <= peak <= tl[0]["t1"], "あ is open during its own vowel")
         self.assertEqual(track["moras"], [m["text"] for m in tl])
 
+    def test_a_nemo_question_clip_and_its_references_carry_the_rising_mora(self):
+        # LIPSYNC-001-R42-F01: the rise must reach the track, not only timeline().
+        q = query()
+        q["accent_phrases"][0]["is_interrogative"] = True
+        q["accent_phrases"][0]["moras"][-1]["pitch"] = 5.5
+        track, _, _ = voices.make_track(self.tone_for(q), q)
+        self.assertIn("ー", track["moras"])
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_voices import FakeNemo  # noqa: E402
+        refs = voices.nemo_references(q, FakeNemo())
+        self.assertTrue(all("ー" in [m["text"] for m in r["moras"]] for r in refs))
+
     def test_references_are_used_when_the_engine_gives_no_lengths_and_the_old_estimate_otherwise(self):
         timed, untimed = query(), query(lengths=False)
         x = self.tone_for(timed)
