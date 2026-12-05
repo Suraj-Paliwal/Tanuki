@@ -26,7 +26,7 @@ Node 24. From this folder:
 
 ```text
 python -m unittest discover -s tests -p "test_*.py"   # 324 tests, no devices
-node --test tests/*.mjs                               # 163 tests: avatar clock, iPad bench, speech detector, trial controller, runner, Tanuki
+node --test tests/*.mjs                               # 162 tests: avatar clock, iPad bench, speech detector, trial controller, runner, Tanuki
 python tools/make_dev_stimuli.py                      # synthetic tones for development (never for participants)
 python tools/experiment_server.py --data-root <dir outside the repo> --dev-stimuli   # experiment pages (M3, M4)
 blender -b ../Boy/Suraj_Tanuki.blend --python tools/export_boy_model.py  # Boy's Tanuki -> model/boy/ (not in Git)

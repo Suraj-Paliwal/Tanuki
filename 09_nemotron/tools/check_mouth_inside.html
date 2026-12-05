@@ -1,0 +1,82 @@
+<!doctype html><html><head><meta charset="utf-8"><title>mouth inside check</title>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
+</head><body>
+<script type="module">
+// Boy's teeth must show only through the open mouth, never over the lips (R43-F01).
+// For each pose: draw the inside in magenta, and separately the gap faces that are
+// actually in view (depth-tested) in green. Magenta further than 2 px from any green is
+// inside drawn over skin ("leak"). Method from reviewer R43's probe. Run by
+// tools/check_mouth_inside.mjs; results in window.R.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { markMouthInterior } from '/experiment/avatar_view.js';
+import { AVATARS, MorphBinding, BOY_MAP } from '/src/experiment/avatar.js';
+window.R = { errors: [], rows: [] };
+try {
+  const SZ = 300, ZOOM = 3.2;
+  const canvas = document.createElement('canvas'); canvas.width = SZ; canvas.height = SZ;
+  const r = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
+  r.setPixelRatio(1); r.setSize(SZ, SZ, false); r.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene(); const pm = new THREE.PMREMGenerator(r);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x33384a, 0.9));
+  const model = (await new GLTFLoader().loadAsync('/model/boy/tanuki_boy.gltf')).scene;
+  const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+  const bind = new MorphBinding(model, BOY_MAP);
+  const it = markMouthInterior(model, AVATARS.boy.mouthInterior);
+  const rig = new THREE.Group(); rig.add(model); scene.add(rig);
+  const ins = it.inside, head = ins.stencil.parent;
+  // The camera of createAvatarView, aimed at the mouth with a narrower field of view.
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+  const viewH = size.y * 0.58, centreY = box.max.y - viewH * 0.5 + size.y * 0.015, fov = THREE.MathUtils.degToRad(30);
+  cam.position.set(0, centreY, Math.max((viewH / 2) / Math.tan(fov / 2), ((size.x * 1.02) / 2) / Math.tan(fov / 2)));
+  scene.updateMatrixWorld(true);
+  const P = head.geometry.attributes.position;
+  const mouth = new THREE.Vector3().fromBufferAttribute(P, ins.lips.lo).add(new THREE.Vector3().fromBufferAttribute(P, ins.lips.hi))
+    .multiplyScalar(0.5).applyMatrix4(head.matrixWorld);
+  cam.lookAt(mouth); cam.fov = 30 / ZOOM; cam.updateProjectionMatrix();
+
+  const insideMeshes = [];
+  for (const o of [ins.cavity, ins.upper, ins.lower]) o.traverse((m) => { if (m.isMesh) insideMeshes.push(m); });
+  const orig = new Map(insideMeshes.map((m) => [m, m.material]));
+  const magenta = new THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false, depthTest: false, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc,
+    stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp });
+  const green = new THREE.MeshBasicMaterial({ color: 0x00ff00, toneMapped: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+  const stMat = ins.stencil.material;
+  const rt = new THREE.WebGLRenderTarget(SZ, SZ, { stencilBuffer: true, depthBuffer: true });
+  const read = () => { const b = new Uint8Array(SZ * SZ * 4); r.readRenderTargetPixels(rt, 0, 0, SZ, SZ, b); return b; };
+  const isM = (b, i) => b[4 * i] > 200 && b[4 * i + 1] < 60 && b[4 * i + 2] > 200;
+  const isG = (b, i) => b[4 * i] < 60 && b[4 * i + 1] > 200 && b[4 * i + 2] < 60;
+  const C = (o) => ({ A: 0, I: 0, U: 0, E: 0, O: 0, ...o });
+  const poses = [['closed', {}]];
+  for (const v of [0.03, 0.04, 0.06, 0.1, 0.2, 0.4, 0.7, 1]) poses.push([`A${v}`, { A: v }]);
+  for (const ch of ['I', 'E', 'O', 'U']) for (const v of [0.1, 0.3, 0.6, 1]) poses.push([`${ch}${v}`, { [ch]: v }]);
+  for (const mix of [{ A: 0.5, O: 0.5 }, { I: 0.5, U: 0.5 }, { E: 0.5, O: 0.5 }, { A: 0.3, I: 0.3 }]) poses.push([JSON.stringify(mix), mix]);
+  const rots = [[0, 0, 0], [0.06, 0, 0], [-0.06, 0, 0], [0, 0.05, 0], [0, -0.05, 0], [0, 0, 0.03]];
+  for (const rot of rots) for (const [label, ch] of poses) {
+    if (rot.some(Boolean) && !['A1', 'A0.1', 'I0.3', 'O1', 'U1'].includes(label)) continue;
+    bind.apply(C(ch)); it.update(C(ch)); rig.rotation.set(...rot); scene.updateMatrixWorld(true);
+    insideMeshes.forEach((m) => { m.material = magenta; });
+    r.setRenderTarget(rt); r.render(scene, cam); const M = read();
+    insideMeshes.forEach((m) => { m.material = orig.get(m); });
+    const vis = [ins.cavity.visible, ins.upper.visible, ins.lower.visible, ins.stencil.visible];
+    ins.cavity.visible = ins.upper.visible = ins.lower.visible = false; ins.stencil.visible = true; ins.stencil.material = green;
+    r.render(scene, cam); const G = read();
+    ins.stencil.material = stMat; [ins.cavity.visible, ins.upper.visible, ins.lower.visible, ins.stencil.visible] = vis;
+    r.setRenderTarget(null);
+    const near = new Uint8Array(SZ * SZ); let nM = 0, nLeak = 0;
+    for (let i = 0; i < SZ * SZ; i++) if (isG(G, i)) {
+      const x = i % SZ, y = (i / SZ) | 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < SZ && yy < SZ) near[yy * SZ + xx] = 1;
+      }
+    }
+    for (let i = 0; i < SZ * SZ; i++) if (isM(M, i)) { nM++; if (!near[i]) nLeak++; }
+    R.rows.push({ pose: label, rot, inside_px: nM, leak_px: nLeak });
+  }
+} catch (e) { R.errors.push(String(e.stack || e)); }
+document.title = 'done';
+</script></body></html>

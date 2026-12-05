@@ -82,10 +82,25 @@ def has_timing(query: dict) -> bool:
                for m in p.get("moras", [])) > 0
 
 
+# Mouth dynamics (2026-12-05, after the researcher found the motion odd on the iPad):
+# - a consonant between vowels narrows the mouth (to CONSONANT_OPEN of the coming vowel's
+#   shape, which it already starts to take), so each mora shows as one opening, as in
+#   speech, instead of the mouth sliding from vowel to vowel; glides (y, w) and h do not;
+# - a short vowel does not reach its full shape (undershoot): a vowel of FULL_S or longer
+#   does, a very short one about SHORT_OPEN of it;
+# - a devoiced vowel (capital, e.g. す in です) is only shaped, at DEVOICED_OPEN.
+FULL_S = 0.12
+SHORT_OPEN = 0.55
+CONSONANT_OPEN = 0.4
+DEVOICED_OPEN = 0.5
+NO_NARROWING = {"y", "w", "h"}
+
+
 def events(moras: list[dict], blend: float = BLEND) -> list[tuple]:
-    """Timeline -> (time, viseme or None, weight) events, as lib/jp_lipsync.py `plan`
-    makes them: one vowel shape held through its vowel, lips together through a
-    bilabial consonant, closed for pauses, っ and ん."""
+    """Timeline -> (time, viseme or None, weight) events, in the form lib/jp_lipsync.py
+    `plan` makes: one vowel shape held through its vowel; lips together through a
+    bilabial consonant; the mouth narrowed through other consonants; closed for
+    pauses, っ and ん. See the dynamics above."""
     ev = [(0.0, None, 0.0)]
     for m in moras:
         v = m["vowel"]
@@ -93,10 +108,17 @@ def events(moras: list[dict], blend: float = BLEND) -> list[tuple]:
             ev += [(m["t0"], None, 0.0), (m["t1"], None, 0.0)]
             continue
         d = max(1e-3, m["t1"] - m["tv"])
-        if m.get("consonant") in BILABIAL:
-            ev += [(m["t0"], None, 0.0), (m["tv"], None, 0.0)]
+        w = min(1.0, SHORT_OPEN + (1 - SHORT_OPEN) * d / FULL_S)
+        if v.isupper():
+            w *= DEVOICED_OPEN
+        w = round(w, 3)
         shape = VOWEL[v]
-        ev += [(m["tv"] + min(blend, d * 0.3), shape, 1.0), (m["t1"] - min(blend, d * 0.2), shape, 1.0)]
+        c = m.get("consonant")
+        if c in BILABIAL:
+            ev += [(m["t0"], None, 0.0), (m["tv"], None, 0.0)]
+        elif c and c not in NO_NARROWING and m["tv"] - m["t0"] > 0.02:
+            ev.append(((m["t0"] + m["tv"]) / 2, shape, round(w * CONSONANT_OPEN, 3)))
+        ev += [(m["tv"] + min(blend, d * 0.3), shape, w), (m["t1"] - min(blend, d * 0.2), shape, w)]
     if moras:
         ev.append((moras[-1]["t1"] + 0.04, None, 0.0))
     ev.sort(key=lambda e: e[0])

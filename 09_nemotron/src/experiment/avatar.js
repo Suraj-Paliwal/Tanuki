@@ -32,9 +32,13 @@ export const CHANNELS = ['A', 'I', 'U', 'E', 'O', 'Blink', 'BlinkL', 'BlinkR'];
 export const BOY_MAP = Object.freeze({
   A: { 'A,E,I': 1 },
   I: { CDGKNSTXYZ: 1 },
-  U: { U: 1 },
+  // Boy's O shape opens the lips further than his A,E,I (lip gap at the middle 0.089 against
+  // 0.081 model units), while in speech お opens less than あ: scaled to about 0.062. う is a
+  // small rounded opening, about as open as い (his CDGKNSTXYZ, 0.047): U (0.057) scaled to
+  // about 0.046. Visual choices, open to Boy's view (2026-12-05; R43-F03).
+  U: { U: 0.8 },
   E: { 'A,E,I': 0.55, CDGKNSTXYZ: 0.45 },
-  O: { O: 1 },
+  O: { O: 0.7 },
   // Not in the current file; used if a "Blink" shape key is added later.
   Blink: { Blink: 1 }, BlinkL: { BlinkL: 1 }, BlinkR: { BlinkR: 1 },
 });

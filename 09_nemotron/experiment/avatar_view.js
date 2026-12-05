@@ -180,8 +180,9 @@ function toothRow({ cx, front, halfWidth, depth, y0, up, sizes, shade = 0.5 }) {
  * Teeth, gums and a tongue behind the mouth gap of a head-shell model (Boy's Tanuki),
  * drawn only where the gap is: the gap's faces, as a small copy of the head's geometry
  * that shares its shape-key weights, mark the stencil buffer, and the inside is drawn
- * only there. The lips therefore always frame the teeth, at any opening, and a closed
- * mouth shows nothing. The upper teeth follow the middle of the upper lip and the
+ * only there. The gap mesh is depth-tested, so only the part of the gap in view counts:
+ * the lips frame the teeth at partial openings too (R43-F01; tools/check_mouth_inside.mjs
+ * checks 54 poses), and a closed mouth shows nothing. The upper teeth follow the middle of the upper lip and the
  * lower teeth and tongue the middle of the lower lip (the jaw), as the shape keys
  * move them; the tongue also rises for the channels in `lift`.
  *
@@ -209,26 +210,21 @@ export function addMouthInside(head, faces, shape, opts) {
   gap.setIndex(tri);
   gap.morphAttributes.position = morphs.map((m) => new THREE.BufferAttribute(take(m.array), 3));
   gap.morphTargetsRelative = g.morphTargetsRelative;
-  // Without depth testing: folds of lip skin standing edge-on in front of the gap would
-  // otherwise cut thin lines through the teeth. The gap is the uncovered part of the
-  // mouth, so in the front view nothing else lies over it.
+  // Depth-tested, so only the part of the gap that is actually in view marks the stencil:
+  // while the mouth is partly open, much of the gap is still tucked behind the upper lip,
+  // and the teeth must not be drawn over the lip there (R43-F01). Pulled slightly towards
+  // the viewer, so it wins depth ties with the head's own copy of these faces.
   const stencil = new THREE.Mesh(gap, new THREE.MeshBasicMaterial({
-    colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+    colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
-  stencil.morphTargetInfluences = head.morphTargetInfluences;      // the same array: moves with the head
-  stencil.morphTargetDictionary = head.morphTargetDictionary;
+  // The same weights array, so it moves with the head. No name dictionary: a MorphBinding
+  // made later must not find these helpers and drive the shapes twice more (R43-F02).
+  stencil.morphTargetInfluences = head.morphTargetInfluences;
+  stencil.morphTargetDictionary = undefined;
   stencil.renderOrder = 1;
   stencil.frustumCulled = false;
   head.add(stencil);
-  // The same faces again as wireframe: one-pixel lines along every edge close the hairline
-  // cracks where the model's mesh does not join up (one runs from lip to lip in Boy's model).
-  const seams = new THREE.Mesh(gap, stencil.material.clone());
-  seams.material.wireframe = true;
-  seams.morphTargetInfluences = head.morphTargetInfluences;
-  seams.morphTargetDictionary = head.morphTargetDictionary;
-  seams.renderOrder = 1;
-  seams.frustumCulled = false;
-  head.add(seams);
 
   // Where the mouth is: the gap's closed x extent; the middle of the lips under the shape.
   const D = morphs[head.morphTargetDictionary[shape]].array;
@@ -304,7 +300,7 @@ export function addMouthInside(head, faces, shape, opts) {
   for (const grp of [upper, lower]) { grp.traverse((o) => { o.frustumCulled = false; }); head.add(grp); }
 
   const inf = head.morphTargetInfluences;
-  const parts = [stencil, seams, cavity, upper, lower];
+  const parts = [stencil, cavity, upper, lower];
   const update = (current, open) => {
     // A barely open mouth is a sliver of gap faces: show nothing until it is open enough
     // to see in, or white specks appear along the closed lips.
@@ -323,7 +319,7 @@ export function addMouthInside(head, faces, shape, opts) {
     tongue.position.y = tongueRest.y + lift * 0.022 * S;
     tongue.position.z = tongueRest.z + lift * 0.02 * S;
   };
-  return { stencil, seams, cavity, upper, lower, tongue, update, lips: { lo, hi } };
+  return { stencil, cavity, upper, lower, tongue, update, lips: { lo, hi } };
 }
 
 /**

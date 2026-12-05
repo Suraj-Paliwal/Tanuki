@@ -58,6 +58,7 @@ than overwriting history.
 | `IPAD-001` — fix verification of R39-F01 | 2 | digests in the resolution | [round-2 packet](IPAD-001/packet-round-2.md); [R40 fix-verification](IPAD-001/goldfish-fix-verification-R40-round-2.md) | **PASS_FOR_SCOPE**, so `IPAD-001` is **complete**; 3 new Minor | fixed without re-review, see [resolution](IPAD-001/resolution.md) round 2 |
 | `LIPSYNC-001` — phoneme-timed lip sync (`lipsync_timing.py`), the track check, Boy's teeth and tongue | 1 | digests in the packet | [packet](LIPSYNC-001/packet.md); [R41 review](LIPSYNC-001/goldfish-review-R41-round-1.md) | **NOT_READY**: 1 Major (R41-F01, question endings 0.15 s late), 4 Minor | all fixed, see [resolution](LIPSYNC-001/resolution.md); F01 sent for fix verification |
 | `LIPSYNC-001` — fix verification of R41-F01 | 2 | digests in the resolution | [round-2 packet](LIPSYNC-001/packet-round-2.md); [R42 fix-verification](LIPSYNC-001/goldfish-fix-verification-R42-round-2.md) | **PASS_FOR_SCOPE**, so `LIPSYNC-001` is **complete**; 1 new Minor | fixed without re-review, see [resolution](LIPSYNC-001/resolution.md) round 2 |
+| `LIPSYNC-002` — Boy's 3D teeth (stencil), mouth movement (consonant narrowing, undershoot), live-use notes | 1 | digests in the packet | [packet](LIPSYNC-002/packet.md) | in review (R43) | — |
 
 The two scopes were batched into one packet at the user's direction, to spend
 one reviewer dispatch rather than two after the bounded loop reached its cap.

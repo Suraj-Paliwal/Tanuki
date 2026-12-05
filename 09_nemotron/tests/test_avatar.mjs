@@ -46,9 +46,10 @@ test("Boy's model: あ, い, う and お reach his shapes, え mixes two, and it
   b.apply({ E: 1 });
   assert.equal(val(face, 'A,E,I'), 0.55);
   assert.equal(val(face, 'CDGKNSTXYZ'), 0.45);
-  b.apply({ U: 0.5, O: 0.5 });
-  assert.equal(val(face, 'U'), 0.5);
-  assert.equal(val(face, 'O'), 0.5);
+  b.apply({ U: 1, O: 1 });
+  // お and う are scaled down: Boy's O and U shapes open wider than his あ (2026-12-05).
+  assert.ok(Math.abs(val(face, 'U') - BOY_MAP.U.U) < 1e-6 && BOY_MAP.U.U < 1);
+  assert.ok(Math.abs(val(face, 'O') - BOY_MAP.O.O) < 1e-6 && BOY_MAP.O.O < BOY_MAP.U.U);
   for (const k of ['L', 'FV', 'R', 'SH,J', 'BMP', 'H']) assert.equal(val(face, k), 0, `${k} is not driven`);
 });
 

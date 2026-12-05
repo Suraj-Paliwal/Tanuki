@@ -73,8 +73,15 @@ class TimelineTest(unittest.TestCase):
     def test_events_hold_each_vowel_close_for_m_b_p_and_rest_for_pauses(self):
         tl = lt.timeline(query())
         ev = lt.events(tl)
-        shapes = [e[1] for e in ev if e[1]]
-        self.assertEqual(shapes, ["A", "A", "I", "I", "O", "O"], "devoiced き still shows い")
+        full = [e for e in ev if e[1]]
+        self.assertEqual([e[1] for e in full], ["A", "A", "I", "I", "I", "O", "O"], "devoiced き still shows い")
+        # The k of き narrows the mouth: halfway through it, a part of い's (already devoiced) shape.
+        k = tl[2]
+        self.assertIn(((k["t0"] + k["tv"]) / 2, "I", round(full[3][2] * lt.CONSONANT_OPEN, 3)), ev)
+        # Undershoot: the 0.05 s devoiced き reaches less than the 0.10 s ま; お (0.12 s) is full.
+        self.assertLess(full[3][2], full[0][2])
+        self.assertAlmostEqual(full[3][2], round((lt.SHORT_OPEN + (1 - lt.SHORT_OPEN) * 0.05 / lt.FULL_S) * lt.DEVOICED_OPEN, 3))
+        self.assertEqual(full[-1][2], 1.0)
         # Lips together through the m of ま: closed keys at its start and at its vowel onset.
         self.assertIn((tl[0]["t0"], None, 0.0), ev)
         self.assertIn((tl[0]["tv"], None, 0.0), ev)
@@ -84,6 +91,21 @@ class TimelineTest(unittest.TestCase):
             self.assertIn((tl[k]["t1"], None, 0.0), ev)
         times = [e[0] for e in ev]
         self.assertEqual(times, sorted(times))
+
+    def test_which_consonants_narrow_the_mouth(self):
+        # R43-F04: glides and h do not; a consonant under 0.02 s does not; m, b, p close fully.
+        def one(consonant, c_len):
+            return [{"text": "x", "consonant": consonant, "vowel": "a", "t0": 0.1, "tv": 0.1 + c_len, "t1": 0.3 + c_len}]
+        def narrowed(ev):
+            return [e for e in ev if e[1] == "A" and e[2] < 0.5]
+        self.assertEqual(len(narrowed(lt.events(one("k", 0.06)))), 1)
+        for c in ("y", "w", "h"):
+            self.assertEqual(narrowed(lt.events(one(c, 0.06))), [], c)
+        self.assertEqual(narrowed(lt.events(one("k", 0.015))), [], "too short to show")
+        ev = lt.events(one("m", 0.06))
+        self.assertEqual(narrowed(ev), [], "m closes instead")
+        self.assertIn((0.1, None, 0.0), ev)
+        self.assertIn((0.16, None, 0.0), ev)
 
     def test_median_of_timelines_outvotes_one_bad_alignment(self):
         tl = lt.timeline(query())
