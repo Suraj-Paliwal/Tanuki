@@ -46,7 +46,7 @@ Updated: 2026-12-04 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **486 tests pass** (2026-12-05, LIPSYNC-002): 324 Python and 162 JavaScript (the painted-teeth test was replaced). At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+- **492 tests pass** (2026-12-05, LIPSYNC-002 after R43): 325 Python and 167 JavaScript. At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
   34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
   and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
   speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
@@ -187,7 +187,7 @@ files. Everything after it is uncommitted:
    - Also tried: a trained vowel recogniser with forced alignment. It is about 100× faster, a candidate for live speech, but less accurate (0.72–0.79 against 0.83–0.89).
    - Live and real-room considerations are recorded.
    - Next:
-     1. Goldfish review of `LIPSYNC-002`.
+     1. Goldfish review of `LIPSYNC-002`: R43 NOT_READY (1 Major: teeth drawn over the upper lip at partial openings; 3 Minor), all fixed; R43-F01 sent for fix verification (R44). `node tools/check_mouth_inside.mjs` now checks it.
      2. An iPad look: Voice Preview with Boy's model (no microphone).
 **UI/recording design, 2026-12-05:** `ui/ux.md` specifies participant/researcher layouts, extended task-period audio, separate camera preview/video states, review/scoring/export, data inventory and acceptance checks. `UI-UX-001` documentation review findings fixed and independently verified. No capture or implementation performed; camera and extended recording require finalized research scope/consent before participant use.
 
