@@ -51,10 +51,10 @@ export const AVATARS = Object.freeze({
     // い (CDGKNSTXYZ in BOY_MAP; R39-F01), お and う. Those shapes' own masks catch cheek faces
     // turning towards the viewer, so they are not used (R40-F01; headless pose checks 2026-12-04).
     mouthInterior: { targets: { 'A,E,I': ['A', 'I', 'U', 'E', 'O'] }, color: 0x2a1012,
-      // Teeth and a tongue painted into that gap (mouthCoords below; avatar_view.js), as in Boy's chart.
-      // The tongue rises for the front vowels (い high, え and う less) and lies low for あ and お;
-      // rounded lips (お, う) cover most of the teeth.
-      teeth: { teeth: 0xf2eee4, tongue: 0xc2545f, lift: { I: 0.8, E: 0.45, U: 0.3 }, round: ['O', 'U'] } } },
+      // Teeth, gums and a tongue in 3D, seen only through that gap (avatar_view.js
+      // addMouthInside), as in Boy's chart. The tongue rises for the front vowels (い high,
+      // え and う less) and lies low for あ and お.
+      inside: { teeth: 0xd3c9b5, gum: 0x8f3a42, tongue: 0x7e2f39, back: 0x3a1418, lift: { I: 0.8, E: 0.45, U: 0.3 } } } },
 });
 export const DEFAULT_AVATAR = 'existing';
 
@@ -190,37 +190,5 @@ export function uncoveredFaces(positions, index, delta, { growth = 3 } = {}) {
   const floor = 0.5 * (sample[sample.length >> 1] ?? 0);
   const out = new Uint8Array(faces);
   for (let f = 0; f < faces; f++) if (area(delta, f) > growth * Math.max(closed[f], 0) + floor) out[f] = 1;
-  return out;
-}
-
-/**
- * Where each vertex of the mouth gap sits in the opening, for painting teeth and a
- * tongue into it (Boy's model has neither). u: across the mouth, -1..1 over the gap's
- * closed-pose x extent. v: 0 at the bottom of the opening to 1 at its top, measured
- * in the front view of the open shape within the vertex's own slice across the mouth
- * (the opening is a curved smile, so one height for all of it would not fit). Other
- * shapes carry the same coordinates. Computed once at load.
- */
-export function mouthCoords(positions, index, faces, delta, { slices = 16 } = {}) {
-  const vert = (f, k) => (index ? index[3 * f + k] : 3 * f + k);
-  const vs = new Set();
-  for (const f of faces) for (let k = 0; k < 3; k++) vs.add(vert(f, k));
-  const out = new Float32Array((positions.length / 3) * 2);
-  if (!vs.size) return out;
-  let x0 = Infinity, x1 = -Infinity;
-  for (const i of vs) { x0 = Math.min(x0, positions[3 * i]); x1 = Math.max(x1, positions[3 * i]); }
-  const cx = (x0 + x1) / 2, hw = Math.max(1e-6, (x1 - x0) / 2);
-  const slice = (i) => Math.min(slices - 1, Math.floor(((positions[3 * i] - x0) / (2 * hw)) * slices));
-  const y = (i) => positions[3 * i + 1] + delta[3 * i + 1];
-  const lo = new Array(slices).fill(Infinity), hi = new Array(slices).fill(-Infinity);
-  for (const i of vs) { const s = slice(i); lo[s] = Math.min(lo[s], y(i)); hi[s] = Math.max(hi[s], y(i)); }
-  for (const i of vs) {
-    const s = slice(i);
-    // Each slice with its neighbours, so a sparse slice does not give a false edge.
-    let l = Infinity, h = -Infinity;
-    for (let k = Math.max(0, s - 1); k <= Math.min(slices - 1, s + 1); k++) { l = Math.min(l, lo[k]); h = Math.max(h, hi[k]); }
-    out[2 * i] = (positions[3 * i] - cx) / hw;
-    out[2 * i + 1] = Math.min(1, Math.max(0, (y(i) - l) / Math.max(1e-6, h - l)));
-  }
   return out;
 }

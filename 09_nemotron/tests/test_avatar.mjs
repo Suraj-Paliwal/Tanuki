@@ -162,28 +162,10 @@ test("only Boy's model asks for a mouth interior, and every vowel that opens a m
   }
 });
 
-test("Boy's teeth and tongue: each gap vertex gets its place across (u) and up (v) the opening", () => {
-  const { mouthCoords } = AVATARS_MODULE;
-  // Two gap faces sharing an edge, in one slice: lower lip at y = 0 dropping by 0.2 when
-  // open, upper lip at y = 0.1 staying put; a third face is not in the gap.
-  const pos = new Float32Array([-1, 0, 0, 1, 0, 0, -1, 0.1, 0, 1, 0.1, 0, 5, 5, 0]);
-  const index = new Uint32Array([0, 1, 2, 1, 3, 2, 2, 3, 4]);
-  const delta = new Float32Array(15);
-  delta[1] = delta[4] = -0.2;
-  const uv = mouthCoords(pos, index, new Set([0, 1]), delta, { slices: 1 });
-  const at = (i) => [uv[2 * i], uv[2 * i + 1]].map((x) => +x.toFixed(3));
-  assert.deepEqual(at(0), [-1, 0], 'lower left: the far side, the bottom');
-  assert.deepEqual(at(1), [1, 0]);
-  assert.deepEqual(at(2), [-1, 1], 'upper lip: the top');
-  assert.deepEqual(at(3), [1, 1]);
-  assert.deepEqual(at(4), [0, 0], 'a vertex outside the gap is left at zero');
-  assert.deepEqual([...mouthCoords(pos, index, new Set(), delta)], new Array(10).fill(0), 'no gap, nothing placed');
-});
-
-test("Boy's teeth and tongue: colours set, the tongue moves only with vowels he has, rounded vowels cover the teeth", () => {
-  const t = AVATARS.boy.mouthInterior.teeth;
-  assert.ok(Number.isInteger(t.teeth) && Number.isInteger(t.tongue));
+test("Boy's teeth, gums and tongue: colours set, and the tongue moves only with vowels he has", () => {
+  const t = AVATARS.boy.mouthInterior.inside;
+  for (const k of ['teeth', 'gum', 'tongue', 'back']) assert.ok(Number.isInteger(t[k]), k);
   for (const [c, w] of Object.entries(t.lift)) { assert.ok(CHANNELS.includes(c), c); assert.ok(w > 0 && w <= 1, c); }
   assert.ok(t.lift.I > (t.lift.A ?? 0) && t.lift.I > (t.lift.O ?? 0), 'い lifts the tongue more than あ or お');
-  assert.deepEqual(t.round, ['O', 'U']);
+  assert.equal(AVATARS.existing.mouthInterior, undefined, 'the existing model has its own mouth inside');
 });

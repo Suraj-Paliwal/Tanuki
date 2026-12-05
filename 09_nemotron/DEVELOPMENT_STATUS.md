@@ -178,6 +178,10 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+**UI/recording design, 2026-12-05:** `ui/ux.md` specifies participant/researcher layouts, extended task-period audio, separate camera preview/video states, review/scoring/export, data inventory and acceptance checks. `UI-UX-001` documentation review findings fixed and independently verified. No capture or implementation performed; camera and extended recording require finalized research scope/consent before participant use.
+
+**Materials proposal, 2026-12-05:** `STORY_COMPLETION_AND_EVALUATION_DRAFT.md` supplies P00 and S07–S09 drafts, seven-unit keys and a thesis-aligned evaluation proposal. Two fresh-context documentation reviews passed for draft scope; three minor clarifications were incorporated (`reviews/STORY-DRAFT-001/resolution.md`). Researcher acceptance, native-language review and pilot evidence remain pending. These texts are drafted but not copied into active `texts.json` or rendered. Earlier statements that no drafts exist are superseded by this note.
+
 0000. **Lip-sync timing and Boy's teeth and tongue (2026-12-05, `LIPSYNC-001`, `validation/lipsync_timing.md`).**
    - DEV-04 on the iPad: Boy's dark mouth looked natural. The researcher asked for teeth and a tongue, as in Boy's chart, and said the lip sync still looked odd.
    - Cause: the old track spread moras evenly and warped them to loudness. On 40 Nemo clips with known timing it showed the spoken vowel in 0.25 of open frames (median).

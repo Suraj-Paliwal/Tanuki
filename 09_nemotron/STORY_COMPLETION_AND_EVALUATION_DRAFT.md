@@ -64,7 +64,7 @@ Practice purpose: understand listening, free recall and saying 「以上です�
 | 6 | 庭の梅を見た | 庭にある梅の花を眺めた | 花を見た (location and type missing) |
 | 7 | 温かい甘酒を買った | あったかい甘酒を購入した | 甘酒を飲んだ (purchase and warmth missing) |
 
-Examples are draft coding decisions, not a complete synonym dictionary. Explicitly review 朝→午前, 昼過ぎ→午後 and お宮→神社 across the entire set. Cultural familiarity with 甘酒 and vocabulary difficulty need checking. Neither personal names nor entrance/return details receive extra points.
+Examples are draft coding decisions, not a complete synonym dictionary. For unit 5 throughout all nine stories, the proposed interpretation credits the arranged meeting with the correct companion: both 「会う約束をしていた」 and 「約束どおり会った」 count; an accidental encounter does not. Confirm this interpretation for the existing six keys too. Explicitly review 朝→午前, 昼過ぎ→午後 and お宮→神社 across the entire set. Cultural familiarity with 甘酒 and vocabulary difficulty need checking. Neither personal names nor entrance/return details receive extra points.
 
 ## Evaluate the materials before evaluating the timing effect
 
@@ -103,6 +103,8 @@ For each story inspect: score distribution (0–7), number at 0/1 and 6/7, each 
 
 Primary: final distinct correct units in the complete live retelling, 0–7, under the finalized correction rule. This measures communicated information, not a cognitive diagnosis.
 
+Here “complete retelling” means the eligible scored interval, not the entire recording file. Follow goal.md section 6's proposed boundary: instruction audible end through the earliest of annotated spoken completion onset, recall cap, or stop/fault endpoint. Retain and flag instruction-overlapping early speech; its analysis policy needs approval. Include participant speech overlapping encouragement within the eligible interval. For example, a detail after 「以上です」 is outside the score even if the operator stops late; a detail spoken over encouragement before completion remains eligible. A detail starting during the instruction is flagged rather than silently treated as ordinary recall. Freeze the handling of boundary-straddling early speech and aborted/faulted intervals before collection.
+
 Keep these events distinct: first-segment cutoff; audible encouragement onset (measured or explicitly estimated with uncertainty); end of retelling. A software request is not an acoustic onset. Before collection, settle the operational cutoff definition already left open in goal.md.
 
 Proposed annotation: store the earliest time at which all components of a correct unit have been communicated, plus later corrections/retractions and final credit. Assign a unit straddling a boundary when the last required component finishes. Preserve its start/end interval and flag boundary uncertainty. This is a new rule for approval, not an existing protocol decision.
@@ -123,6 +125,8 @@ Maintain per-unit set membership rather than assuming final score minus initial 
 Example with no contradictions: three units before cutoff, one between cutoff and sound, two after sound, one never conveyed. Final=6; initial=3; initially missed/finally retained=3; newly conveyed after sound=2. Repeating an old unit after the prompt adds no information point. This is illustrative, not a result.
 
 No prompt: retain the final score under the assigned condition; post-prompt measures are not applicable, not zero. Reference trials: replay all three threshold rules on the same recording, mark no qualifying cutoff explicitly, and score what would be omitted from the recording. Do not interpret this as what a live interruption would have caused.
+
+For each reference cutoff, use sets too: F = finally credited units; C = units credited in that prefix. Report |F minus C| (retained details absent initially), |C minus F| (initial credit subsequently lost), and |F| minus |C| (net change) separately. Hand-worked one-unit checks with a cutoff after the first answer: correct→incorrect gives gain 0, loss 1, net −1; incorrect→correct gives gain 1, loss 0, net +1; correct→incorrect→correct gives gain 0, loss 0, net 0. A cutoff after the middle incorrect answer in the last example gives gain 1, loss 0, net +1 despite an earlier correct occurrence. Apply the same accounting independently at each threshold; a negative net change is not a negative count of omitted information.
 
 ## Two candidate participant questions
 

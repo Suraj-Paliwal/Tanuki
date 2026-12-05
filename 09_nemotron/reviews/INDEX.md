@@ -1,5 +1,9 @@
 # Development review index
 
+2026-12-05: `UI-UX-001` — [web layout and recording design](../ui/ux.md); first documentation review NEEDS_FIXES (1 Major, 2 Minor); all three fixed and passed fresh fix verification. [Resolution](UI-UX-001/resolution.md). No hardware or implementation acceptance claimed.
+
+2026-12-05: `STORY-DRAFT-001` — four story drafts and evaluation proposal; two fresh-context documentation reviews PASS_FOR_SCOPE on the draft snapshot; three Minor clarifications incorporated without re-review. See [resolution](STORY-DRAFT-001/resolution.md). No participant-use approval or active-stimulus change.
+
 The earlier design review is recorded in
 [ELEPHANT_GOLDFISH_REVIEW.md](../ELEPHANT_GOLDFISH_REVIEW.md); it reviewed the
 specification, not code or runtime behaviour. Workflow-document validation is
