@@ -45,9 +45,9 @@ segno==1.6.1
 # with the standard library's wave module, which keeps the recording path
 # dependency-free.
 #
-# whisper.cpp (M5 transcription), AivisSpeech Engine and VOICEVOX Nemo (M2
-# preparation) are separate local downloads, not pip packages: see SETUP.md
-# and tools/install_voices.py. The experiment itself never needs them; it
+# whisper.cpp (M5 transcription; tools/install_whisper.py), AivisSpeech Engine and
+# VOICEVOX Nemo (M2 preparation) are separate local downloads, not pip packages:
+# see SETUP.md and tools/install_voices.py. The experiment itself never needs them; it
 # plays the rendered files in stimuli/study/. The experiment mode must run with
 # neither Nemotron nor a transcription model loaded.
 #

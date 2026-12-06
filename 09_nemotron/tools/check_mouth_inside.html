@@ -3,10 +3,12 @@
 </head><body>
 <script type="module">
 // Boy's teeth must show only through the open mouth, never over the lips (R43-F01).
-// For each pose: draw the inside in magenta, and separately the gap faces that are
-// actually in view (depth-tested) in green. Magenta further than 2 px from any green is
-// inside drawn over skin ("leak"). Method from reviewer R43's probe. Run by
-// tools/check_mouth_inside.mjs; results in window.R.
+// For each pose: draw the inside in magenta, and separately the head itself with its gap
+// faces in green and everything else black (the reference: the head's own faces, depth
+// order and no offset, independent of the stencil helper; R44-F01). Magenta further than
+// 2 px from any green is inside drawn over skin ("leak"); green further than 2 px from any
+// magenta is open mouth with no inside ("missing"). Method from reviewers R43 and R44.
+// Run by tools/check_mouth_inside.mjs; results in window.R.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -43,9 +45,26 @@ try {
   const magenta = new THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false, depthTest: false, depthWrite: false,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc,
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp });
-  const green = new THREE.MeshBasicMaterial({ color: 0x00ff00, toneMapped: false, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
-  const stMat = ins.stencil.material;
+  // The reference: a copy of the head (same attributes and weights) whose faces are split
+  // into two groups, gap faces (all three corners in the mouth mask) in green, the rest black.
+  const hg = head.geometry, mask = hg.attributes.mouthMask.array, idx = hg.index.array;
+  const rest = [], gapIdx = [];
+  for (let f = 0; f < idx.length / 3; f++) {
+    const t = [idx[3 * f], idx[3 * f + 1], idx[3 * f + 2]];
+    (t.every((v) => mask[3 * v] > 0.5) ? gapIdx : rest).push(...t);
+  }
+  const refGeo = new THREE.BufferGeometry();
+  refGeo.setAttribute('position', hg.attributes.position);
+  refGeo.morphAttributes.position = hg.morphAttributes.position;
+  refGeo.morphTargetsRelative = hg.morphTargetsRelative;
+  refGeo.setIndex([...rest, ...gapIdx]);
+  refGeo.addGroup(0, rest.length, 0); refGeo.addGroup(rest.length, gapIdx.length, 1);
+  const ref = new THREE.Mesh(refGeo, [new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0x00ff00, toneMapped: false, side: THREE.DoubleSide })]);
+  ref.morphTargetInfluences = head.morphTargetInfluences;
+  ref.frustumCulled = false; ref.visible = false;
+  head.parent.add(ref);
+  ref.position.copy(head.position); ref.quaternion.copy(head.quaternion); ref.scale.copy(head.scale);
   const rt = new THREE.WebGLRenderTarget(SZ, SZ, { stencilBuffer: true, depthBuffer: true });
   const read = () => { const b = new Uint8Array(SZ * SZ * 4); r.readRenderTargetPixels(rt, 0, 0, SZ, SZ, b); return b; };
   const isM = (b, i) => b[4 * i] > 200 && b[4 * i + 1] < 60 && b[4 * i + 2] > 200;
@@ -62,20 +81,28 @@ try {
     insideMeshes.forEach((m) => { m.material = magenta; });
     r.setRenderTarget(rt); r.render(scene, cam); const M = read();
     insideMeshes.forEach((m) => { m.material = orig.get(m); });
-    const vis = [ins.cavity.visible, ins.upper.visible, ins.lower.visible, ins.stencil.visible];
-    ins.cavity.visible = ins.upper.visible = ins.lower.visible = false; ins.stencil.visible = true; ins.stencil.material = green;
+    head.visible = false; ref.visible = true;
     r.render(scene, cam); const G = read();
-    ins.stencil.material = stMat; [ins.cavity.visible, ins.upper.visible, ins.lower.visible, ins.stencil.visible] = vis;
+    head.visible = true; ref.visible = false;
     r.setRenderTarget(null);
-    const near = new Uint8Array(SZ * SZ); let nM = 0, nLeak = 0;
-    for (let i = 0; i < SZ * SZ; i++) if (isG(G, i)) {
-      const x = i % SZ, y = (i / SZ) | 0;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-        const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < SZ && yy < SZ) near[yy * SZ + xx] = 1;
+    const grow = (test, img) => {
+      const near = new Uint8Array(SZ * SZ);
+      for (let i = 0; i < SZ * SZ; i++) if (test(img, i)) {
+        const x = i % SZ, y = (i / SZ) | 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < SZ && yy < SZ) near[yy * SZ + xx] = 1;
+        }
       }
+      return near;
+    };
+    const nearG = grow(isG, G), nearM = grow(isM, M);
+    let nM = 0, nG = 0, nLeak = 0, nMiss = 0;
+    for (let i = 0; i < SZ * SZ; i++) {
+      if (isM(M, i)) { nM++; if (!nearG[i]) nLeak++; }
+      if (isG(G, i)) { nG++; if (!nearM[i]) nMiss++; }
     }
-    for (let i = 0; i < SZ * SZ; i++) if (isM(M, i)) { nM++; if (!near[i]) nLeak++; }
-    R.rows.push({ pose: label, rot, inside_px: nM, leak_px: nLeak });
+    // The inside is only drawn once the mouth is open beyond its threshold: no "missing" before that.
+    R.rows.push({ pose: label, rot, inside_px: nM, gap_px: nG, leak_px: nLeak, missing_px: ins.upper.visible ? nMiss : 0 });
   }
 } catch (e) { R.errors.push(String(e.stack || e)); }
 document.title = 'done';

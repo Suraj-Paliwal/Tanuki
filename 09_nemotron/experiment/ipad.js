@@ -229,6 +229,8 @@ function audioPort(storyId) {
 
 // --- attempts ---------------------------------------------------------------------------
 
+let onBreak = false;            // a break between trials (researcher's Start/End break)
+const BREAK_TEXT = '休憩中です。ゆっくりお休みください';
 const PHASE_TEXT = { STORY: 'お話を聞いてください', INSTRUCTION: 'お話を聞いてください',
   AWAITING_SPEECH: 'どうぞ、お話しください', RECALL: 'どうぞ、お話しください',
   FINALIZING: 'ありがとうございました', REVIEW: 'ありがとうございました' };
@@ -237,12 +239,18 @@ const PHASE_TEXT = { STORY: 'お話を聞いてください', INSTRUCTION: 'お�
  * condition: no timer, no condition label (goal.md section 9). */
 function showPhase() {
   const st = attempt ? attempt.runner.state : null;
+  if (onBreak && (!attempt || attempt.runner.ctl.terminal)) {
+    document.body.dataset.phase = 'BREAK';
+    $('phase').textContent = BREAK_TEXT;
+    return;
+  }
   document.body.dataset.phase = st ?? 'IDLE';
   $('phase').textContent = st ? (PHASE_TEXT[st] ?? '') : (ctx ? 'しばらくお待ちください' : '');
 }
 
 function startAttempt(action) {
   if (!ready) { report({ kind: 'start_refused', action_id: action.id, reason: 'audio not enabled' }); return; }
+  if (onBreak) { report({ kind: 'start_refused', action_id: action.id, reason: 'on a break' }); return; }
   // The Tanuki is part of the display of every trial (R34-F01).
   const refusal = displayRefusal(view);
   if (refusal) { report({ kind: 'start_refused', action_id: action.id, reason: refusal }); return; }
@@ -383,12 +391,60 @@ function avatarRecord() {
     frames_note: 'requestAnimationFrame intervals and CPU submit time on this page during the attempt; not display timing' };
 }
 
+// --- breaks (ui/ux.md 2, 7) -------------------------------------------------------------------
+// A break closes capture: after the previous attempt has recorded its tail and been handed to
+// the server, the microphone, the capture worklet and the audio context are closed, and only
+// then is the rest screen shown and reported (R53-F02). Ending the break needs the labelled
+// "Turn on microphone and sound" tap again; until then no trial can start.
+
+async function closeAudio() {
+  ready = false;
+  const track = stream?.getAudioTracks()[0];
+  if (track) { track.onended = null; track.onmute = null; }      // a deliberate close is not a fault
+  if (ctx) ctx.onstatechange = null;
+  try { workletNode?.port.close(); workletNode?.disconnect(); } catch { /* ignore */ }
+  stream?.getTracks().forEach((t) => t.stop());
+  try { await ctx?.close(); } catch { /* ignore */ }
+  workletNode = null; stream = null; ctx = null; detector = null;
+  $('mic').classList.remove('on');
+}
+
+async function startBreak(act) {
+  if (attempt && !attempt.runner.ctl.terminal) return report({ kind: 'break_start_ignored', action_id: act.id, reason: 'attempt in progress' });
+  onBreak = true;
+  setStatus('Starting the break…');
+  // The previous attempt must finish recording its tail and reach the server first.
+  while (attempt && !attempt.done) await new Promise((r) => setTimeout(r, 200));
+  await closeAudio();
+  document.body.dataset.stage = '';
+  showPhase();
+  report({ kind: 'break_shown', action_id: act.id, capture_closed: true });
+  if (onBreak) {
+    $('enable').disabled = true;
+    setStatus('Break. The microphone is off.');
+  } else {
+    // End break arrived while capture was closing (R54-F01): offer the labelled re-enable now.
+    $('enable').disabled = false;
+    setStatus('The break is over. Tap "Turn on microphone and sound" to continue (this turns the microphone on).');
+  }
+}
+
+function endBreak(act) {
+  onBreak = false;
+  showPhase();
+  $('enable').disabled = false;
+  setStatus('The break is over. Tap "Turn on microphone and sound" to continue (this turns the microphone on).');
+  report({ kind: 'break_ended', action_id: act.id });
+}
+
 // --- researcher actions ---------------------------------------------------------------------
 
 function applyAction(act) {
   lastAction = Math.max(lastAction, act.id);
   log(`action ${act.id} ${act.kind}`);
   if (act.kind === 'start_trial') return startAttempt(act);
+  if (act.kind === 'break_start') return startBreak(act);
+  if (act.kind === 'break_end') return endBreak(act);
   const a = attempt;
   if (!a || a.attempt_id !== act.attempt_id || a.runner.ctl.terminal) {
     return report({ kind: `${act.kind}_ignored`, action_id: act.id, reason: 'no matching active attempt' });
@@ -397,8 +453,10 @@ function applyAction(act) {
     a.runner.completion(ctx.currentTime, { action_id: act.id });
     report({ kind: 'completion_applied', action_id: act.id, attempt_id: a.attempt_id, t: ctx.currentTime });
   } else if (act.kind === 'stop') {
-    a.runner.stop('researcher', ctx.currentTime);
-    report({ kind: 'stop_applied', action_id: act.id, attempt_id: a.attempt_id, t: ctx.currentTime });
+    // The researcher's reason (rest, withdrawal, distress, other) goes into the trial record.
+    const reason = act.reason && act.reason !== 'researcher' ? `researcher_${act.reason}` : 'researcher';
+    a.runner.stop(reason, ctx.currentTime);
+    report({ kind: 'stop_applied', action_id: act.id, attempt_id: a.attempt_id, t: ctx.currentTime, reason });
   }
 }
 
@@ -461,6 +519,7 @@ $('stop').onclick = () => {
 // --- setup -----------------------------------------------------------------------------------
 
 $('enable').onclick = async () => {
+  if (onBreak) return;
   $('enable').disabled = true;
   try {
     report({ kind: 'enable_tapped' });
@@ -609,6 +668,8 @@ async function boot() {
     try {
       const c = await api('/api/ipad/claim', { method: 'POST', json: { instance: INSTANCE } });
       lastAction = c.after;
+      session.on_break = c.on_break;            // as of the claim, not the earlier session read (R54-F02)
+      session.break_action = c.break_action;
       break;
     } catch (e) {
       if (e.status !== 409 || i >= 15) { setStatus(`Cannot take control of this session: ${e.message}`); return; }
@@ -617,8 +678,17 @@ async function boot() {
     }
   }
   if (held.length) recoverHeld(held);
-  setStatus(`Session ${session.session_id}. Tap the button to turn on the microphone and sound.`);
-  $('enable').disabled = false;
+  if (session.on_break) {
+    // Reloaded during a break: show the rest screen and say so (R53-F03); the End break action
+    // arrives through the poll and enables the button.
+    onBreak = true;
+    showPhase();
+    setStatus('Break. The microphone is off.');
+    report({ kind: 'break_shown', action_id: session.break_action, capture_closed: true, after_reload: true });
+  } else {
+    setStatus(`Session ${session.session_id}. Tap the button to turn on the microphone and sound.`);
+    $('enable').disabled = false;
+  }
   pollLoop();
 }
 

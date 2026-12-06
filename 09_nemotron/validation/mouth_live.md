@@ -17,16 +17,24 @@ How it is drawn:
 - **Where it shows.** The gap faces (`uncoveredFaces`) are copied into a small mesh that shares the head's shape-key weights. That mesh marks the stencil buffer, **depth-tested**, so only the part of the gap actually in view marks it. The inside is drawn only there.
   - **R43-F01.** In the first version the gap mesh was not depth-tested. While the mouth was partly open, gap faces still tucked behind the upper lip marked the stencil, and the teeth were drawn over the lip: 4,830 px at A 0.04 in R43's probe. With the new movement, partial openings are the usual case.
   - Thin skin slivers spanning the gap are added to that mesh.
-  - A hairline crack in the model's mesh, running from lip to lip, can still show as a faint line at full う.
+  - A hairline line from lip to lip shows through a front upper tooth and the back of the mouth at full あ and お (R44-F02): about 1 px wide.
+    - It comes from the model's own mesh. Merging the helper copy's duplicated vertices (390 to 257) did not remove it.
+    - A wireframe pass that hid it also drew teeth over the lip, so it was dropped (R43/R44).
   - The renderer now has a stencil buffer (`stencil: true`).
   - The helper mesh shares the head's weights but has no shape-name dictionary, so a `MorphBinding` made later does not drive the shapes twice more (R43-F02).
-- **Repeatable check:** `node tools/check_mouth_inside.mjs`. It renders 54 poses headless and muted:
+- **Repeatable check:** `node tools/check_mouth_inside.mjs`. It renders 54 poses headless and muted, in a 3.2× close-up:
   - openings of A from 0.03 to 1; I, E, O and U at 0.1, 0.3, 0.6 and 1; four vowel mixes;
   - five poses at five small head turns.
 
-  For each pose it counts the pixels of the inside drawn more than 2 px from the gap faces in view (method from R43's probe). It fails above 8 px, if a closed mouth shows any inside, or if a wide-open one shows almost none.
-  - 2026-12-05: **PASS, 0 px over skin in all 54 poses.**
-  - With the old, non-depth-tested stencil it fails: up to 1,408 px (checked on a temporary edit, then restored).
+  The reference is the head's own gap faces, drawn by a copy of the head, so it does not depend on the stencil helper (R44-F01). For each pose the check counts:
+  - pixels of the inside more than 2 px from the gap faces in view (over skin);
+  - pixels of the opening in view more than 2 px from any inside (missing).
+
+  It fails above 12 px for either (about 1 px at the iPad's framing), if a closed mouth shows any inside, or if a wide-open one shows almost none.
+  - 2026-12-05: **PASS.** The front views show 0–5 px over skin. Small head turns reach up to 11 px, which matches R44's own probe.
+  - Two reverts fail it, both checked on temporary edits and then restored:
+    - the old, non-depth-tested stencil (45 poses over the limit);
+    - a larger polygon offset (−4/−16), which R44 showed draws teeth over skin (51 px).
 - **What moves.**
   - The upper teeth follow the middle of the upper lip.
   - The lower teeth, gums and tongue follow the middle of the lower lip, which is the jaw. All of these follow the current shape-key weights, every frame.

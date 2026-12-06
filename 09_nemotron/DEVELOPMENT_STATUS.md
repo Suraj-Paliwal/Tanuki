@@ -46,7 +46,7 @@ Updated: 2026-12-04 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **492 tests pass** (2026-12-05, LIPSYNC-002 after R43): 325 Python and 167 JavaScript. At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+- **582 tests pass** (2026-12-06, UI-001 after R53): 407 Python and 175 JavaScript. At M5-002: 538 (370 and 168). At LIPSYNC-002: 492 (325 and 167). At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
   34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
   and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
   speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
@@ -178,6 +178,51 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+000000. **Scoring and results export (2026-12-05, `M5-001`).**
+   - The iPad looks for LIPSYNC-001/002 are deferred by the researcher (Voice Preview with Boy's model; no microphone).
+   - `scoring.py`:
+     - checks scorer and adjudicator sheets: seven units, each credited one with an evidence time, on the attempt's audio clock;
+     - sets the scored interval: instruction end to the earliest of the annotated 「以上です」 onset, the cap or a stop/fault (`goal.md` §7);
+     - counts full-recall, initial-segment and after-response units;
+     - gives participant means per threshold, paired differences 0.5−1.0 and 2.0−1.0, t-based 95% intervals, and Cohen's kappa between scorers.
+   - Missing, unscored, aborted and faulted trials keep their status and are never zero.
+   - Research-owned rules are explicit settings marked "proposal", with a digest, in every export (`scoring.RULES`): the initial-segment boundary, deviations, the minimum number of trials per condition, and which attempt is analysed.
+   - `tools/export_results.py` writes CSV/JSON summary tables outside the repository and never overwrites an export.
+   - Known-answer fixture tests: `tests/test_scoring.py`.
+   - **`M5-001` complete** (R45 NOT_READY: 3 Major and 7 Minor fixed; R46 PASS_FOR_SCOPE: 7 Minor fixed). Each sheet declares its time basis (`audio_clock`). The export now also carries the controller's flags, faults and recording gaps, refuses times outside the recording, and keeps no-speech timeouts and development sessions apart.
+   - **`M5-002` offline reference cuts, complete** (R47 PASS_FOR_SCOPE; 5 Minor fixed).
+     - `analyse_reference.py` places a cut at each threshold (or no-cut, with the reason) from the detector events the iPad recorded, with the controller's own rules.
+     - Each scored reference attempt counts the units said before each cut; the export writes `reference_cuts.csv`.
+     - Evidence:
+       - 180 synthetic streams run through the live controller (`trial.js`) at 0.5, 1.0 and 2.0 s give the same deadlines (`tests/fixtures/reference_parity.json`, checked from both languages);
+       - on the real dev sessions, 3 of 3 committed encouragements are reproduced, and a ledger replay through the controller at all three thresholds agrees in 30 of 30 attempt-thresholds (`tools/check_reference_cuts.py`).
+     - Open research decision: whether the reference analysis counts units before each cut (as now) or uses the draft's gain/loss accounting.
+   - **`M5-003` scoring page complete** (R48 NOT_READY: 2 Major and 5 Minor fixed; R49 NOT_READY: 1 new Major fixed with version-checked saves; R50 PASS_FOR_SCOPE: 2 Minor fixed).
+     - `experiment/score.html`/`score.js` with the operator-only routes in `score_api.py`:
+       - lists attempts, blind to the pause condition;
+       - plays each recording as 16-bit audio (the source is unchanged);
+       - records units, evidence times and the completion onset with **Mark now**, on the session clock;
+       - saves checked sheets and keeps earlier versions.
+     - Checked headless (Edge, muted) end to end: player positions 0.6 and 1.0 s saved as clock 90.6 and 91.0; the adjudicated attempt scored 2.
+   - **`M5-004` draft transcription complete** (R51 NOT_READY: 1 Major and 7 Minor fixed; R52 PASS_FOR_SCOPE: 3 Minor fixed). The researcher approved the install on 2026-12-05.
+     - `tools/install_whisper.py`: whisper.cpp b5454 CPU+BLAS and large-v3-turbo q8_0, pinned and SHA-256 checked, in `runtime/whisper/`.
+     - `transcribe.py`: writes `transcript.json` per attempt as a machine draft, on the audio clock, never over a corrected one.
+     - The scoring page shows the draft with clickable times.
+     - Synthesized scripts: exact on 7 instruction clips, 0.967 on 4 encouragement clips (kana/kanji only). Real speech is not measured (`validation/transcription.md`).
+   - Researcher asked (2026-12-05) about blind scoring: whether scorers may see each other's sheets before adjudication. An explanation was sent; the decision is pending.
+   - **`UI-001` break and rating controls complete** (R53 NOT_READY: 2 Major and 5 Minor fixed; R54 PASS_FOR_SCOPE: 3 Minor fixed). A break closes the iPad's microphone after the last recording is saved; resuming needs the labelled tap again.
+   - **Pending on the iPad:**
+     - the LIPSYNC-001/002 looks: teeth, mouth movement, lip sync;
+     - the break: the microphone light off, the re-enable, a reload during a break, several breaks.
+   - **Pending from the researcher:**
+     - the rating question wording (`config/ratings.json` is a placeholder);
+     - blind scoring (whether scorers see each other's sheets);
+     - the P00/S07–S09 texts, the allocation table, and the voice choice.
+     - Start/End break between trials only: the iPad shows a rest screen, Start is refused during a break, and both are logged.
+     - Stop carries a reason (rest, withdrawal, distress, other), recorded as `researcher_<reason>`.
+     - The two five-point ratings after each trial (`ratings.py`, `config/ratings.json`) take 1–5, skipped or n/a. The interruption question is n/a when no encouragement played. Saves are version-checked; the export carries the ratings.
+     - The question wording is a **placeholder** until the researcher supplies it.
+     - Researcher page checked headless with a simulated iPad. The iPad's rest screen is not yet seen on the iPad.
 00000. **Boy's 3D teeth, mouth movement, other techniques and live use (2026-12-05, `LIPSYNC-002`, `validation/mouth_live.md`).**
    - iPad Voice Preview after LIPSYNC-001: loudness even across voices; the painted teeth looked artificial.
    - Now:
@@ -187,7 +232,7 @@ files. Everything after it is uncommitted:
    - Also tried: a trained vowel recogniser with forced alignment. It is about 100× faster, a candidate for live speech, but less accurate (0.72–0.79 against 0.83–0.89).
    - Live and real-room considerations are recorded.
    - Next:
-     1. Goldfish review of `LIPSYNC-002`: R43 NOT_READY (1 Major: teeth drawn over the upper lip at partial openings; 3 Minor), all fixed; R43-F01 sent for fix verification (R44). `node tools/check_mouth_inside.mjs` now checks it.
+     1. **`LIPSYNC-002` complete** (R43 NOT_READY: 1 Major and 3 Minor fixed; R44 PASS_FOR_SCOPE: 2 Minor fixed). `node tools/check_mouth_inside.mjs` checks that the teeth stay inside the lips.
      2. An iPad look: Voice Preview with Boy's model (no microphone).
 **UI/recording design, 2026-12-05:** `ui/ux.md` specifies participant/researcher layouts, extended task-period audio, separate camera preview/video states, review/scoring/export, data inventory and acceptance checks. `UI-UX-001` documentation review findings fixed and independently verified. No capture or implementation performed; camera and extended recording require finalized research scope/consent before participant use.
 

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Tanuki Scoring</title>
+<style>
+  :root {
+    --bg: #f2f1ed; --fg: #1d1c1a; --muted: #6c6860; --card: #fff; --line: #e1ddd4; --soft: #f7f6f2;
+    --go: #2f6f4f; --go-soft: #e1eee6; --mark: #2f5f9e; --mark-soft: #e2ebf7;
+    --stop: #b13b25; --stop-soft: #f8e3dd; --amber: #8a6200; --amber-soft: #f7ecd0;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171716; --fg: #ecebe7; --muted: #a09c94; --card: #222220; --line: #34332f; --soft: #1c1c1a;
+      --go: #6fb38c; --go-soft: #1f3328; --mark: #79a6e0; --mark-soft: #1d2a3b;
+      --stop: #e07a63; --stop-soft: #3a2420; --amber: #e0b54d; --amber-soft: #352b14;
+      --shadow: 0 1px 2px rgba(0,0,0,.3); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .privacy { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); }
+  .grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns: 340px 1fr; align-items: start; } }
+  .grid > * { min-width: 0; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); color: var(--fg); }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer; color: #fff; background: var(--go); }
+  button.secondary { background: var(--soft); color: var(--fg); border: 1px solid var(--line); }
+  button:disabled { opacity: .35; cursor: default; }
+  @media (prefers-color-scheme: dark) { button { color: #121212; } button.secondary { color: var(--fg); } }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 0 0 auto; }
+  .row input, .row select { width: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 6px 6px; }
+  td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  #list tr { cursor: pointer; }
+  #list tr:hover td, #list tr.sel td { background: var(--mark-soft); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+  .badge.ok { background: var(--go-soft); color: var(--go); border-color: transparent; }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
+  .badge.bad { background: var(--stop-soft); color: var(--stop); border-color: transparent; }
+  .times { display: flex; gap: 6px; flex-wrap: wrap; }
+  .t { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: var(--soft); border: 1px solid var(--line); border-radius: 7px; padding: 1px 6px; }
+  .t button { background: none; color: var(--muted); padding: 0 0 0 4px; font-weight: 400; }
+  audio { width: 100%; margin: 6px 0; }
+  .markers { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .clock { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+  #result { white-space: pre-wrap; }
+  .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tanuki scoring</h1>
+  <p class="privacy">Recordings of participants. Keep this page on the researcher's device, out of the participant's view. It holds the operator credential.</p>
+
+  <section class="card" style="margin-bottom:14px">
+    <div class="row">
+      <label for="scorer" style="margin:0">Scorer ID</label>
+      <input id="scorer" placeholder="e.g. S1" autocomplete="off" size="8">
+      <label style="margin:0"><input type="checkbox" id="adjudicate" style="width:auto"> Adjudicate (final decisions)</label>
+      <span class="muted">Score independently first; the adjudicator decides afterwards. The pause condition is not shown here.</span>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Attempts</h2>
+      <div class="table-wrap"><table><thead><tr><th>Session / trial</th><th>Story</th><th>State</th></tr></thead>
+        <tbody id="list"></tbody></table></div>
+      <p id="listMsg" class="muted"></p>
+    </section>
+
+    <section class="card" id="work" hidden>
+      <h2 id="title"></h2>
+      <div id="players"></div>
+      <div class="row"><span class="muted">Position on the session clock:</span> <span id="clock" class="clock">–</span></div>
+      <div class="markers" id="markers"></div>
+      <p class="muted" style="margin:4px 0 10px">Times are saved on the session clock, from the player's position: use “Mark now” while listening, never type a time read from another player.</p>
+
+      <details id="transcriptBox" hidden style="margin:6px 0 12px">
+        <summary id="transcriptTitle" class="muted">Transcript</summary>
+        <p class="muted" style="margin:6px 0">A machine draft to help you find things in the recording. It is not a score and can be wrong: score what you hear.</p>
+        <div id="transcript"></div>
+      </details>
+
+      <div class="table-wrap"><table>
+        <thead><tr><th>#</th><th>Unit</th><th>Credited</th><th>Where it was said</th></tr></thead>
+        <tbody id="units"></tbody>
+      </table></div>
+
+      <label>Spoken 「以上です」 onset</label>
+      <div class="row"><span id="onset" class="t">none</span><button class="secondary" id="onsetMark">Mark now</button><button class="secondary" id="onsetClear">Clear</button></div>
+
+      <div id="adjFields" hidden>
+        <label for="outcome">Outcome</label>
+        <select id="outcome">
+          <option value="">choose…</option>
+          <option>COMPLETE</option><option>TIMEOUT</option><option>ABORTED</option><option>FAULT</option><option>UNSCORABLE</option>
+        </select>
+        <label for="deviations">Deviations (comma-separated names, e.g. post_completion_prompt)</label>
+        <input id="deviations" autocomplete="off">
+      </div>
+      <label for="note">Note</label>
+      <textarea id="note" rows="2"></textarea>
+      <div class="row" style="margin-top:12px"><button id="save">Save sheet</button><span id="saveMsg" class="muted"></span></div>
+      <p id="result" class="muted"></p>
+    </section>
+  </div>
+</main>
+<script type="module" src="./score.js"></script>
+</body>
+</html>

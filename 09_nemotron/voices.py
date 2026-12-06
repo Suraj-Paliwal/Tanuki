@@ -376,7 +376,7 @@ def verify_track(track: dict, x48: np.ndarray) -> dict:
 
 # Changes whenever processing changes the audio or the track; part of the
 # preview cache key, so an update never replays an old preview (R36-F05).
-PROCESSING_VERSION = f"2/{RATE}/{LOUDNESS_DBFS}/{PEAK_DBFS}"   # 2: phoneme-timed tracks
+PROCESSING_VERSION = f"3/{RATE}/{LOUDNESS_DBFS}/{PEAK_DBFS}"   # 2: phoneme-timed tracks; 3: mouth movement (LIPSYNC-002)
 SPEED_RANGE = (0.5, 1.5)
 
 

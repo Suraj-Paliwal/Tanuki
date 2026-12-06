@@ -52,7 +52,8 @@ class StoreError(Exception):
 
 
 def safe_id(value, what: str) -> str:
-    if not isinstance(value, str) or not SAFE_ID.match(value):
+    # fullmatch: "$" in match() also accepts a trailing newline (M5-003 R49 note).
+    if not isinstance(value, str) or not SAFE_ID.fullmatch(value):
         raise StoreError(f"invalid {what}")
     return value
 

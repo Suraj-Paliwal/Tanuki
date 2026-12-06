@@ -1,0 +1,244 @@
+// Scoring page (M5-003): listen to an attempt's recording and record, per story unit,
+// whether it was recalled and where it was said. The server (score_api.py) checks and
+// stores the sheet; scoring.py does every calculation. Times are taken from the player's
+// position and saved on the session's audio clock (file start + position), so a position
+// in a file is never stored as a time (M5-001 R45-F01, R46-F01).
+//
+// Entries are never thrown away by changing the scorer ID or the Adjudicate box: a form
+// holding entries keeps them, and saving stores them under the name now shown (R48-F01).
+import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing } from './score_core.js';
+
+const $ = (id) => document.getElementById(id);
+
+const fromHash = new URLSearchParams(location.hash.slice(1)).get('op');
+if (fromHash) { sessionStorage.setItem('opToken', fromHash); history.replaceState(null, '', location.pathname); }
+const OP = sessionStorage.getItem('opToken') || '';
+
+async function api(path, json) {
+  const res = await fetch(path, {
+    method: json ? 'POST' : 'GET', cache: 'no-store',
+    headers: { Authorization: `Bearer ${OP}`, ...(json ? { 'Content-Type': 'application/json' } : {}) },
+    body: json ? JSON.stringify(json) : undefined,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    let msg = text; try { msg = JSON.parse(text).error || text; } catch { /* plain text */ }
+    throw new Error(msg || `HTTP ${res.status}`);
+  }
+  return res;
+}
+const getJSON = async (path) => (await api(path)).json();
+const fmt = (t) => (t === null || t === undefined ? '–' : Number(t).toFixed(3));
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+let view = null;          // the open attempt
+let form = null;          // see score_core.formFrom
+let loadedFrom = null;    // the sheet name the form was loaded from, or null
+let savedState = null;    // the form as last loaded or saved: entries differing from it are unsaved
+const unsaved = () => form !== null && hasEntries(form) && JSON.stringify(form) !== savedState;
+let active = null;        // { audio, file } of the player last used
+const urls = [];
+
+$('scorer').value = sessionStorage.getItem('scorer') || '';
+$('scorer').addEventListener('change', () => { sessionStorage.setItem('scorer', $('scorer').value.trim()); nameChanged(); });
+$('adjudicate').addEventListener('change', () => { $('adjFields').hidden = !$('adjudicate').checked; nameChanged(); });
+
+function badge(text, cls = '') { return el('span', { className: `badge ${cls}`, textContent: text }); }
+
+function stateBadge(a) {
+  if (a.scored) return badge(`scored ${a.full_units}`, 'ok');
+  if (a.needs_review) return badge('needs review', 'bad');
+  if (a.outcome) return badge(a.outcome.toLowerCase(), 'warn');
+  if (a.scorers.length) return badge(`${a.scorers.length} sheet(s)`);
+  return badge('not scored');
+}
+
+async function loadList(select) {
+  try {
+    const { attempts, problems } = await getJSON('/api/op/score/attempts');
+    const body = $('list');
+    body.replaceChildren();
+    for (const a of attempts) {
+      // How it ended, whether the recording arrived whole, and the scoring state: separate (ui/ux.md 5).
+      const ended = badge((a.terminal ?? 'unfinished').toLowerCase(), a.terminal === 'FAULT' || a.terminal === 'ABORTED' ? 'warn' : '');
+      const upload = a.upload_ok ? badge('recording ok', 'ok') : badge('recording incomplete', 'bad');
+      const tr = el('tr', {}, el('td', { textContent: `${a.session_id} / ${a.trial_id} / ${a.attempt_id}` }),
+        el('td', { textContent: a.story_id ?? '' }), el('td', {}, ended, ' ', upload, ' ', stateBadge(a)));
+      tr.dataset.key = `${a.session_id}/${a.trial_id}/${a.attempt_id}`;
+      if (select === tr.dataset.key) tr.className = 'sel';
+      tr.addEventListener('click', () => open(a));
+      body.append(tr);
+    }
+    $('listMsg').textContent = attempts.length ? (problems.length ? `${problems.length} record(s) could not be read; see the export's problems.` : '')
+      : 'No recorded attempts in this data root.';
+  } catch (e) { $('listMsg').textContent = `Cannot list attempts: ${e.message}`; }
+}
+
+function fileAt(t) {
+  return view.files.find((f) => t >= f.start && t <= f.start + f.duration) ?? null;
+}
+
+function seek(t) {
+  const f = fileAt(t);
+  if (!f) { $('saveMsg').textContent = `${fmt(t)} is not in the recording`; return; }
+  const audio = document.querySelector(`audio[data-file="${f.index}"]`);
+  audio.currentTime = Math.max(0, t - f.start);
+  active = { audio, file: f };
+  showClock();
+}
+
+function now() { return active ? clockAt(active.file, active.audio.currentTime) : null; }
+function showClock() { $('clock').textContent = fmt(now()); }
+
+async function open(a) {
+  if (unsaved() && !confirm('Leave this attempt? Unsaved entries will be lost.')) return;
+  for (const u of urls.splice(0)) URL.revokeObjectURL(u);
+  active = null;
+  const q = `session_id=${encodeURIComponent(a.session_id)}&trial_id=${encodeURIComponent(a.trial_id)}&attempt_id=${encodeURIComponent(a.attempt_id)}`;
+  try { view = await getJSON(`/api/op/score/attempt?${q}`); } catch (e) { $('listMsg').textContent = e.message; return; }
+  view.q = q;
+  for (const tr of $('list').children) tr.className = tr.dataset.key === `${a.session_id}/${a.trial_id}/${a.attempt_id}` ? 'sel' : '';
+  $('work').hidden = false;
+  $('title').textContent = `${view.session_id} / ${view.trial_id} / ${view.attempt_id} · story ${view.story_id ?? '?'}`;
+  const players = $('players');
+  players.replaceChildren();
+  if (!view.files.length) players.append(el('p', { className: 'muted', textContent: 'This attempt has no recording file.' }));
+  if (view.recording_continuous === false) players.append(el('p', { className: 'muted', textContent: 'The recording has gaps: one player per continuous part.' }));
+  if (view.upload_complete === false) players.append(el('p', { className: 'muted', textContent: 'The upload is incomplete: some audio never reached the server.' }));
+  for (const f of view.files) {
+    const audio = el('audio', { controls: true, preload: 'metadata' });
+    audio.dataset.file = f.index;
+    for (const ev of ['play', 'seeked', 'timeupdate']) audio.addEventListener(ev, () => { active = { audio, file: f }; showClock(); });
+    players.append(el('div', { className: 'muted', textContent: `Part ${f.index + 1}: session clock ${fmt(f.start)} to ${fmt(f.start + f.duration)}` }), audio);
+    api(`/api/op/score/audio?${view.q}&file=${f.index}`).then((r) => r.blob()).then((b) => {
+      const u = URL.createObjectURL(b); urls.push(u); audio.src = u;
+    }).catch((e) => players.append(el('p', { className: 'muted', textContent: `Audio part ${f.index + 1}: ${e.message}` })));
+  }
+  const m = view.markers;
+  const markers = $('markers');
+  markers.replaceChildren();
+  for (const [label, t] of [['Recall start', m.recall_zero], ['Encouragement', m.encouragement_audible_start],
+    ['Completion mark (researcher)', m.completion_mark_at], [`End: ${m.terminal ?? '?'}`, m.terminal_at]]) {
+    if (t === null || t === undefined) continue;
+    markers.append(el('button', { className: 'secondary', textContent: `${label} ${fmt(t)}`, onclick: () => seek(t) }));
+  }
+  if (m.no_speech) markers.append(badge('no speech detected before the cap', 'warn'));
+  const tx = view.transcript;
+  $('transcriptBox').hidden = !tx;
+  if (tx) {
+    $('transcriptTitle').textContent = `Transcript (${tx.status === 'machine-draft' ? 'machine draft' : tx.status}, ${tx.segments.length} line(s))`;
+    $('transcript').replaceChildren(...tx.segments.map((sg) => el('div', {},
+      el('a', { href: '#', className: 't', textContent: fmt(sg.start), onclick: (e) => { e.preventDefault(); seek(sg.start); } }),
+      ' ', el('span', { textContent: sg.text }))));
+  }
+  form = null;
+  nameChanged();
+}
+
+function sheetName() { return $('adjudicate').checked ? 'adjudicated' : $('scorer').value.trim(); }
+
+/** The scorer ID or the Adjudicate box changed (or an attempt opened). A form holding entries
+ *  is kept; an empty one loads the saved sheet for the new name. An adjudicator with no
+ *  adjudicated sheet yet starts from their own scorer sheet, if they saved one. */
+function nameChanged() {
+  if (!view) return;
+  const name = sheetName();
+  const d = onNameChange({ form, savedState, sheets: view.sheets, name, scorer: $('scorer').value.trim() });
+  if (d.action === 'keep') {
+    // The message says what Save will do (R50-F01).
+    const ask = replacing({ name, loadedFrom, versions: view.sheet_versions }).ask;
+    $('saveMsg').textContent = `Your unsaved entries are kept and will be saved as "${name || '?'}".`
+      + (ask ? ` A saved sheet "${name}" exists: you will be asked before it is replaced.` : '');
+    return;
+  }
+  const source = d.source;
+  form = formFrom(source ? view.sheets[source] : null);
+  // Only a sheet loaded under its own name counts as opened here: an adjudicator who started
+  // from their scorer sheet has not opened it for replacing (R50-F01).
+  loadedFrom = source === name ? source : null;
+  savedState = source === name ? JSON.stringify(form) : null;
+  $('saveMsg').textContent = source === name ? `Loaded the saved sheet "${name}".`
+    : source ? `Started from your sheet "${source}": the adjudicated sheet must hold every final decision.` : '';
+  $('result').textContent = '';
+  render();
+}
+
+function render() {
+  const body = $('units');
+  body.replaceChildren();
+  view.units.forEach((text, i) => {
+    const box = el('input', { type: 'checkbox', checked: form.credited[i] });
+    box.style.width = 'auto';
+    box.addEventListener('change', () => { form.credited[i] = box.checked; });
+    const times = el('div', { className: 'times' });
+    for (const t of form.evidence[i]) {
+      times.append(el('span', { className: 't' },
+        el('a', { href: '#', textContent: fmt(t), onclick: (e) => { e.preventDefault(); seek(t); } }),
+        el('button', { textContent: '×', title: 'remove', onclick: () => { form.evidence[i] = form.evidence[i].filter((x) => x !== t); render(); } })));
+    }
+    const mark = el('button', { className: 'secondary', textContent: 'Mark now', onclick: () => {
+      const t = now();
+      if (t === null) { $('saveMsg').textContent = 'Play the recording first.'; return; }
+      form.evidence[i] = [...new Set([...form.evidence[i], t])].sort((a, b) => a - b);
+      form.credited[i] = true;
+      render();
+    } });
+    body.append(el('tr', {}, el('td', { textContent: String(i + 1) }), el('td', { textContent: text }),
+      el('td', {}, box), el('td', {}, times, mark)));
+  });
+  $('onset').textContent = form.onset === null ? 'none' : fmt(form.onset);
+  $('note').value = form.note;
+  $('outcome').value = form.outcome;
+  $('deviations').value = form.deviations.join(', ');
+}
+
+$('note').addEventListener('input', () => { if (form) form.note = $('note').value; });
+$('outcome').addEventListener('change', () => { if (form) form.outcome = $('outcome').value; });
+$('deviations').addEventListener('input', () => {
+  if (form) form.deviations = $('deviations').value.split(',').map((s) => s.trim()).filter(Boolean);
+});
+$('onsetMark').addEventListener('click', () => {
+  const t = now();
+  if (t === null) { $('saveMsg').textContent = 'Play the recording first.'; return; }
+  form.onset = t; render();
+});
+$('onsetClear').addEventListener('click', () => { form.onset = null; render(); });
+
+$('save').addEventListener('click', async () => {
+  const name = sheetName();
+  const scorer = $('scorer').value.trim();
+  if (!scorer) { $('saveMsg').textContent = 'Enter your scorer ID first.'; return; }
+  const sheet = buildSheet(form, { scorer, adjudicate: $('adjudicate').checked, storyId: view.story_id, timeBasis: view.time_basis });
+  const rep = replacing({ name, loadedFrom, versions: view.sheet_versions });
+  if (rep.ask) {
+    const old = view.sheets[name];
+    const n = (old?.units ?? []).filter((u) => u.credited).length;
+    if (!confirm(`A saved sheet "${name}" already exists (${n} unit(s) credited) and is not the one shown here. `
+      + 'Replace it with these entries? The old one is kept in the history.')) {
+      $('saveMsg').textContent = 'Not saved.';
+      return;
+    }
+  }
+  $('save').disabled = true;
+  try {
+    const r = await (await api('/api/op/score/sheet', { session_id: view.session_id, trial_id: view.trial_id,
+      attempt_id: view.attempt_id, name, sheet, replaces: rep.replaces })).json();
+    view.sheets[name] = sheet;
+    view.sheet_versions[name] = r.version;
+    loadedFrom = name;
+    savedState = JSON.stringify(form);
+    $('saveMsg').textContent = `Saved ${r.saved}.`;
+    const lines = [r.outcome ? `Outcome ${r.outcome}: ${r.scored ? `${r.full_units} units (initial ${r.initial_units ?? '–'}, after the encouragement ${r.after_response_units ?? 'n/a'})` : r.needs_review ? 'needs review' : 'not scored'}` : 'Independent sheet saved; no adjudication yet.'];
+    if (r.problems.length) lines.push(...r.problems.map((p) => `• ${p}`));
+    $('result').textContent = lines.join('\n');
+    loadList(`${view.session_id}/${view.trial_id}/${view.attempt_id}`);
+  } catch (e) {
+    $('saveMsg').textContent = `Not saved: ${e.message}`;
+  } finally { $('save').disabled = false; }
+});
+
+// Closing or reloading the tab with unsaved entries asks first (R49 note).
+window.addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
+
+if (!OP) $('listMsg').textContent = 'Open this page from the link the server prints (it carries the operator credential).';
+else loadList();

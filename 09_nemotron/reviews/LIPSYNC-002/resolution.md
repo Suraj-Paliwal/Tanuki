@@ -24,3 +24,18 @@ Snapshot after the fixes, for the round-2 check of F01:
 | `validation/mouth_live.md` | `ae1f300d14f2eb9253ee7ea8d022b52097911f121772b2f9fcc98ebdb3e934f8` |
 
 Tests: 325 Python and 167 JavaScript pass. `node tools/check_mouth_inside.mjs`: PASS.
+
+## Round 2 (R44: PASS_FOR_SCOPE for R43-F01, 2 Minor)
+
+| Finding | Severity | Resolution |
+|---|---|---|
+| LIPSYNC-002-R44-F01: the check measured against the helper mesh itself, so it could not see leaks caused by the polygon offset; it had no bound for missing inside | Minor | Fixed. The reference is now a copy of the head drawing its own gap faces green and the rest black, with no offset. The check also counts open mouth without the inside ("missing"). The limit is 12 px in the 3.2× close-up, about 1 px at the iPad's framing; R44 found up to 11 px at small head turns. PASS on all 54 poses. Both reverts fail it: the larger offset (−4/−16, 51 px) and `depthTest: false` (45 poses). |
+| LIPSYNC-002-R44-F02: the model's hairline line shows through a front tooth at full あ and お, not only at う | Minor | The record is corrected. Merging the helper's duplicated vertices did not remove the line, so it comes from the model's own mesh; it is about 1 px wide. It is left as a known artefact, for the iPad look. |
+
+**LIPSYNC-002 is complete.** Tests: 325 Python and 167 JavaScript pass; `node tools/check_mouth_inside.mjs` PASS.
+
+| Path (changed in round 2) | SHA-256 |
+|---|---|
+| `tools/check_mouth_inside.mjs` | `154ba0ede816b9e95b41f12689c10d73520e7e71ca1431bfe3dcf34d33bb879f` |
+| `tools/check_mouth_inside.html` | `9afe5c24b28cbba97c5c375d7e3eb8f4fe63fc163287f8c32dbfd9993eb16694` |
+| `validation/mouth_live.md` | `9d21fcafcb3c062285504399b2e7d644d9b50dba48790e9ef712f3c73e689e0b` |

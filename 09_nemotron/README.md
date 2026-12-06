@@ -25,14 +25,20 @@ Python 3.13 with `pip install -r requirements.txt` (numpy, sounddevice, scipy, s
 Node 24. From this folder:
 
 ```text
-python -m unittest discover -s tests -p "test_*.py"   # 325 tests, no devices
-node --test tests/*.mjs                               # 167 tests: avatar clock, iPad bench, speech detector, trial controller, runner, Tanuki
+python -m unittest discover -s tests -p "test_*.py"   # 407 tests, no devices
+node --test tests/*.mjs                               # 175 tests: avatar clock, iPad bench, speech detector, trial controller, runner, Tanuki
 python tools/make_dev_stimuli.py                      # synthetic tones for development (never for participants)
 python tools/experiment_server.py --data-root <dir outside the repo> --dev-stimuli   # experiment pages (M3, M4)
 blender -b ../Boy/Suraj_Tanuki.blend --python tools/export_boy_model.py  # Boy's Tanuki -> model/boy/ (not in Git)
 python tools/voice_lab.py                             # Voice Preview: audition voices on the iPad, render the 12 study clips (M2)
 python tools/check_lipsync_timing.py                  # how well the mouth finds the vowels, on Nemo clips with known timing (Nemo running)
 node tools/check_mouth_inside.mjs                     # Boy's teeth stay inside his lips: 54 poses, headless and muted
+# scoring page: .../experiment/score.html#op=... (printed by experiment_server.py); sheets checked by scoring.py
+python tools/install_whisper.py                      # whisper.cpp b5454 + large-v3-turbo q8_0 into runtime/whisper/ (SHA-256 checked)
+python transcribe.py --data-root <dir>               # draft transcripts on the audio clock, for the scoring page (never a score)
+python tools/export_results.py --data-root <dir>      # scores -> attempts, planned trials, participant means, paired differences (M5)
+python tools/check_reference_cuts.py --data-root <dir> # offline reference cuts agree with the iPad controller (commitments and a ledger replay)
+node tools/make_reference_parity.mjs                  # regenerate the reference-cut parity fixture from trial.js
 python tools/install_voices.py --nemo                 # install the audition voices and VOICEVOX Nemo (SETUP.md)
 python tools/experiment_server.py --data-root <dir>   # plays stimuli/study/ (the rendered set); no voice engine needed
 python tools/fetch_vad_assets.py                      # pinned speech-detector files into vendor/ (needs internet once)

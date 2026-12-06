@@ -48,6 +48,14 @@
   .controls button { padding: 16px; font-size: 16px; border-radius: 12px; }
   #markBtn { background: var(--mark); }
   #stopBtn { background: var(--stop); }
+  button.secondary { background: var(--soft); color: var(--fg); border: 1px solid var(--line); }
+  #breakBtn.on { background: var(--amber-soft); color: var(--amber); }
+  .rating { border-top: 1px solid var(--line); padding: 10px 0; }
+  .rating .q { margin: 6px 0 2px; font-size: 14px; }
+  .scale { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .scale label { display: inline-flex; gap: 4px; align-items: center; margin: 0; font-size: 14px; color: var(--fg); }
+  .scale input { width: auto; }
+  .placeholder-warn { background: var(--amber-soft); color: var(--amber); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
   #actMsg { min-height: 1.5em; }
   .now { font-size: 14px; margin: 4px 0 12px; }
 
@@ -118,7 +126,17 @@
       <div class="controls">
         <button id="markBtn" disabled>Completion mark 「以上です」</button>
         <button id="stopBtn" disabled>Stop trial</button>
+        <label for="stopReason" style="margin:0">Reason for a stop</label>
+        <select id="stopReason">
+          <option value="researcher">Researcher stop</option>
+          <option value="rest">Participant asked for a rest</option>
+          <option value="withdrawal">Participant withdrew</option>
+          <option value="distress">Signs of distress</option>
+          <option value="other">Other</option>
+        </select>
+        <button id="breakBtn" class="secondary" disabled>Start break</button>
       </div>
+      <p class="muted" style="margin:6px 0 0">A break is between trials only: the iPad shows a rest screen and nothing records. A rest request during a trial is a Stop; the trial is never paused.</p>
       <p id="actMsg" class="muted"></p>
     </section>
     <div class="stack">
@@ -126,6 +144,11 @@
         <h2>Trials</h2>
         <div class="table-wrap"><table><thead><tr><th>Trial</th><th>Condition</th><th>Status</th><th>Recording</th><th></th></tr></thead>
           <tbody id="trials"></tbody></table></div>
+      </section>
+      <section class="card" id="ratingsCard" hidden>
+        <h2>Ratings after each trial</h2>
+        <p id="ratingsStatus" class="muted" style="margin-top:0"></p>
+        <div id="ratings"></div>
       </section>
       <section class="card">
         <h2>Notes</h2>

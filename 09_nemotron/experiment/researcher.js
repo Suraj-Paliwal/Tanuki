@@ -36,11 +36,11 @@ let state = null;
 
 /** One action at a time: buttons stay disabled until the server answers
  * (no double clicks, goal.md section 9). */
-async function act(kind, trialId) {
+async function act(kind, trialId, reason) {
   if (busy) return;
   busy = true; render();
   try {
-    const a = await api('/api/op/action', { session_id: sid, kind, trial_id: trialId });
+    const a = await api('/api/op/action', { session_id: sid, kind, trial_id: trialId, reason });
     $('actMsg').textContent = `${kind} sent (action ${a.id})`;
   } catch (e) {
     $('actMsg').textContent = `${kind} refused: ${e.message}`;
@@ -75,6 +75,17 @@ function render() {
     : state.claimed ? 'No trial running. Start the next trial from the list.' : 'Open the iPad link on the participant iPad.';
   $('markBtn').disabled = busy || !active;
   $('stopBtn').disabled = busy || !active;
+  // Breaks are between trials only; Start is disabled during a break.
+  $('breakBtn').disabled = busy || !!active || !state.claimed || (state.on_break && !state.break_confirmed);
+  $('breakBtn').textContent = state.on_break ? 'End break' : 'Start break';
+  $('breakBtn').classList.toggle('on', state.on_break);
+  if (state.on_break && !active) {
+    $('ipadState').textContent = state.break_confirmed
+      ? 'On a break: the iPad shows the rest screen and its microphone is off.'
+      : 'Starting the break: waiting for the iPad to close its microphone…';
+  } else if (!active && state.claimed && !state.ipad_ready && state.actions > 0) {
+    $('ipadState').textContent = 'On the iPad, tap "Turn on microphone and sound" before the next trial (this turns the microphone on).';
+  }
   const tb = $('trials');
   tb.textContent = '';
   for (const t of state.plan) {
@@ -103,12 +114,16 @@ function render() {
     if (!done && !running) {
       const b = document.createElement('button');
       b.textContent = 'Start';
-      b.disabled = busy || !!active || !state.claimed || !state.ipad_ready;
+      b.disabled = busy || !!active || !state.claimed || !state.ipad_ready || state.on_break;
       b.onclick = () => act('start_trial', t.trial_id);
       td.append(b);
     }
     tr.append(td); tb.append(tr);
   }
+  // Refresh the ratings when an attempt is saved on the server (its record exists only then), not
+  // just when it ends (R53-F01).
+  const doneKey = [...Object.values(state.done).map((d) => d.attempt_id), ...Object.keys(state.uploads)].join(',');
+  if (doneKey !== ratingsKey) { ratingsKey = doneKey; loadRatings(); }
   $('notes').textContent = '';
   if (!state.notes.length) { const li = document.createElement('li'); li.textContent = 'None.'; $('notes').append(li); }
   for (const n of state.notes) { const li = document.createElement('li'); li.textContent = n; $('notes').append(li); }
@@ -130,7 +145,80 @@ async function watch() {
 }
 
 $('markBtn').onclick = () => act('completion_mark');
-$('stopBtn').onclick = () => act('stop');
+$('stopBtn').onclick = async () => {
+  const reason = $('stopReason').value;
+  $('stopReason').value = 'researcher';        // never carried over to the next Stop (R53-F04)
+  await act('stop', undefined, reason);
+};
+$('breakBtn').onclick = () => act(state?.on_break ? 'break_end' : 'break_start');
+
+// --- ratings (goal.md 3: two five-point ratings after each trial) ----------------------------
+// Asked aloud after the trial; typed here. "Skipped" (asked, not answered) and "n/a" (no
+// encouragement played: the interruption question does not apply) are never numbers.
+let ratingsKey = null;
+const ratingDrafts = new Map();          // attempt key -> { values, note } not yet saved
+
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+
+async function loadRatings() {
+  if (!sid) return;
+  let r;
+  try { r = await api(`/api/op/ratings?session_id=${encodeURIComponent(sid)}`); } catch (e) { $('ratingsStatus').textContent = `Ratings: ${e.message}`; return; }
+  $('ratingsCard').hidden = r.attempts.length === 0;
+  $('ratingsStatus').replaceChildren(r.status === 'placeholder'
+    ? el('span', { className: 'placeholder-warn', textContent: `Placeholder question wording (${r.version}): not approved for participants. The researcher supplies the final wording in config/ratings.json.` })
+    : `Questions ${r.version}.`);
+  const box = $('ratings');
+  box.replaceChildren();
+  for (const a of r.attempts) box.append(ratingForm(a, r.questions));
+}
+
+function ratingForm(a, questions) {
+  const key = `${a.trial_id}/${a.attempt_id}`;
+  const saved = a.rating?.values ?? null;
+  const draft = ratingDrafts.get(key) ?? { values: { ...(saved ?? {}) }, note: a.rating?.note ?? '' };
+  ratingDrafts.set(key, draft);
+  const wrap = el('div', { className: 'rating' },
+    el('div', {}, el('strong', { textContent: `${a.trial_id} (${a.attempt_id})` }), ' ',
+      badge(a.terminal ?? 'ended', a.terminal === 'FAULT' ? 'fault' : 'done'), ' ',
+      saved ? badge('rated', 'done') : badge('not rated', 'warn')));
+  for (const q of questions) {
+    // encouragement_played: true, false, or null when the record cannot tell (recovered attempt).
+    const unknown = q.applies !== 'always' && a.encouragement_played === null;
+    const applies = q.applies === 'always' || a.encouragement_played !== false;
+    if (!applies) draft.values[q.id] = 'n/a';
+    wrap.append(el('p', { className: 'q', textContent: `${q.label_ja}  ${q.label_en}` }));
+    const scale = el('div', { className: 'scale' });
+    const choices = applies ? [1, 2, 3, 4, 5, 'skipped', ...(unknown ? ['n/a'] : [])] : ['n/a'];
+    if (unknown) wrap.append(el('p', { className: 'muted', textContent: 'The record cannot tell whether the encouragement played (recovered attempt): choose n/a if it did not.' }));
+    for (const c of choices) {
+      const id = `r-${key}-${q.id}-${c}`.replace(/[^A-Za-z0-9_-]/g, '_');
+      const input = el('input', { type: 'radio', name: `r-${key}-${q.id}`, id, checked: draft.values[q.id] === c, disabled: !applies });
+      input.onchange = () => { draft.values[q.id] = c; };
+      const text = typeof c === 'number' ? `${c}${q.anchors_ja?.[c - 1] ? ` ${q.anchors_ja[c - 1]}` : ''}`
+        : c === 'skipped' ? 'skipped (asked, not answered)' : unknown ? 'n/a' : 'n/a: no encouragement played';
+      scale.append(el('label', { htmlFor: id }, input, text));
+    }
+    wrap.append(scale);
+  }
+  const note = el('input', { value: draft.note, placeholder: 'Note (optional)' });
+  note.oninput = () => { draft.note = note.value; };
+  const msg = el('span', { className: 'muted' });
+  const save = el('button', { textContent: saved ? 'Save changes' : 'Save rating' });
+  save.onclick = async () => {
+    if (!questions.every((q) => draft.values[q.id] !== undefined)) { msg.textContent = 'Answer both, or mark them skipped.'; return; }
+    save.disabled = true;
+    try {
+      await api('/api/op/rating', { session_id: sid, trial_id: a.trial_id, attempt_id: a.attempt_id,
+        values: draft.values, note: draft.note, replaces: a.rating_version });
+      ratingDrafts.delete(key);
+      msg.textContent = 'Saved.';
+      loadRatings();
+    } catch (e) { msg.textContent = `Not saved: ${e.message}`; save.disabled = false; }
+  };
+  wrap.append(el('div', { style: 'display:flex; gap:8px; align-items:center; margin-top:6px' }, note, save, msg));
+  return wrap;
+}
 $('createBtn').onclick = async () => {
   $('createBtn').disabled = true;
   try {

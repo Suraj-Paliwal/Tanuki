@@ -50,11 +50,16 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import bench_server as bs  # noqa: E402
 from session_store import SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES  # noqa: E402
+import score_api  # noqa: E402
+import ratings  # noqa: E402
 
 MAX_JSON = 4 * 1024 * 1024
 POLL_S = 15.0
 CLAIM_STALE_S = 5.0
-ACTIONS = ("start_trial", "completion_mark", "stop")
+ACTIONS = ("start_trial", "completion_mark", "stop", "break_start", "break_end")
+# Why a trial was stopped (goal.md 6 priority 1; ui/ux.md 7). A rest request during recall stops
+# the attempt; it is never paused and resumed.
+STOP_REASONS = ("researcher", "rest", "withdrawal", "distress", "other")
 TRIAL_TYPES = ("dialogue", "reference")
 # The Tanuki the participant sees (src/experiment/avatar.js), chosen when the
 # session is created and fixed for it, so every condition looks the same.
@@ -75,6 +80,9 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/experiment/ipad.js": (exp / "ipad.js", js),
         "/experiment/researcher.html": (exp / "researcher.html", html),
         "/experiment/researcher.js": (exp / "researcher.js", js),
+        "/experiment/score.html": (exp / "score.html", html),
+        "/experiment/score.js": (exp / "score.js", js),
+        "/experiment/score_core.js": (exp / "score_core.js", js),
         "/experiment/capture-processor.js": (root / "tools" / "ipad_bench" / "capture-processor.js", js),
         "/src/bench/vad_core.js": (root / "src" / "bench" / "vad_core.js", js),
         "/src/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
@@ -186,7 +194,7 @@ class Relay:
             self.sessions[session_id] = {"actions": [], "claim": None, "last_seen": None,
                                          "polls": 0, "poll_started": None, "ipad_ready": False,
                                          "active": None, "done": {}, "attempts": 0,
-                                         "uploads": {}, "notes": []}
+                                         "uploads": {}, "notes": [], "on_break": None}
             self.caps[digest] = session_id
             self._bump()
         return {"session_id": session_id, "ipad_capability": cap}
@@ -208,15 +216,31 @@ class Relay:
 
     # --- operator ------------------------------------------------------------
 
-    def action(self, session_id: str, kind: str, trial_id: str | None = None) -> dict:
+    def action(self, session_id: str, kind: str, trial_id: str | None = None, reason: str | None = None) -> dict:
         if kind not in ACTIONS:
             raise StoreError("unknown action")
+        if kind == "stop" and reason is not None and reason not in STOP_REASONS:
+            raise StoreError(f"stop reason must be one of {', '.join(STOP_REASONS)}")
         with self.cond:
             rt = self.rt(session_id)
             plan = {t["trial_id"]: t for t in self.store.session(session_id)["plan"]}
             if rt["claim"] is None:
                 raise StoreError("no iPad is controlling this session", 409)
-            if kind == "start_trial":
+            if kind in ("break_start", "break_end"):
+                # Breaks are between trials only (ui/ux.md 7): a rest request during a trial is a Stop.
+                if rt["active"] is not None:
+                    raise StoreError("a trial is active: stop it first (a trial is never paused)", 409)
+                if kind == "break_start" and rt["on_break"] is not None:
+                    raise StoreError("already on a break", 409)
+                if kind == "break_end" and rt["on_break"] is None:
+                    raise StoreError("not on a break", 409)
+                if kind == "break_end" and not rt["on_break"]["confirmed"]:
+                    # The iPad is still closing capture; ending now could leave it stuck (R54-F01).
+                    raise StoreError("the iPad has not yet confirmed the break (microphone closing): wait a moment", 409)
+                payload = {}
+            elif kind == "start_trial":
+                if rt["on_break"] is not None:
+                    raise StoreError("on a break: end the break first", 409)
                 if not rt["ipad_ready"]:
                     raise StoreError("the iPad has not enabled audio yet", 409)
                 if rt["active"] is not None:
@@ -234,7 +258,16 @@ class Relay:
                 if rt["active"] is None:
                     raise StoreError("no active trial", 409)
                 payload = {"trial_id": rt["active"]["trial_id"], "attempt_id": rt["active"]["attempt_id"]}
+                if kind == "stop":
+                    payload["reason"] = reason or "researcher"
             act = {"id": len(rt["actions"]) + 1, "kind": kind, **payload}
+            if kind == "break_start":
+                # Not confirmed until the iPad reports it closed capture (R53-F02, F03); the iPad
+                # must enable audio again after the break, so it is not ready until then.
+                rt["on_break"] = {"since_action": act["id"], "since": self.clock(), "confirmed": False}
+                rt["ipad_ready"] = False
+            elif kind == "break_end":
+                rt["on_break"] = None
             rt["actions"].append(act)
             self.store.append_event(session_id, {"kind": "operator_action", "action": act})
             self._bump()
@@ -249,6 +282,8 @@ class Relay:
                 "claimed": rt["claim"] is not None, "ipad_ready": rt["ipad_ready"],
                 "ipad_silent_s": None if last is None else round(self.clock() - last, 1),
                 "active": rt["active"], "done": rt["done"], "uploads": rt["uploads"],
+                "on_break": rt["on_break"] is not None,
+                "break_confirmed": bool(rt["on_break"] and rt["on_break"]["confirmed"]),
                 "notes": rt["notes"][-20:], "actions": len(rt["actions"])}
 
     def wait(self, after: int, timeout: float = POLL_S) -> int:
@@ -280,8 +315,14 @@ class Relay:
             rt["claim"] = instance
             rt["last_seen"] = now
             rt["ipad_ready"] = False        # the new page must enable audio again
+            if rt["on_break"]:
+                rt["on_break"]["confirmed"] = False      # the new page confirms it shows the break
             self._bump()
-            return {"claimed": True, "after": len(rt["actions"])}
+            # The break state comes with the claim, so a page reloaded around a break cannot miss
+            # one started between its session read and its claim (R54-F02).
+            brk = rt["on_break"]
+            return {"claimed": True, "after": len(rt["actions"]), "on_break": brk is not None,
+                    "break_action": brk["since_action"] if brk else None}
 
     def _check_claim(self, rt: dict, instance: str, *, touch: bool = True):
         if rt["claim"] != instance:
@@ -318,7 +359,8 @@ class Relay:
             self._check_claim(rt, instance)
             rec = {"kind": "ipad_event", "event": event}
             expects = {"trial_started": "start_trial", "completion_applied": "completion_mark",
-                       "stop_applied": "stop"}.get(event["kind"])
+                       "stop_applied": "stop", "break_shown": "break_start",
+                       "break_ended": "break_end"}.get(event["kind"])
             if expects:
                 aid = event.get("action_id")
                 match = next((a for a in rt["actions"] if a["id"] == aid), None)
@@ -332,7 +374,11 @@ class Relay:
                 rt["done"][a["trial_id"]] = {"attempt_id": a["attempt_id"], "reason": event.get("reason"),
                                              "by": "ipad"}
                 rt["active"] = None
-            if event["kind"] == "audio_enabled":
+            if event["kind"] == "break_shown" and rt["on_break"] and not rec.get("unmatched") \
+                    and event.get("capture_closed") is True \
+                    and event.get("action_id") == rt["on_break"]["since_action"]:     # this break only (R54-F01)
+                rt["on_break"]["confirmed"] = True
+            if event["kind"] == "audio_enabled" and rt["on_break"] is None:
                 rt["ipad_ready"] = True
             if event["kind"] == "enable_failed":
                 rt["ipad_ready"] = False
@@ -482,12 +528,31 @@ class Handler(BaseHTTPRequestHandler):
                                         "stimuli": {"kind": stim.get("kind"), "voice": stim.get("voice"),
                                                     "clips": len(stim.get("clips", {})),
                                                     "problems": self.cfg["stimuli_problems"]}})
+            if url.path == "/api/op/ratings":
+                if not self._operator():
+                    return self._send(403, b"operator credential required")
+                return self._json(200, ratings.attempts(self.cfg["store"], safe_id(q.get("session_id"), "session id")))
+            if url.path.startswith("/api/op/score/"):
+                # The scoring workspace (score_api.py): recordings and sheets, operator only.
+                if not self._operator():
+                    return self._send(403, b"operator credential required")
+                store = self.cfg["store"]
+                if url.path == "/api/op/score/attempts":
+                    return self._json(200, score_api.list_attempts(store))
+                ids = (q.get("session_id"), q.get("trial_id"), q.get("attempt_id"))
+                if url.path == "/api/op/score/attempt":
+                    return self._json(200, score_api.attempt_view(store, *ids))
+                if url.path == "/api/op/score/audio":
+                    return self._send(200, score_api.audio_pcm16(store, *ids, int(q.get("file", "0"))), "audio/wav")
+                return self._send(404, b"not found")
             if url.path == "/api/ipad/session":
                 sid = self._ipad_session()
                 if sid is None:
                     return self._send(403, b"iPad capability required")
                 rec = self.cfg["store"].session(sid)
+                brk = relay.rt(sid)["on_break"] if sid in relay.sessions else None
                 return self._json(200, {"session_id": sid, "plan": rec["plan"], "plan_kind": rec["plan_kind"],
+                                        "on_break": brk is not None, "break_action": brk["since_action"] if brk else None,
                                         "stimuli": rec.get("stimuli"),
                                         "avatar": rec.get("avatar", DEFAULT_AVATAR)})
             if url.path == "/api/ipad/actions":
@@ -584,9 +649,20 @@ class Handler(BaseHTTPRequestHandler):
                     out["ipad_url"] = f"{self.cfg['base']}/experiment/ipad.html#cap={out['ipad_capability']}"
                     out["ipad_qr"] = ipad_qr(out["ipad_url"])
                     return self._json(200, out)
+                if url.path == "/api/op/rating":
+                    return self._json(200, ratings.save(
+                        self.cfg["store"], safe_id(data.get("session_id"), "session id"), data.get("trial_id"),
+                        data.get("attempt_id"), data.get("values"), data.get("note", ""), data.get("replaces")))
+                if url.path == "/api/op/score/sheet":
+                    name = data.get("name")
+                    if not isinstance(name, str) or not isinstance(data.get("sheet"), dict):
+                        return self._send(400, b"name and sheet required")
+                    return self._json(200, score_api.save_sheet(
+                        self.cfg["store"], data.get("session_id"), data.get("trial_id"), data.get("attempt_id"),
+                        name, data["sheet"], data.get("replaces")))
                 if url.path == "/api/op/action":
                     act = relay.action(safe_id(data.get("session_id"), "session id"), data.get("kind"),
-                                       data.get("trial_id"))
+                                       data.get("trial_id"), data.get("reason"))
                     return self._json(200, act)
                 return self._send(404, b"not found")
             if url.path.startswith("/api/ipad/"):
@@ -749,6 +825,7 @@ def main(argv=None) -> int:
     cfg = httpd.RequestHandlerClass.cfg
     print(f"researcher page: https://{ip}:{args.port}/experiment/researcher.html#op={op}")
     print("  (the #op part is the operator credential: do not show it to the participant)")
+    print(f"scoring page:    https://{ip}:{args.port}/experiment/score.html#op={op}")
     for p in cfg["vendor_problems"]:
         print(f"not served: {p}")
     print(f"Tanuki models available: {', '.join(cfg['avatars']) or 'none'}")
