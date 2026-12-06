@@ -46,7 +46,7 @@ Updated: 2026-12-04 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **582 tests pass** (2026-12-06, UI-001 after R53): 407 Python and 175 JavaScript. At M5-002: 538 (370 and 168). At LIPSYNC-002: 492 (325 and 167). At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+- **584 tests pass** (2026-12-06, after the iPad run changes): 408 Python and 176 JavaScript. At M5-002: 538 (370 and 168). At LIPSYNC-002: 492 (325 and 167). At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
   34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
   and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
   speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
@@ -178,6 +178,15 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+0000000. **iPad run, 2026-12-06 (DEV-05 and the Voice Preview; `validation/mouth_live.md`, `validation/ui_break_ipad.md`).**
+   - **Boy's mouth:** the tongue looks good; the 3D teeth did not, and were removed (tongue only). Voices and lip sync now seem normal.
+   - **Pace:** the researcher judged morioki best at 0.9×. `tools/match_speaking_rate.py` matched every voice's speaking rate to it, within ±3%, and wrote `config/voice_speeds.json`, which the Voice Preview reads as default speeds.
+   - **Break and ratings:** the t1 rating form appeared without a reload; the iPad confirmed it closed capture with no fault; re-enable worked; t2 recorded.
+   - **Still to see on the iPad:**
+     - a reload *during* a break (the reload happened after End break);
+     - the microphone indicators going off;
+     - several breaks in one session;
+     - whether the matched speeds sound equally paced.
 000000. **Scoring and results export (2026-12-05, `M5-001`).**
    - The iPad looks for LIPSYNC-001/002 are deferred by the researcher (Voice Preview with Boy's model; no microphone).
    - `scoring.py`:

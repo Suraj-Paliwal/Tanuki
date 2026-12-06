@@ -157,3 +157,33 @@ Figures are shape agreement, median per voice (range over the three voices), the
 - The GPU cost on the iPad.
 - Any live-speech pipeline: none is built.
 - The recogniser's accuracy on AivisSpeech voices.
+
+## iPad look, 2026-12-06 (DEV-05 day; Voice Preview with Boy's model)
+
+The researcher listened to morioki, fumifumi, まお · おちつき 0.90× and 女声3 (recall instruction and encouragement).
+- **Tongue:** "looks good".
+- **3D teeth:** still not good. They were removed: `inside.teeth` and `gum` are null, and only the tongue and the shaded back wall stay. `addMouthInside` still draws teeth when given colours (test: `teeth and gums are drawn only when given colours`). `node tools/check_mouth_inside.mjs`: PASS, 54 poses, nothing over the lips.
+- **Voices and lip sync:** they now seem normal.
+- **Pace:** the researcher judged morioki best at 0.9×, and asked for the others to be matched.
+
+## Speaking-rate matching (`tools/match_speaking_rate.py --write`)
+
+- **Reference:** morioki ノーマル at 0.9×, 8.45 morae per second of speaking time. That is the articulation rate on the two fixed scripts, with pauses of 0.2 s or more left out.
+- **Method:** each installed voice/style was measured at 1.0×. The speed giving the reference rate was computed, measured again, refined once, and rounded to 0.05.
+- **Result:** every voice falls within 8.24–8.63 morae/s, i.e. ±3% of the reference.
+
+| Voice | Rate at 1.0× | Default speed |
+|---|---|---|
+| morioki | 9.08 | 0.90 |
+| まお (all six styles) | 9.09–9.23 | 0.90 |
+| コハク (four styles) | 8.84–9.02 | 0.95 |
+| 男声2 (Nemo) | 8.48 | 1.00 |
+| fumifumi | 7.96 | 1.05 |
+| みちのくあいり | 8.33 | 1.05 |
+| らせつん (two styles) | 8.03–8.09 | 1.05 |
+| 女声3 (Nemo) | 7.89 | 1.10 |
+| 阿井田 茂 (two styles) | 10.47–10.49 | 0.75 |
+
+- **Where the speeds go:** `config/voice_speeds.json`, which the Voice Preview reads as each voice's default speed. An explicit speed in `voices.REQUESTED` still wins (まお · おちつき 0.90).
+- **Status:** these are proposals for listening. The researcher still chooses the study voice and speed.
+- **Not shown:** the rate is matched by measurement only. Whether matched rates *sound* equally paced has not been confirmed by ear.

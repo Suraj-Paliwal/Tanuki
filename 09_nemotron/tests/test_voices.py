@@ -104,6 +104,17 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual({r["voice"] for r in nemo}, {"女声3", "男声2"})
         self.assertTrue(all(not r["installed"] and "not running" in r["reason"] for r in nemo))
 
+    def test_default_speeds_come_from_the_rate_matched_file_unless_set_explicitly(self):
+        rows = voices.catalog({"aivisspeech": FakeEngine().info()}, speeds={"aivisspeech/morioki/ノーマル": 0.9,
+                                                                            "aivisspeech/まお (Mao)/おちつき": 1.2})
+        get = lambda v, st: next(r["speed"] for r in rows if r["voice"] == v and r["style"] == st)   # noqa: E731
+        self.assertEqual(get("morioki", "ノーマル"), 0.9)
+        self.assertEqual(get("まお (Mao)", "おちつき"), 0.90, "an explicit REQUESTED speed wins")
+        self.assertEqual(get("まお (Mao)", "ノーマル"), 1.0, "no entry: 1.0")
+        self.assertEqual(voices.default_speeds(Path(tempfile.mkdtemp()) / "missing.json"), {})
+        real = voices.default_speeds()
+        self.assertTrue(all(voices.SPEED_RANGE[0] <= v <= voices.SPEED_RANGE[1] for v in real.values()))
+
     def test_names_match_across_width_and_spaces(self):
         info = FakeEngine(speakers=[{"name": "阿井田茂", "styles": [{"name": "ノーマル", "id": 5}]}]).info()
         rows = [r for r in voices.catalog({"aivisspeech": info}) if r["voice"] == "阿井田 茂"]

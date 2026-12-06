@@ -165,7 +165,9 @@ test("only Boy's model asks for a mouth interior, and every vowel that opens a m
 
 test("Boy's teeth, gums and tongue: colours set, and the tongue moves only with vowels he has", () => {
   const t = AVATARS.boy.mouthInterior.inside;
-  for (const k of ['teeth', 'gum', 'tongue', 'back']) assert.ok(Number.isInteger(t[k]), k);
+  for (const k of ['tongue', 'back']) assert.ok(Number.isInteger(t[k]), k);
+  assert.equal(t.teeth, null, 'teeth removed after the iPad look (2026-12-06)');
+  assert.equal(t.gum, null);
   for (const [c, w] of Object.entries(t.lift)) { assert.ok(CHANNELS.includes(c), c); assert.ok(w > 0 && w <= 1, c); }
   assert.ok(t.lift.I > (t.lift.A ?? 0) && t.lift.I > (t.lift.O ?? 0), 'い lifts the tongue more than あ or お');
   assert.equal(AVATARS.existing.mouthInterior, undefined, 'the existing model has its own mouth inside');

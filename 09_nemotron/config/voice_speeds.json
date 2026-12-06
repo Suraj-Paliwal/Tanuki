@@ -1,0 +1,115 @@
+{
+ "$comment": [
+  "Default preview speeds that match every voice's articulation rate (morae per second of",
+  "speaking time, pauses of 0.2 s or more excluded) on the two fixed scripts to the reference.",
+  "Written by tools/match_speaking_rate.py; read by voices.catalog. A proposal for listening,",
+  "not a research decision: the researcher chooses the study voice and speed."
+ ],
+ "reference": {
+  "voice": "morioki",
+  "style": "ノーマル",
+  "speed": 0.9,
+  "rate_morae_per_s": 8.45
+ },
+ "engines": {
+  "aivisspeech": "1.2.0",
+  "nemo": "0.26.0"
+ },
+ "speeds": {
+  "aivisspeech/morioki/ノーマル": {
+   "speed": 0.9,
+   "rate_at_1": 9.08,
+   "rate_at_speed": 8.54
+  },
+  "aivisspeech/fumifumi/ノーマル": {
+   "speed": 1.05,
+   "rate_at_1": 7.96,
+   "rate_at_speed": 8.33
+  },
+  "aivisspeech/みちのくあいり/標準": {
+   "speed": 1.05,
+   "rate_at_1": 8.33,
+   "rate_at_speed": 8.58
+  },
+  "aivisspeech/阿井田 茂/ノーマル": {
+   "speed": 0.75,
+   "rate_at_1": 10.47,
+   "rate_at_speed": 8.4
+  },
+  "aivisspeech/阿井田 茂/Calm": {
+   "speed": 0.75,
+   "rate_at_1": 10.49,
+   "rate_at_speed": 8.29
+  },
+  "aivisspeech/まお (Mao)/おちつき": {
+   "speed": 0.9,
+   "rate_at_1": 9.1,
+   "rate_at_speed": 8.42
+  },
+  "aivisspeech/まお (Mao)/ノーマル": {
+   "speed": 0.9,
+   "rate_at_1": 9.23,
+   "rate_at_speed": 8.41
+  },
+  "aivisspeech/まお (Mao)/ふつー": {
+   "speed": 0.9,
+   "rate_at_1": 9.15,
+   "rate_at_speed": 8.45
+  },
+  "aivisspeech/まお (Mao)/あまあま": {
+   "speed": 0.9,
+   "rate_at_1": 9.18,
+   "rate_at_speed": 8.39
+  },
+  "aivisspeech/まお (Mao)/からかい": {
+   "speed": 0.9,
+   "rate_at_1": 9.2,
+   "rate_at_speed": 8.43
+  },
+  "aivisspeech/まお (Mao)/せつなめ": {
+   "speed": 0.9,
+   "rate_at_1": 9.09,
+   "rate_at_speed": 8.35
+  },
+  "aivisspeech/コハク (Kohaku)/ノーマル": {
+   "speed": 0.95,
+   "rate_at_1": 8.84,
+   "rate_at_speed": 8.6
+  },
+  "aivisspeech/コハク (Kohaku)/あまあま": {
+   "speed": 0.95,
+   "rate_at_1": 8.95,
+   "rate_at_speed": 8.57
+  },
+  "aivisspeech/コハク (Kohaku)/せつなめ": {
+   "speed": 0.95,
+   "rate_at_1": 8.9,
+   "rate_at_speed": 8.58
+  },
+  "aivisspeech/コハク (Kohaku)/ねむたい": {
+   "speed": 0.95,
+   "rate_at_1": 9.02,
+   "rate_at_speed": 8.63
+  },
+  "aivisspeech/らせつん/標準": {
+   "speed": 1.05,
+   "rate_at_1": 8.03,
+   "rate_at_speed": 8.24
+  },
+  "aivisspeech/らせつん/標準２": {
+   "speed": 1.05,
+   "rate_at_1": 8.09,
+   "rate_at_speed": 8.26
+  },
+  "nemo/女声3/ノーマル": {
+   "speed": 1.1,
+   "rate_at_1": 7.89,
+   "rate_at_speed": 8.56
+  },
+  "nemo/男声2/ノーマル": {
+   "speed": 1.0,
+   "rate_at_1": 8.48,
+   "rate_at_speed": 8.48
+  }
+ }
+}

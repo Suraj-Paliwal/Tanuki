@@ -55,10 +55,11 @@ export const AVATARS = Object.freeze({
     // い (CDGKNSTXYZ in BOY_MAP; R39-F01), お and う. Those shapes' own masks catch cheek faces
     // turning towards the viewer, so they are not used (R40-F01; headless pose checks 2026-12-04).
     mouthInterior: { targets: { 'A,E,I': ['A', 'I', 'U', 'E', 'O'] }, color: 0x2a1012,
-      // Teeth, gums and a tongue in 3D, seen only through that gap (avatar_view.js
-      // addMouthInside), as in Boy's chart. The tongue rises for the front vowels (い high,
-      // え and う less) and lies low for あ and お.
-      inside: { teeth: 0xd3c9b5, gum: 0x8f3a42, tongue: 0x7e2f39, back: 0x3a1418, lift: { I: 0.8, E: 0.45, U: 0.3 } } } },
+      // A tongue and a shaded back wall in 3D, seen only through that gap (avatar_view.js
+      // addMouthInside). The tongue rises for the front vowels (い high, え and う less) and lies
+      // low for あ and お. 3D teeth were tried and removed after the researcher's iPad look
+      // (2026-12-06: "only the tongue is good"); addMouthInside still draws them if given colours.
+      inside: { teeth: null, gum: null, tongue: 0x7e2f39, back: 0x3a1418, lift: { I: 0.8, E: 0.45, U: 0.3 } } } },
 });
 export const DEFAULT_AVATAR = 'existing';
 

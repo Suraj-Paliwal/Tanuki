@@ -122,8 +122,24 @@ class Engine:
                 "speakers": speakers, "models": models}
 
 
-def catalog(infos: dict[str, dict]) -> list[dict]:
-    """The audition list against what is installed: one row per voice/style."""
+VOICE_SPEEDS = ROOT / "config" / "voice_speeds.json"
+
+
+def default_speeds(path: Path = VOICE_SPEEDS) -> dict:
+    """{"engine/voice/style": speed} matched to the reference speaking rate
+    (tools/match_speaking_rate.py), or {} when there is no such file."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        return {k: float(v["speed"]) for k, v in doc.get("speeds", {}).items()
+                if SPEED_RANGE[0] <= float(v["speed"]) <= SPEED_RANGE[1]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def catalog(infos: dict[str, dict], speeds: dict | None = None) -> list[dict]:
+    """The audition list against what is installed: one row per voice/style. Each row's
+    default speed: an explicit one in REQUESTED, else the rate-matched one, else 1.0."""
+    speeds = default_speeds() if speeds is None else speeds
     rows = []
     for req in REQUESTED:
         info = infos.get(req["engine"], {})
@@ -151,7 +167,7 @@ def catalog(infos: dict[str, dict]) -> list[dict]:
             style = next((s for s in sp["styles"] if norm(s["name"]) == norm(st)), None)
             row = {**base, "style": st, "speaker_name": sp["name"], "speaker_uuid": sp.get("speaker_uuid"),
                    "speaker_version": sp.get("version"), **model,
-                   "speed": req.get("speed", {}).get(st, 1.0)}
+                   "speed": req.get("speed", {}).get(st, speeds.get(f"{req['engine']}/{label}/{st}", 1.0))}
             if style is None:
                 rows.append({**row, "installed": False, "reason": "Style not installed"})
             else:

@@ -187,7 +187,8 @@ function toothRow({ cx, front, halfWidth, depth, y0, up, sizes, shade = 0.5 }) {
  * move them; the tongue also rises for the channels in `lift`.
  *
  * head: the head mesh; faces: the gap's face indices; shape: the opening shape the gap
- * was found with; opts: { teeth, gum, tongue, back colours, lift: { channel: weight } }.
+ * was found with; opts: { teeth, gum (both null for no teeth), tongue, back colours,
+ * lift: { channel: weight } }.
  */
 export function addMouthInside(head, faces, shape, opts) {
   const g = head.geometry;
@@ -249,8 +250,11 @@ export function addMouthInside(head, faces, shape, opts) {
     depthTest: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc,
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp });
   // Inside a mouth the light is dimmer and softer than on the face: low reflections.
-  const toothMat = inStencil(new THREE.MeshStandardMaterial({ color: opts.teeth, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.3 }));
-  const gumMat = inStencil(new THREE.MeshStandardMaterial({ color: opts.gum, vertexColors: true, roughness: 0.75, metalness: 0, envMapIntensity: 0.2 }));
+  // Teeth and gums are optional (opts.teeth null): the researcher kept only the tongue after
+  // the iPad look on 2026-12-06 (validation/mouth_live.md).
+  const withTeeth = opts.teeth !== null && opts.teeth !== undefined;
+  const toothMat = withTeeth ? inStencil(new THREE.MeshStandardMaterial({ color: opts.teeth, vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.3 })) : null;
+  const gumMat = withTeeth ? inStencil(new THREE.MeshStandardMaterial({ color: opts.gum, vertexColors: true, roughness: 0.75, metalness: 0, envMapIntensity: 0.2 })) : null;
   const tongueMat = inStencil(new THREE.MeshStandardMaterial({ color: opts.tongue, roughness: 0.7, metalness: 0, envMapIntensity: 0.2 }));
   const front = zMax + 0.004 * S;                         // just in front of the gap's own faces
   const arch = { cx, front, halfWidth: 0.115 * S, depth: 0.05 * S };
@@ -260,17 +264,24 @@ export function addMouthInside(head, faces, shape, opts) {
   // Upper jaw: teeth hang from just under the upper lip line, gum above them.
   const upper = new THREE.Group();
   const upperEdge = yHi - 0.024 * S;
-  upper.add(new THREE.Mesh(toothRow({ ...arch, y0: upperEdge, up: 1, sizes: upperSizes }), toothMat));
-  const gumU = new THREE.Mesh(toothRow({ ...arch, front: front - 0.004 * S, y0: upperEdge + 0.028 * S, up: 1,
-    sizes: upperSizes.map(([w]) => [w * 1.05, 0.03 * S]) }), gumMat);
-  upper.add(gumU);
+  if (withTeeth) {
+    const teethU = new THREE.Mesh(toothRow({ ...arch, y0: upperEdge, up: 1, sizes: upperSizes }), toothMat);
+    const gumU = new THREE.Mesh(toothRow({ ...arch, front: front - 0.004 * S, y0: upperEdge + 0.028 * S, up: 1,
+      sizes: upperSizes.map(([w]) => [w * 1.05, 0.03 * S]) }), gumMat);
+    gumU.renderOrder = 6; teethU.renderOrder = 7;
+    upper.add(teethU, gumU);
+  }
   // Lower jaw: smaller teeth set a little back, tongue behind them.
   const lower = new THREE.Group();
   const lowerEdge = yLo + 0.009 * S;
   const archLo = { ...arch, front: front - 0.008 * S, halfWidth: 0.105 * S };
-  lower.add(new THREE.Mesh(toothRow({ ...archLo, y0: lowerEdge, up: -1, sizes: lowerSizes }), toothMat));
-  lower.add(new THREE.Mesh(toothRow({ ...archLo, front: archLo.front - 0.004 * S, y0: lowerEdge - 0.02 * S, up: -1,
-    sizes: lowerSizes.map(([w]) => [w * 1.05, 0.03 * S]) }), gumMat));
+  if (withTeeth) {
+    const teethL = new THREE.Mesh(toothRow({ ...archLo, y0: lowerEdge, up: -1, sizes: lowerSizes }), toothMat);
+    const gumL = new THREE.Mesh(toothRow({ ...archLo, front: archLo.front - 0.004 * S, y0: lowerEdge - 0.02 * S, up: -1,
+      sizes: lowerSizes.map(([w]) => [w * 1.05, 0.03 * S]) }), gumMat);
+    gumL.renderOrder = 4; teethL.renderOrder = 5;
+    lower.add(teethL, gumL);
+  }
   const tongueGeo = new THREE.SphereGeometry(1, 24, 16);
   tongueGeo.scale(0.085 * S, 0.028 * S, 0.06 * S);
   const tongue = new THREE.Mesh(tongueGeo, tongueMat);
@@ -294,9 +305,7 @@ export function addMouthInside(head, faces, shape, opts) {
   cavity.renderOrder = 2;
   cavity.frustumCulled = false;
   head.add(cavity);
-  const [lowTeeth, lowGum] = lower.children;
-  tongue.renderOrder = 3; lowGum.renderOrder = 4; lowTeeth.renderOrder = 5;
-  gumU.renderOrder = 6; upper.children[0].renderOrder = 7;
+  tongue.renderOrder = 3;
   for (const grp of [upper, lower]) { grp.traverse((o) => { o.frustumCulled = false; }); head.add(grp); }
 
   const inf = head.morphTargetInfluences;

@@ -75,7 +75,7 @@ test('the gap marks the stencil only where it is in view; the inside draws only 
   assert.equal(st.stencilZPass, THREE.ReplaceStencilOp);
   const meshes = [];
   for (const o of [inside.cavity, inside.upper, inside.lower]) o.traverse((m) => { if (m.isMesh) meshes.push(m); });
-  assert.ok(meshes.length >= 6, 'back wall, two rows of teeth, two gums, tongue');
+  assert.equal(meshes.length, 2, "back wall and tongue (Boy's profile has no teeth)");
   for (const m of meshes) {
     assert.equal(m.material.stencilFunc, THREE.EqualStencilFunc, 'only inside the marked gap');
     assert.ok(m.renderOrder > inside.stencil.renderOrder, 'after the gap is marked');
@@ -118,4 +118,14 @@ test('a model with no shape keys gets no inside', () => {
   const it = markMouthInterior(model, PROFILE);
   assert.equal(it.faces, 0);
   assert.equal(it.inside, null);
+});
+
+test('teeth and gums are drawn only when given colours', () => {
+  const { model } = head();
+  const withTeeth = { ...PROFILE, inside: { ...PROFILE.inside, teeth: 0xd3c9b5, gum: 0x8f3a42 } };
+  const { inside } = markMouthInterior(model, withTeeth);
+  const meshes = [];
+  for (const o of [inside.cavity, inside.upper, inside.lower]) o.traverse((m) => { if (m.isMesh) meshes.push(m); });
+  assert.equal(meshes.length, 6, 'back wall, two rows of teeth, two gums, tongue');
+  for (const m of meshes) assert.equal(m.material.stencilFunc, THREE.EqualStencilFunc);
 });
