@@ -1,7 +1,7 @@
 // The scoring page's pure helpers (experiment/score_core.js; M5-003 R48-F01, F03, F07).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, UNITS } from '../experiment/score_core.js';
+import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, UNITS } from '../experiment/score_core.js';
 
 test('a mark is the file start plus the position, to the millisecond, kept inside the file', () => {
   const f = { start: 72.6719375, duration: 2.0 };
@@ -29,7 +29,7 @@ test('a saved sheet loads back into the same form, and an adjudicator sheet carr
   const s = buildSheet(form, { scorer: 'A1', adjudicate: true, storyId: 'S01', timeBasis: 'audio_clock' });
   assert.equal(s.role, 'adjudicator');
   assert.equal(s.outcome, 'COMPLETE');
-  assert.deepEqual(s.units[0], { unit: 1, credited: true, evidence: [90.6] });
+  assert.deepEqual(s.units[0], { unit: 1, credited: true, evidence: [90.6], wrong: [], unscorable: false, boundary_uncertain: false, unresolved: false });
   assert.deepEqual(formFrom(s), form);
   const plain = buildSheet(form, { scorer: 'S1', adjudicate: false, storyId: 'S01', timeBasis: 'audio_clock' });
   assert.equal(plain.outcome, undefined);
@@ -68,4 +68,33 @@ test('inherited object names are not taken for saved sheets', () => {
   assert.deepEqual(onNameChange({ form: formFrom(null), savedState: null, sheets: {}, name: 'constructor', scorer: 'constructor' }),
     { action: 'load', source: null });
   assert.deepEqual(replacing({ name: 'constructor', loadedFrom: null, versions: {} }), { replaces: null, ask: false });
+});
+
+test('the sheet carries wrong versions, unscorable units and unsure boundaries', () => {
+  const form = formFrom({ units: [{ unit: 2, credited: true, evidence: [12], wrong: [10], boundary_uncertain: true },
+    { unit: 3, credited: false, evidence: [], unscorable: true }] });
+  assert.deepEqual(form.wrong[1], [10]);
+  assert.equal(form.unscorable[2], true);
+  assert.ok(hasEntries({ ...formFrom(null), wrong: [[], [5], [], [], [], [], []] }), 'a wrong mark alone is an entry');
+  form.credited[2] = true;                     // unscorable wins: never credited
+  const s = buildSheet(form, { scorer: 'A', adjudicate: false, storyId: 'S07', timeBasis: 'audio_clock' });
+  assert.deepEqual(s.units[1], { unit: 2, credited: true, evidence: [12], wrong: [10], unscorable: false, boundary_uncertain: true, unresolved: false });
+  assert.equal(s.units[2].credited, false);
+  assert.equal(s.units[2].unscorable, true);
+});
+
+test('rule 4 problems are shown before saving (R55-F03)', () => {
+  const f = formFrom(null);
+  f.evidence[0] = [10]; f.wrong[0] = [12]; f.credited[0] = true;           // credited, last wrong
+  f.evidence[1] = [12]; f.wrong[1] = [10]; f.credited[1] = false;          // corrected, not credited
+  f.evidence[2] = [12]; f.wrong[2] = [10]; f.unresolved[2] = true;         // fine: unresolved earns 0
+  f.unresolved[3] = true;                                                  // unresolved with nothing marked
+  const p = ruleFourProblems(f);
+  assert.equal(p.length, 3);
+  assert.match(p[0], /unit 1: credited/);
+  assert.match(p[1], /unit 2: corrected/);
+  assert.match(p[2], /unit 4: unresolved/);
+  f.credited[2] = true;
+  assert.equal(buildSheet(f, { scorer: 'A', adjudicate: false, storyId: 'S', timeBasis: 'audio_clock' }).units[2].credited, false,
+    'an unresolved unit is never saved as credited');
 });

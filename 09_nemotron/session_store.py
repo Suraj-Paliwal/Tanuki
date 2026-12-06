@@ -12,6 +12,9 @@ the repository:
         microphone-segNN.wav        # one per contiguous segment after a gap or overlap
                                     # (each segment's start frame is in trial.json)
         trial.json                  # the iPad's trial record + the server's upload check
+        video/chunks/<seq>.bin+.json  # saved-video mode only (D13): as uploaded, until assembled
+        video.<mp4|webm|mov>        # the camera recording of the attempt, as the iPad encoded it
+        video.json                  # its check: chunks, gaps in sequence, digest, clock mapping
 
 Rules carried from goal.md:
 - identifiers are generated or validated against a safe pattern; nothing
@@ -41,6 +44,21 @@ from pathlib import Path
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 MAX_CHUNK_BYTES = 4 * 1024 * 1024
 SAMPLE_BYTES = 4
+
+
+MAX_VIDEO_CHUNK_BYTES = 16 * 1024 * 1024
+# File extension from the encoder's own MIME type: a video file is never given a format it
+# does not have (ui/ux.md 6).
+VIDEO_TYPES = {"video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"}
+VIDEO_ALIGNMENT_NOTE = ("clock_start is the audio-clock time at which recording was requested and each chunk's t_clock "
+                        "when the browser delivered it; the first frame's capture time is not exposed, so the "
+                        "video-to-audio offset and drift are not measured (ui/ux.md 3)")
+
+
+def video_ext(mime) -> str | None:
+    if not isinstance(mime, str):
+        return None
+    return VIDEO_TYPES.get(mime.split(";")[0].strip().lower())
 
 
 class StoreError(Exception):
@@ -219,6 +237,96 @@ class SessionStore:
             _write_atomic(cd / f"{name}.f32", data)
             _write_atomic(mp, _json_bytes({**meta, "received_at": _now_iso()}))
             return {"ok": True, "seq": seq, "sha256": digest}
+
+    def put_video_chunk(self, session_id: str, trial_id: str, attempt_id: str, *, seq: int, mime: str,
+                        t_clock: float | None, data: bytes) -> dict:
+        """One piece of an attempt's camera recording (saved-video mode). Same rules as
+        audio: written before it is acknowledged; a resend must be identical."""
+        if not self.session_dir(session_id).exists():
+            raise StoreError("no such session", 404)
+        if not isinstance(seq, int) or isinstance(seq, bool) or not 0 <= seq < 100000:
+            raise StoreError("invalid seq")
+        if video_ext(mime) is None:
+            raise StoreError(f"video type must be one of {', '.join(VIDEO_TYPES)}")
+        if t_clock is not None and not (isinstance(t_clock, float) and t_clock == t_clock and abs(t_clock) < 1e9):
+            raise StoreError("invalid t_clock")
+        if not data or len(data) > MAX_VIDEO_CHUNK_BYTES:
+            raise StoreError("video chunk must be 1 byte to 16 MB")
+        d = self.attempt_dir(session_id, trial_id, attempt_id)
+        with self.lock:
+            if (d / "video.json").exists():
+                raise StoreError("video already finalised", 409)
+            cd = d / "video" / "chunks"
+            cd.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256(data).hexdigest()
+            meta = {"seq": seq, "mime": mime, "bytes": len(data), "sha256": digest}
+            mp = cd / f"{seq:06d}.json"
+            if mp.exists():
+                old = json.loads(mp.read_text(encoding="utf-8"))
+                if {k: old[k] for k in meta} != meta:
+                    raise StoreError("a different video chunk with this sequence number exists", 409)
+                return {"ok": True, "seq": seq, "duplicate": True}
+            _write_atomic(cd / f"{seq:06d}.bin", data)
+            _write_atomic(mp, _json_bytes({**meta, "t_clock": t_clock, "received_at": _now_iso()}))
+            return {"ok": True, "seq": seq, "sha256": digest}
+
+    def finalize_video(self, session_id: str, trial_id: str, attempt_id: str, declared: dict) -> dict:
+        """Join an attempt's video chunks in sequence into one file and record the check.
+        `declared`: {chunks, mime, clock_start, clock_stop, settings, fault}, the iPad's own
+        account. A missing sequence number is reported, never papered over; the joined file
+        then holds only what arrived."""
+        if not isinstance(declared, dict):
+            raise StoreError("declared must be an object")
+        d = self.attempt_dir(session_id, trial_id, attempt_id)
+        with self.lock:
+            if (d / "video.json").exists():
+                return json.loads((d / "video.json").read_text(encoding="utf-8"))
+            cd = d / "video" / "chunks"
+            metas = sorted((json.loads(p.read_text(encoding="utf-8")) for p in cd.glob("*.json")),
+                           key=lambda c: c["seq"]) if cd.is_dir() else []
+            problems = []
+            n_decl = declared.get("chunks")
+            seqs = [m["seq"] for m in metas]
+            top = max([*seqs, (n_decl - 1) if isinstance(n_decl, int) and n_decl > 0 else -1])
+            missing = sorted(set(range(top + 1)) - set(seqs))
+            if missing:
+                problems.append(f"missing video chunk(s) {missing[:10]}")
+            if n_decl != len(metas):
+                problems.append(f"iPad declared {n_decl} video chunks, server has {len(metas)}")
+            mimes = {m["mime"] for m in metas}
+            if len(mimes) > 1:
+                problems.append("mixed video types")
+            if declared.get("fault"):
+                problems.append(f"video fault on the iPad: {declared['fault']}")
+            out = {"schema": "tanuki-video-1", "chunks": len(metas), "missing_seq": missing, "problems": problems,
+                   "declared": declared, "file": None, "bytes": 0, "sha256": None,
+                   "chunk_clock": [{"seq": m["seq"], "t_clock": m.get("t_clock"), "bytes": m["bytes"]} for m in metas],
+                   "alignment": VIDEO_ALIGNMENT_NOTE, "checked_at": _now_iso()}
+            if metas and len(mimes) == 1:
+                mime = mimes.pop()
+                name = f"video.{video_ext(mime)}"
+                h, total = hashlib.sha256(), 0
+                tmp = d / (name + ".tmp")
+                with open(tmp, "wb") as f:
+                    for m in metas:
+                        b = (cd / f"{m['seq']:06d}.bin").read_bytes()
+                        h.update(b)
+                        total += len(b)
+                        f.write(b)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, d / name)
+                out.update(file=name, mime=mime, bytes=total, sha256=h.hexdigest())
+            out["complete"] = not problems and out["file"] is not None
+            _write_atomic(d / "video.json", _json_bytes(out))
+            if out["file"]:
+                for p in list(cd.iterdir()):
+                    p.unlink()
+                cd.rmdir()
+                (d / "video").rmdir()
+            self.append_event(session_id, {"kind": "video_finalized", "trial_id": trial_id, "attempt_id": attempt_id,
+                                           "complete": out["complete"], "bytes": out["bytes"], "problems": problems})
+            return out
 
     def chunks(self, session_id: str, trial_id: str, attempt_id: str) -> list[dict]:
         cd = self.attempt_dir(session_id, trial_id, attempt_id) / "chunks"

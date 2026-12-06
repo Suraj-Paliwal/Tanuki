@@ -140,6 +140,7 @@ def catalog(infos: dict[str, dict], speeds: dict | None = None) -> list[dict]:
     """The audition list against what is installed: one row per voice/style. Each row's
     default speed: an explicit one in REQUESTED, else the rate-matched one, else 1.0."""
     speeds = default_speeds() if speeds is None else speeds
+    nspeeds = {norm(k): v for k, v in speeds.items()}
     rows = []
     for req in REQUESTED:
         info = infos.get(req["engine"], {})
@@ -167,7 +168,8 @@ def catalog(infos: dict[str, dict], speeds: dict | None = None) -> list[dict]:
             style = next((s for s in sp["styles"] if norm(s["name"]) == norm(st)), None)
             row = {**base, "style": st, "speaker_name": sp["name"], "speaker_uuid": sp.get("speaker_uuid"),
                    "speaker_version": sp.get("version"), **model,
-                   "speed": req.get("speed", {}).get(st, speeds.get(f"{req['engine']}/{label}/{st}", 1.0))}
+                   # The file is keyed by the installed style name; matched across width and spaces (R55-F13).
+                   "speed": req.get("speed", {}).get(st, nspeeds.get(norm(f"{req['engine']}/{label}/{st}"), 1.0))}
             if style is None:
                 rows.append({**row, "installed": False, "reason": "Style not installed"})
             else:

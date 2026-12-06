@@ -187,3 +187,5 @@ The researcher listened to morioki, fumifumi, まお · おちつき 0.90× and 
 - **Where the speeds go:** `config/voice_speeds.json`, which the Voice Preview reads as each voice's default speed. An explicit speed in `voices.REQUESTED` still wins (まお · おちつき 0.90).
 - **Status:** these are proposals for listening. The researcher still chooses the study voice and speed.
 - **Not shown:** the rate is matched by measurement only. Whether matched rates *sound* equally paced has not been confirmed by ear.
+
+**Limit of the rate measure (R55-F13).** `speaking_time` counts a frame as speech when it is above a fixed −40 dB, on audio as the engine produced it, not normalised. A quieter voice therefore loses more of its soft frames, and its rate reads slightly high. The ±3% match holds only under that measure.

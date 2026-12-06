@@ -1,0 +1,538 @@
+{
+ "schema": "tanuki-allocation-1",
+ "version": "candidate-dev-1",
+ "status": "candidate",
+ "frozen_at": null,
+ "rationale": "DEVELOPMENT CANDIDATE written by tools/allocation_report.py so the flow can be tested. Not the research director's schedule (goal.md 14); never used for a study session.",
+ "practice": "P00",
+ "participants": {
+  "P01": [
+   {
+    "story_id": "S01",
+    "type": "reference"
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S04",
+    "type": "reference"
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S07",
+    "type": "reference"
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   }
+  ],
+  "P02": [
+   {
+    "story_id": "S02",
+    "type": "reference"
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S05",
+    "type": "reference"
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S08",
+    "type": "reference"
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   }
+  ],
+  "P03": [
+   {
+    "story_id": "S03",
+    "type": "reference"
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S06",
+    "type": "reference"
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S09",
+    "type": "reference"
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   }
+  ],
+  "P04": [
+   {
+    "story_id": "S04",
+    "type": "reference"
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S07",
+    "type": "reference"
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S01",
+    "type": "reference"
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   }
+  ],
+  "P05": [
+   {
+    "story_id": "S05",
+    "type": "reference"
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S08",
+    "type": "reference"
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S02",
+    "type": "reference"
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   }
+  ],
+  "P06": [
+   {
+    "story_id": "S06",
+    "type": "reference"
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S09",
+    "type": "reference"
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S03",
+    "type": "reference"
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   }
+  ],
+  "P07": [
+   {
+    "story_id": "S07",
+    "type": "reference"
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S01",
+    "type": "reference"
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S04",
+    "type": "reference"
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   }
+  ],
+  "P08": [
+   {
+    "story_id": "S08",
+    "type": "reference"
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S02",
+    "type": "reference"
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S05",
+    "type": "reference"
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   }
+  ],
+  "P09": [
+   {
+    "story_id": "S09",
+    "type": "reference"
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S03",
+    "type": "reference"
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S06",
+    "type": "reference"
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   }
+  ],
+  "P10": [
+   {
+    "story_id": "S01",
+    "type": "reference"
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S04",
+    "type": "reference"
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S07",
+    "type": "reference"
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   }
+  ],
+  "P11": [
+   {
+    "story_id": "S02",
+    "type": "reference"
+   },
+   {
+    "story_id": "S03",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S05",
+    "type": "reference"
+   },
+   {
+    "story_id": "S06",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S08",
+    "type": "reference"
+   },
+   {
+    "story_id": "S09",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   }
+  ],
+  "P12": [
+   {
+    "story_id": "S03",
+    "type": "reference"
+   },
+   {
+    "story_id": "S04",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S05",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S06",
+    "type": "reference"
+   },
+   {
+    "story_id": "S07",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   },
+   {
+    "story_id": "S08",
+    "type": "dialogue",
+    "threshold_s": 2.0
+   },
+   {
+    "story_id": "S09",
+    "type": "reference"
+   },
+   {
+    "story_id": "S01",
+    "type": "dialogue",
+    "threshold_s": 1.0
+   },
+   {
+    "story_id": "S02",
+    "type": "dialogue",
+    "threshold_s": 0.5
+   }
+  ]
+ }
+}

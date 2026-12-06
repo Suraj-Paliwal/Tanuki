@@ -228,9 +228,8 @@ class RenderTest(unittest.TestCase):
     def texts(self, *, complete=True):
         t = voice_lab.load_texts()
         t = json.loads(json.dumps(t))
-        if complete:
-            for sid in ("P00", "S07", "S08", "S09"):
-                t["stories"][sid]["text"] = "テストのお話です。" * 6
+        for sid in ("P00", "S07", "S08", "S09"):
+            t["stories"][sid]["text"] = "テストのお話です。" * 6 if complete else None
         p = self.tmp / "texts.json"
         p.write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
         return p

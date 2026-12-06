@@ -1,5 +1,5 @@
 {
- "status": "draft: native-speaker listening review and difficulty comparison pending; not frozen",
+ "status": "draft: P00 and S07–S09 loaded from STORY_COMPLETION_AND_EVALUATION_DRAFT.md without native-speaker review; native-speaker listening review and difficulty comparison pending for all nine; not frozen",
  "scripts": {
   "instruction": "お話の中で覚えていることを、できるだけご自分の言葉で教えてください。どこから話しても大丈夫です。終わったら「以上です」とおっしゃってください。",
   "encouragement": "ゆっくりで大丈夫です。ほかに覚えていることはありますか。終わったら「以上です」とおっしゃってください。"
@@ -7,11 +7,12 @@
  "scoring": "0/1 per unit; unambiguous paraphrase accepted; a compound unit needs all defining details; the participant's final clear self-correction counts; an unresolved contradiction is 0; each detail counted once across the whole retelling, including after encouragement.",
  "stories": {
   "P00": {
-   "title": null,
-   "text": null,
+   "title": "パン屋",
+   "text": "日曜日の朝、小林さんは近くのパン屋へ歩いて行きました。店で丸いパンを二つ買いました。家に帰って、娘と一緒に食べました。",
    "units": null,
    "role": "practice (unscored)",
-   "source": "awaiting the researcher materials"
+   "source": "STORY_COMPLETION_AND_EVALUATION_DRAFT.md (2026-12-05); loaded as a draft on 2026-12-06 at the researcher's request",
+   "review": "draft: no native-speaker review yet"
   },
   "S01": {
    "title": "図書館",
@@ -104,25 +105,168 @@
    "source": "EXPERIMENT_STORIES_DRAFT.md D6 (original text preserved)"
   },
   "S07": {
-   "title": null,
-   "text": null,
-   "units": null,
+   "title": "水族館",
+   "text": "日曜日の午前、高橋さんはバスで水族館へ行きました。入口で友人と待ち合わせていました。二人は海の魚を見ました。帰りに高橋さんは青いハンカチを買いました。",
+   "units": [
+    "出かけたのは日曜日",
+    "出かけたのは午前",
+    "バスで行った",
+    "行き先は水族館",
+    "友人と待ち合わせた",
+    "海の魚を見た",
+    "青いハンカチを買った"
+   ],
    "role": "main",
-   "source": "awaiting the researcher materials"
+   "source": "STORY_COMPLETION_AND_EVALUATION_DRAFT.md (2026-12-05); loaded as a draft on 2026-12-06 at the researcher's request",
+   "review": "draft: no native-speaker review yet",
+   "examples": [
+    {
+     "unit": 1,
+     "accept": "日曜に出かけた",
+     "insufficient": "週末に出かけた"
+    },
+    {
+     "unit": 2,
+     "accept": "朝に行った",
+     "insufficient": "昼ごろに行った"
+    },
+    {
+     "unit": 3,
+     "accept": "バスに乗って向かった",
+     "insufficient": "乗り物で行った"
+    },
+    {
+     "unit": 4,
+     "accept": "水族館に出かけた",
+     "insufficient": "動物園に行った"
+    },
+    {
+     "unit": 5,
+     "accept": "友達と会う約束をしていた",
+     "insufficient": "友達を偶然見かけた"
+    },
+    {
+     "unit": 6,
+     "accept": "海にすむ魚を見物した",
+     "insufficient": "魚を見た (海 is missing)"
+    },
+    {
+     "unit": 7,
+     "accept": "青色のハンカチを購入した",
+     "insufficient": "ハンカチを買った (colour missing)"
+    }
+   ]
   },
   "S08": {
-   "title": null,
-   "text": null,
-   "units": null,
+   "title": "動物園",
+   "text": "火曜日の午後、加藤さんは電車で動物園へ行きました。入口で妹と待ち合わせていました。二人は猿の親子を見ました。帰りに加藤さんは白い帽子を買いました。",
+   "units": [
+    "出かけたのは火曜日",
+    "出かけたのは午後",
+    "電車で行った",
+    "行き先は動物園",
+    "妹と待ち合わせた",
+    "猿の親子を見た",
+    "白い帽子を買った"
+   ],
    "role": "main",
-   "source": "awaiting the researcher materials"
+   "source": "STORY_COMPLETION_AND_EVALUATION_DRAFT.md (2026-12-05); loaded as a draft on 2026-12-06 at the researcher's request",
+   "review": "draft: no native-speaker review yet",
+   "examples": [
+    {
+     "unit": 1,
+     "accept": "火曜に出かけた",
+     "insufficient": "平日に出かけた"
+    },
+    {
+     "unit": 2,
+     "accept": "昼過ぎに行った",
+     "insufficient": "朝に行った"
+    },
+    {
+     "unit": 3,
+     "accept": "電車に乗って向かった",
+     "insufficient": "バスで行った"
+    },
+    {
+     "unit": 4,
+     "accept": "動物園に出かけた",
+     "insufficient": "動物のいる所に行った (unspecified)"
+    },
+    {
+     "unit": 5,
+     "accept": "妹と会う約束をしていた",
+     "insufficient": "姉と待ち合わせた"
+    },
+    {
+     "unit": 6,
+     "accept": "親猿と子猿を見た",
+     "insufficient": "猿を見た (relationship missing)"
+    },
+    {
+     "unit": 7,
+     "accept": "白色の帽子を購入した",
+     "insufficient": "赤い帽子を買った"
+    }
+   ]
   },
   "S09": {
-   "title": null,
-   "text": null,
-   "units": null,
+   "title": "神社",
+   "text": "金曜日の午前、吉田さんは徒歩で神社へ行きました。入口で兄と待ち合わせていました。二人は庭の梅を見ました。帰りに吉田さんは温かい甘酒を買いました。",
+   "units": [
+    "出かけたのは金曜日",
+    "出かけたのは午前",
+    "歩いて行った",
+    "行き先は神社",
+    "兄と待ち合わせた",
+    "庭の梅を見た",
+    "温かい甘酒を買った"
+   ],
    "role": "main",
-   "source": "awaiting the researcher materials"
+   "source": "STORY_COMPLETION_AND_EVALUATION_DRAFT.md (2026-12-05); loaded as a draft on 2026-12-06 at the researcher's request",
+   "review": "draft: no native-speaker review yet",
+   "examples": [
+    {
+     "unit": 1,
+     "accept": "金曜に出かけた",
+     "insufficient": "週末に出かけた"
+    },
+    {
+     "unit": 2,
+     "accept": "朝に行った",
+     "insufficient": "夕方に行った"
+    },
+    {
+     "unit": 3,
+     "accept": "歩きで向かった",
+     "insufficient": "自転車で行った"
+    },
+    {
+     "unit": 4,
+     "accept": "お宮へ行った (clearly refers to the shrine)",
+     "insufficient": "お寺へ行った"
+    },
+    {
+     "unit": 5,
+     "accept": "お兄さんと会う約束をしていた",
+     "insufficient": "弟と待ち合わせた"
+    },
+    {
+     "unit": 6,
+     "accept": "庭にある梅の花を眺めた",
+     "insufficient": "花を見た (location and type missing)"
+    },
+    {
+     "unit": 7,
+     "accept": "あったかい甘酒を購入した",
+     "insufficient": "甘酒を飲んだ (purchase and warmth missing)"
+    }
+   ]
   }
- }
+ },
+ "scoring_notes": [
+  "Unit 5 in all nine stories (draft rule, to confirm): the arranged meeting with the correct companion; both 会う約束をしていた and 約束どおり会った count, an accidental encounter does not.",
+  "To review across the whole set: 朝→午前, 昼過ぎ→午後, お宮→神社.",
+  "Examples are draft coding decisions, not a complete synonym dictionary."
+ ]
 }

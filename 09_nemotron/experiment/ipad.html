@@ -39,6 +39,18 @@
   #mic { display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
     background: var(--warn-soft); color: var(--warn); font-size: 14px; font-weight: 600; }
   #mic.on { display: inline-flex; }
+  #mic.rec { background: var(--warn); color: #fff; }
+  .indicators { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  #cam { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; font-size: 14px;
+    font-weight: 600; background: var(--accent-soft); color: var(--fg); }
+  #cam.rec { background: var(--warn); color: #fff; }
+  #cam.bad { background: var(--warn-soft); color: var(--warn); }
+  #cam[hidden] { display: none; }
+  #preview { width: 100%; max-height: 240px; border-radius: 12px; background: #000; margin: 0 0 12px; object-fit: contain; }
+  #preview[hidden] { display: none; }
+  #cameraBtn { width: 100%; font: inherit; font-weight: 600; border: 2px solid var(--accent); border-radius: 14px;
+    padding: 14px; background: transparent; color: var(--fg); margin: 0 0 12px; }
+  #cameraBtn[hidden] { display: none; }
   #mic::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor;
     animation: blink 1.6s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .35; } }
@@ -96,7 +108,10 @@
 <div class="app">
   <header>
     <span class="brand">Tanuki</span>
-    <span id="mic">マイク オン · Microphone on</span>
+    <span class="indicators">
+      <span id="mic">マイク オン · Microphone on</span>
+      <span id="cam" hidden>カメラ：オフ · Camera off</span>
+    </span>
   </header>
 
   <main class="stage">
@@ -120,6 +135,11 @@
       <p class="note">Tap the button below once at the start of the session, on this iPad.
         <b>Tapping it turns on this iPad's microphone.</b> It records continuously during each trial,
         and the audio is sent only to the local server in this room.</p>
+      <!-- The camera has its own tap and its own label (ui/ux.md 3). Shown only when the
+           session setup chose a camera mode; the self-view is for framing and is hidden
+           during trials. -->
+      <video id="preview" muted playsinline autoplay hidden></video>
+      <button id="cameraBtn" hidden>カメラをオンにする · Turn on camera</button>
       <button id="enable" disabled>Turn on microphone and sound</button>
     </section>
     <p class="quiet-status" id="quiet"></p>

@@ -1,23 +1,52 @@
 {
-  "$comment": [
-    "The two five-point ratings asked after each trial (goal.md section 3: secondary outcomes,",
-    "'two five-point burden/interruption ratings'). PLACEHOLDER wording: goal.md section 14 leaves",
-    "the exact questions and anchors to the researcher and Japanese reviewers. The researcher page",
-    "shows status 'placeholder' until this file carries approved wording. The interruption question",
-    "applies only when an encouragement played; otherwise its answer is n/a (ui/ux.md 5)."
-  ],
-  "version": "placeholder-1",
-  "status": "placeholder",
-  "questions": [
-    {"id": "burden", "applies": "always",
-     "label_ja": "（仮）今のお話を思い出して話すのは、どのくらい大変でしたか。",
-     "label_en": "(placeholder) How hard was it to recall and tell the story just now?",
-     "anchors_ja": ["（仮）まったく大変でなかった", "", "", "", "（仮）とても大変だった"],
-     "anchors_en": ["(placeholder) not at all", "", "", "", "(placeholder) very"]},
-    {"id": "interruption", "applies": "encouragement_played",
-     "label_ja": "（仮）途中でタヌキが話しかけたとき、話をさえぎられたと感じましたか。",
-     "label_en": "(placeholder) When the Tanuki spoke during your telling, did it feel like an interruption?",
-     "anchors_ja": ["（仮）まったく感じなかった", "", "", "", "（仮）とても感じた"],
-     "anchors_en": ["(placeholder) not at all", "", "", "", "(placeholder) very much"]}
-  ]
+ "$comment": [
+  "The two five-point ratings asked after each trial (goal.md section 3). Wording: the candidate questions in",
+  "STORY_COMPLETION_AND_EVALUATION_DRAFT.md, loaded 2026-12-06 at the researcher's request. DRAFT: not yet reviewed",
+  "by native speakers or approved; the researcher page shows the status. The interruption question applies only when",
+  "an encouragement was heard; otherwise its answer is n/a. English wording is a working translation, not an instrument."
+ ],
+ "version": "draft-2026-12-05",
+ "status": "draft",
+ "questions": [
+  {
+   "id": "burden",
+   "applies": "always",
+   "label_ja": "今回、お話を思い出して伝えることは、どのくらい負担に感じましたか。",
+   "label_en": "This time, how burdensome did it feel to recall and tell the story?",
+   "anchors_ja": [
+    "まったく負担ではなかった",
+    "あまり負担ではなかった",
+    "どちらともいえない",
+    "やや負担だった",
+    "とても負担だった"
+   ],
+   "anchors_en": [
+    "not at all burdensome",
+    "not very burdensome",
+    "neither",
+    "somewhat burdensome",
+    "very burdensome"
+   ]
+  },
+  {
+   "id": "interruption",
+   "applies": "encouragement_played",
+   "label_ja": "タヌキの声かけで、ご自分の話をさえぎられたと、どのくらい感じましたか。",
+   "label_en": "How much did you feel the Tanuki's prompt interrupted your telling?",
+   "anchors_ja": [
+    "まったく感じなかった",
+    "あまり感じなかった",
+    "どちらともいえない",
+    "やや感じた",
+    "とても感じた"
+   ],
+   "anchors_en": [
+    "not at all",
+    "not much",
+    "neither",
+    "somewhat",
+    "very much"
+   ]
+  }
+ ]
 }

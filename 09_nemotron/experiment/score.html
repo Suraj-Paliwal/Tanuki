@@ -50,6 +50,8 @@
   .times { display: flex; gap: 6px; flex-wrap: wrap; }
   .t { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: var(--soft); border: 1px solid var(--line); border-radius: 7px; padding: 1px 6px; }
   .t button { background: none; color: var(--muted); padding: 0 0 0 4px; font-weight: 400; }
+  .t.wrong { border-style: dashed; }
+  .small { font-size: 12px; }
   audio { width: 100%; margin: 6px 0; }
   .markers { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
   .clock { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
@@ -81,6 +83,7 @@
 
     <section class="card" id="work" hidden>
       <h2 id="title"></h2>
+      <p id="storyReview" class="muted"></p>
       <div id="players"></div>
       <div class="row"><span class="muted">Position on the session clock:</span> <span id="clock" class="clock">–</span></div>
       <div class="markers" id="markers"></div>
@@ -95,7 +98,8 @@
       <div class="table-wrap"><table>
         <thead><tr><th>#</th><th>Unit</th><th>Credited</th><th>Where it was said</th></tr></thead>
         <tbody id="units"></tbody>
-      </table></div>
+      </table>
+      <p id="rule4" class="muted" style="color:var(--bad, #b3412a)"></p></div>
 
       <label>Spoken 「以上です」 onset</label>
       <div class="row"><span id="onset" class="t">none</span><button class="secondary" id="onsetMark">Mark now</button><button class="secondary" id="onsetClear">Clear</button></div>

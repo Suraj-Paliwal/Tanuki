@@ -49,7 +49,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import bench_server as bs  # noqa: E402
-from session_store import SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES  # noqa: E402
+import allocation  # noqa: E402
+from session_store import SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES, MAX_VIDEO_CHUNK_BYTES, video_ext  # noqa: E402
 import score_api  # noqa: E402
 import ratings  # noqa: E402
 
@@ -136,6 +137,54 @@ def available_avatars(served: dict) -> list[str]:
     return ok
 
 
+CAMERA_MODES = ("off", "preview", "record")
+VIDEO_FAILURE = ("stop_trial", "continue_audio_only")
+LANGUAGES = ("ja", "en")
+
+
+def validate_setup(setup, *, dev: bool) -> dict:
+    """The session setup (ui/ux.md 5 Setup; decisions.md D13): research ID, language,
+    the researcher's confirmation that consent is documented elsewhere (no scans, no
+    names here), and the camera mode. Saved video needs video consent confirmed and a
+    failure policy chosen in advance; a development session may omit the consent."""
+    setup = {} if setup is None else setup
+    if not isinstance(setup, dict):
+        raise StoreError("setup must be an object")
+    out = {}
+    pid = setup.get("participant_id")
+    if pid not in (None, ""):
+        out["participant_id"] = safe_id(pid, "participant id")
+    lang = setup.get("language", "ja")
+    if lang not in LANGUAGES:
+        raise StoreError(f"language must be one of {', '.join(LANGUAGES)}")
+    out["language"] = lang
+    c = setup.get("consent") or {}
+    if not isinstance(c, dict):
+        raise StoreError("consent must be an object")
+    consent = {"confirmed": c.get("confirmed") is True, "version": c.get("version") or None,
+               "audio": c.get("audio") is True, "video": c.get("video") is True}
+    if consent["version"] is not None and (not isinstance(consent["version"], str) or len(consent["version"]) > 64):
+        raise StoreError("consent version must be short text")
+    if not dev and not (consent["confirmed"] and consent["audio"] and consent["version"]):
+        raise StoreError("a study session needs the consent confirmation: documented, its version, audio agreed")
+    out["consent"] = consent
+    cam = setup.get("camera") or {}
+    if not isinstance(cam, dict):
+        raise StoreError("camera must be an object")
+    mode = cam.get("mode", "off")
+    if mode not in CAMERA_MODES:
+        raise StoreError(f"camera mode must be one of {', '.join(CAMERA_MODES)}")
+    camera = {"mode": mode}
+    if mode == "record":
+        if not (consent["confirmed"] and consent["video"]):
+            raise StoreError("saved video needs video consent confirmed in the setup")
+        if cam.get("failure_policy") not in VIDEO_FAILURE:
+            raise StoreError(f"saved video needs a failure policy chosen in advance: {', '.join(VIDEO_FAILURE)}")
+        camera["failure_policy"] = cam["failure_policy"]
+    out["camera"] = camera
+    return out
+
+
 def validate_plan(plan) -> list[dict]:
     """A development trial plan: [{trial_id, story_id, type, threshold_s?}].
     The frozen allocation (M2) will replace it; until then each session
@@ -153,6 +202,12 @@ def validate_plan(plan) -> list[dict]:
         if t.get("type") not in TRIAL_TYPES:
             raise StoreError("trial type must be dialogue or reference")
         rec = {"trial_id": tid, "story_id": safe_id(t.get("story_id"), "story id"), "type": t["type"]}
+        if t.get("practice") is True:
+            if t["type"] != "reference":
+                raise StoreError("the practice trial plays no encouragement (type reference)")
+            rec["practice"] = True                      # unscored (goal.md 3)
+        if isinstance(t.get("position"), int) and not isinstance(t.get("position"), bool):
+            rec["position"] = t["position"]
         if t["type"] == "dialogue":
             th = t.get("threshold_s")
             if not isinstance(th, (int, float)) or isinstance(th, bool) or not 0 < th <= 10:
@@ -179,8 +234,10 @@ class Relay:
         self.cond.notify_all()
 
     def create(self, session_id: str, plan, *, dev: bool, stimuli: dict | None,
-               avatar: str = DEFAULT_AVATAR, avatars: tuple | list = tuple(AVATARS)) -> dict:
+               avatar: str = DEFAULT_AVATAR, avatars: tuple | list = tuple(AVATARS), setup=None,
+               kind: str | None = None, allocation_info: dict | None = None) -> dict:
         plan = validate_plan(plan)
+        setup = validate_setup(setup, dev=dev)
         if avatar not in AVATARS:
             raise StoreError(f"unknown avatar; one of {', '.join(AVATARS)}")
         if avatar not in avatars:
@@ -189,8 +246,10 @@ class Relay:
         digest = hashlib.sha256(cap.encode()).hexdigest()
         with self.cond:
             self.store.create_session(session_id, {
-                "plan": plan, "plan_kind": "development" if dev else "allocation",
-                "stimuli": stimuli, "avatar": avatar, "ipad_capability_sha256": digest})
+                "plan": plan, "plan_kind": kind or ("development" if dev else "allocation"),
+                **({"allocation": allocation_info} if allocation_info else {}),
+                "stimuli": stimuli, "avatar": avatar, "ipad_capability_sha256": digest, "setup": setup,
+                **({"participant_id": setup["participant_id"]} if "participant_id" in setup else {})})
             self.sessions[session_id] = {"actions": [], "claim": None, "last_seen": None,
                                          "polls": 0, "poll_started": None, "ipad_ready": False,
                                          "active": None, "done": {}, "attempts": 0,
@@ -401,6 +460,37 @@ class Relay:
         return self.store.put_chunk(session_id, q.get("trial_id", ""), q.get("attempt_id", ""),
                                     seq=seq, start_frame=start, sample_rate=rate, data=data)
 
+    def _camera(self, session_id: str) -> dict:
+        return (self.store.session(session_id).get("setup") or {}).get("camera") or {"mode": "off"}
+
+    def video_chunk(self, session_id: str, instance: str, q: dict, data: bytes, mime: str) -> dict:
+        """Saved video only when the session's setup chose it (D13): never stored otherwise."""
+        with self.cond:
+            self._check_claim(self.rt(session_id), instance)
+        if self._camera(session_id)["mode"] != "record":
+            raise StoreError("this session does not save video", 403)
+        try:
+            seq = int(q["seq"])
+            t = float(q["t_clock"]) if q.get("t_clock") not in (None, "") else None
+        except (KeyError, ValueError):
+            raise StoreError("seq (integer) and t_clock (number) are required")
+        return self.store.put_video_chunk(session_id, q.get("trial_id", ""), q.get("attempt_id", ""),
+                                          seq=seq, mime=mime, t_clock=t, data=data)
+
+    def video_finalize(self, session_id: str, instance: str, body: dict) -> dict:
+        with self.cond:
+            self._check_claim(self.rt(session_id), instance)
+        if self._camera(session_id)["mode"] != "record":
+            raise StoreError("this session does not save video", 403)
+        out = self.store.finalize_video(session_id, body.get("trial_id", ""), body.get("attempt_id", ""),
+                                        body.get("declared") or {})
+        with self.cond:
+            rt = self.rt(session_id)
+            rt.setdefault("videos", {})[f"{body.get('trial_id')}/{body.get('attempt_id')}"] = {
+                k: out.get(k) for k in ("complete", "bytes", "chunks", "problems")}
+            self._bump()
+        return out
+
     def finalize(self, session_id: str, instance: str, body: dict) -> dict:
         # Only the controlling page may finalise (R32-F05). A reloaded page
         # claims first and then finalises what it still holds.
@@ -554,7 +644,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"session_id": sid, "plan": rec["plan"], "plan_kind": rec["plan_kind"],
                                         "on_break": brk is not None, "break_action": brk["since_action"] if brk else None,
                                         "stimuli": rec.get("stimuli"),
-                                        "avatar": rec.get("avatar", DEFAULT_AVATAR)})
+                                        "avatar": rec.get("avatar", DEFAULT_AVATAR),
+                                        "language": (rec.get("setup") or {}).get("language", "ja"),
+                                        "camera": (rec.get("setup") or {}).get("camera") or {"mode": "off"}})
             if url.path == "/api/ipad/actions":
                 sid = self._ipad_session()
                 if sid is None:
@@ -644,8 +736,12 @@ class Handler(BaseHTTPRequestHandler):
                                                 "stimuli_problems": stim_problems})
                     # The plan is typed on the researcher page: a development plan until the
                     # frozen allocation is loaded (R36-F02).
-                    out = relay.create(sid, data.get("plan"), dev=True, stimuli=self.cfg.get("stimuli"),
-                                       avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"])
+                    if data.get("use_allocation"):
+                        out = self._allocation_session(sid, data)
+                    else:
+                        out = relay.create(sid, data.get("plan"), dev=True, stimuli=self.cfg.get("stimuli"),
+                                           avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"],
+                                           setup=data.get("setup"))
                     out["ipad_url"] = f"{self.cfg['base']}/experiment/ipad.html#cap={out['ipad_capability']}"
                     out["ipad_qr"] = ipad_qr(out["ipad_url"])
                     return self._json(200, out)
@@ -680,10 +776,38 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, relay.report(sid, data.get("instance", ""), data.get("event")))
                 if url.path == "/api/ipad/finalize":
                     return self._json(200, relay.finalize(sid, data.get("instance", ""), data))
+                if url.path == "/api/ipad/video_finalize":
+                    return self._json(200, relay.video_finalize(sid, data.get("instance", ""), data))
                 return self._send(404, b"not found")
         except StoreError as e:
             return self._err(e)
         return self._send(404, b"not found")
+
+    def _allocation_session(self, sid: str, data: dict) -> dict:
+        """A session whose plan is the participant's row of config/allocation.json. Only a
+        frozen table makes a study session, and only with study clips and the consent
+        confirmation; a candidate table makes an allocation-candidate session (kept apart
+        from study results)."""
+        table, digest = allocation.load(self.cfg.get("allocation_path", allocation.CONFIG))
+        chk = allocation.check(table)
+        if chk["errors"]:
+            raise StoreError("the allocation table breaks goal.md 8: " + "; ".join(chk["errors"][:5]), 409)
+        setup = data.get("setup") or {}
+        pid = setup.get("participant_id")
+        if not pid:
+            raise StoreError("the participant's research ID is needed to take their allocation row")
+        frozen = table.get("status") == "frozen"
+        if frozen and (self.cfg.get("stimuli") or {}).get("kind") == "development-synthetic":
+            raise StoreError("a study session needs the study clips, not development tones", 409)
+        try:
+            plan = allocation.session_plan(table, safe_id(pid, "participant id"))
+        except allocation.AllocationError as e:
+            raise StoreError(str(e), 404)
+        info = {"version": table.get("version"), "status": table.get("status"), "sha256": digest,
+                "frozen_at": table.get("frozen_at"), "warnings": chk["warnings"]}
+        return self.cfg["relay"].create(sid, plan, dev=not frozen, stimuli=self.cfg.get("stimuli"),
+                                        avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"],
+                                        setup=setup, kind=allocation.plan_kind(table), allocation_info=info)
 
     def do_PUT(self):
         if not self._host_ok():
@@ -691,11 +815,23 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_ok():
             return self._send(403, b"bad origin")
         url = urlsplit(self.path)
-        if url.path != "/api/ipad/chunk":
+        if url.path not in ("/api/ipad/chunk", "/api/ipad/video"):
             return self._send(404, b"not found")
         sid = self._ipad_session()
         if sid is None:
             return self._send(403, b"iPad capability required")
+        if url.path == "/api/ipad/video":
+            mime = self.headers.get("Content-Type", "")
+            if video_ext(mime) is None:
+                return self._send(415, b"video/mp4, video/webm or video/quicktime only")
+            raw = self._body(MAX_VIDEO_CHUNK_BYTES)
+            if raw is None:
+                return None
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            try:
+                return self._json(200, self.cfg["relay"].video_chunk(sid, q.get("instance", ""), q, raw, mime))
+            except StoreError as e:
+                return self._err(e)
         if self.headers.get("Content-Type", "") != "application/octet-stream":
             return self._send(415, b"octet-stream only")
         raw = self._body(MAX_CHUNK_BYTES)

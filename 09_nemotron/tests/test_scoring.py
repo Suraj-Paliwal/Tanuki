@@ -19,6 +19,20 @@ sys.path.insert(0, str(ROOT / "tools"))
 import scoring  # noqa: E402
 import export_results  # noqa: E402
 
+# The hand-worked fixtures below have one dialogue trial per condition and participant, so
+# they run under the single-trial rule (the export's sensitivity analysis). The primary
+# rule, both planned trials (min 2), is tested in StoryDraftScoringTest.
+_PRIMARY_MIN = scoring.RULES["min_trials_per_condition"]["value"]
+
+
+def setUpModule():
+    scoring.RULES["min_trials_per_condition"]["value"] = 1
+
+
+def tearDownModule():
+    scoring.RULES["min_trials_per_condition"]["value"] = _PRIMARY_MIN
+
+
 RECALL_ZERO, CAP = 100.0, 280.0
 PROMPT = 130.0            # encouragement audible start, when one played
 
@@ -602,6 +616,197 @@ class ExportTest(unittest.TestCase):
         a = next(x for x in attempts if x.session_id == "P1-S1" and x.trial_id == "d1")
         self.assertFalse(a.scored)
 
+
+
+class StoryDraftScoringTest(unittest.TestCase):
+    """STORY_COMPLETION_AND_EVALUATION_DRAFT.md: corrections, unscorable units, per-unit set
+    accounting, the primary missingness rule, the double-scored subset."""
+
+    def adj(self, units_, onset=150.0):
+        s = sheet("ADJ", {}, outcome="COMPLETE", onset=onset)
+        for u in s["units"]:
+            u.update(units_.get(u["unit"], {}))
+        return scoring.check_sheet(s, adjudicator=True)
+
+    def live(self, **kw):
+        t = trial("d1", "S01", "dialogue", 1.0, prompt=True, prompt_at=PROMPT)
+        t["trial"]["candidates"] = [{"deadline": 125.0, "committed_at": 125.01}]
+        t["trial"].update(kw)
+        return t
+
+    def test_the_hand_worked_one_unit_checks(self):
+        # Cutoff after the first answer (at 112): correct->incorrect, incorrect->correct, c->i->c.
+        cases = {
+            "correct->incorrect": ({"credited": False, "evidence": [111.0], "wrong": [115.0]}, (1, 0, 1, -1)),
+            "incorrect->correct": ({"credited": True, "evidence": [115.0], "wrong": [111.0]}, (0, 1, 0, 1)),
+            "c->i->c": ({"credited": True, "evidence": [111.0, 118.0], "wrong": [115.0]}, (1, 0, 0, 0)),
+        }
+        for name, (u, (prefix, gain, loss, net)) in cases.items():
+            t = trial("r1", "S07", "reference")
+            a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj({1: u})}, t["upload"])
+            acc = scoring.set_accounting(a.unit_detail, 112.0)
+            self.assertEqual((acc["prefix"], acc["retained"], acc["lost"], acc["net"]), (prefix, gain, loss, net), name)
+        # c->i->c with the cutoff after the middle incorrect answer: gain 1, loss 0, net +1.
+        t = trial("r1", "S07", "reference")
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj({1: cases["c->i->c"][0]})}, t["upload"])
+        acc = scoring.set_accounting(a.unit_detail, 116.0)
+        self.assertEqual((acc["retained"], acc["lost"], acc["net"]), (1, 0, 1))
+        self.assertEqual(a.corrections, 2)
+
+    def test_the_illustrative_live_example(self):
+        # 3 units before the cutoff (125), 1 between cutoff and sound (130), 2 after, 1 never.
+        times = {1: 110.0, 2: 112.0, 3: 120.0, 4: 127.0, 5: 135.0, 6: 140.0}
+        adj = self.adj({u: {"credited": True, "evidence": [t]} for u, t in times.items()})
+        adj["units"][0]["evidence"].append(141.0)                 # a repetition adds no information
+        t = self.live()
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": adj}, t["upload"])
+        self.assertEqual((a.full_units, a.prefix_units, a.retained_after_cutoff, a.lost_after_cutoff), (6, 3, 3, 0))
+        self.assertEqual((a.between_cutoff_and_sound, a.after_response_units), (1, 2))
+        self.assertEqual((a.live_cutoff, a.prompt_audible, a.repetitions), (125.0, PROMPT, 1))
+
+    def test_no_prompt_measures_are_not_applicable_not_zero(self):
+        t = trial("d1", "S01", "dialogue", 1.0)
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj({1: {"credited": True, "evidence": [110.0]}})},
+                                  t["upload"])
+        self.assertEqual(a.full_units, 1)
+        for v in (a.live_cutoff, a.prefix_units, a.retained_after_cutoff, a.between_cutoff_and_sound, a.after_response_units):
+            self.assertIsNone(v)
+
+    def test_an_unscorable_unit_makes_the_attempt_incomplete_never_zero(self):
+        t = trial("d1", "S01", "dialogue", 1.0)
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj({3: {"unscorable": True}})}, t["upload"])
+        self.assertEqual(a.unscorable_units, [3])
+        self.assertFalse(a.scored)
+        self.assertTrue(any("unscorable" in p for p in a.problems))
+        with self.assertRaises(scoring.ScoringError):
+            self.adj({3: {"unscorable": True, "credited": True, "evidence": [110.0]}})
+        with self.assertRaises(scoring.ScoringError):
+            self.adj({3: {"wrong": ["x"]}})
+
+    def test_reference_cuts_carry_gain_loss_and_net(self):
+        root = Root()
+        try:
+            root.session("P1-S1", plan(*THS), participant="P1")
+            t = trial("r1", "S07", "reference")
+            # Speech 100.2-104, pause, resumes 106: the 0.5 s and 1.0 s rules cut at 104.5 / 105.0.
+            t["trial"]["detector_events"] = [{"kind": "speech_onset", "event_time": 100.2}, {"kind": "speech_offset", "event_time": 104.0},
+                                             {"kind": "speech_onset", "event_time": 106.0}, {"kind": "speech_offset", "event_time": 148.0}]
+            s = sheet("ADJ", {1: 103.0, 2: 120.0}, outcome="COMPLETE", onset=150.0)
+            s["units"][2].update(wrong=[103.5], evidence=[], credited=False)          # said wrong before the cut, never fixed
+            root.attempt("P1-S1", t, {"adjudicated": s})
+            attempts, *_ = scoring.load_attempts(root.dir)
+            cuts = {c["threshold_s"]: c for c in attempts[0].reference_cuts}
+            self.assertEqual(cuts[0.5]["cut"], 104.5)
+            self.assertEqual((cuts[0.5]["prefix_units"], cuts[0.5]["retained"], cuts[0.5]["lost"], cuts[0.5]["net"]), (1, 1, 0, 1))
+            self.assertEqual(cuts[2.0]["no_cut"], True)
+            self.assertEqual((cuts[2.0]["retained"], cuts[2.0]["net"]), (0, 0))
+        finally:
+            shutil.rmtree(root.dir, ignore_errors=True)
+
+    def test_primary_rule_needs_both_trials_and_the_export_adds_the_sensitivity_analysis(self):
+        self.assertEqual(_PRIMARY_MIN, 2, "primary: both planned trials scorable")
+        root = Root()
+        try:
+            root.session("P1-S1", plan(*THS), participant="P1")
+            for i, n in enumerate((4, 6, 3, 5, 6), 1):                 # d6 missing: 2.0 s has one trial
+                root.attempt("P1-S1", trial(f"d{i}", f"S0{i}", "dialogue", THS[i - 1]), complete(n))
+            primary = json.loads(json.dumps(scoring.RULES)); primary["min_trials_per_condition"]["value"] = 2
+            attempts, plan_, kinds, _ = scoring.load_attempts(root.dir)
+            r = scoring.participant_results(attempts, plan_, primary, kinds)
+            self.assertEqual(r["participants"]["P1"]["means"], {0.5: 5.0, 1.0: 4.0, 2.0: None})
+            out = export_results.export(root.dir, rules=primary)
+            summ = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summ["group_differences"]["2.0-1.0"]["n"], 0)
+            self.assertEqual(summ["group_differences_sensitivity_single_trial"]["group"]["2.0-1.0"]["mean"], 2.0)
+            ann = read_csv(out / "annotations.csv")
+            self.assertEqual(len(ann), 5 * 7, "one row per attempt, unit and sheet")
+            self.assertEqual(ann[0]["trial_position"], "1")
+            for col in ("prefix_units", "retained_after_cutoff", "repetitions", "unscorable_units"):
+                self.assertIn(col, read_csv(out / "attempts.csv")[0])
+        finally:
+            shutil.rmtree(root.dir, ignore_errors=True)
+
+    def test_double_scoring_subset_is_one_per_threshold_and_one_reference_rotating(self):
+        p = {f"P{i:02d}": [{**t, "session_id": f"P{i:02d}-S1"} for t in plan(*THS)] for i in range(1, 13)}
+        p["P01"].insert(0, {"trial_id": "practice", "story_id": "S99", "type": "reference", "practice": True,
+                            "session_id": "P01-S1"})
+        sub = scoring.double_scoring_subset(p)
+        self.assertEqual(len(sub), 48, "four per participant: 48 for twelve")
+        self.assertNotIn("practice", [r["trial_id"] for r in sub])
+        self.assertEqual(len({r["trial_id"] for r in sub if r["threshold_s"] == 0.5}), 2, "rotates over both trials")
+        self.assertEqual(sub, scoring.double_scoring_subset(p), "deterministic")
+        # Adding participants never changes an earlier choice (R55-F05).
+        few = scoring.double_scoring_subset({k: p[k] for k in ("P01", "P02")})
+        self.assertEqual(few, [r for r in sub if r["participant"] in ("P01", "P02")])
+
+    def test_the_subset_tool_adds_new_participants_and_never_redraws(self):
+        import select_double_scoring
+        root = Root()
+        try:
+            root.session("P1-S1", plan(*THS), participant="P1")
+            root.session("D1-S1", plan(*THS), participant="D1", kind="development")
+            self.assertEqual(select_double_scoring.main(["--data-root", str(root.dir)]), 0)
+            f = root.dir / "double_scoring_subset.json"
+            first = json.loads(f.read_text(encoding="utf-8"))
+            self.assertEqual(first["participants"], ["P1"], "study sessions only")
+            root.session("P2-S1", plan(*THS), participant="P2")
+            select_double_scoring.main(["--data-root", str(root.dir)])
+            second = json.loads(f.read_text(encoding="utf-8"))
+            self.assertEqual(second["trials"][:4], first["trials"], "earlier rows unchanged")
+            self.assertEqual(second["participants"], ["P1", "P2"])
+        finally:
+            shutil.rmtree(root.dir, ignore_errors=True)
+
+    def test_r55_rule_4_unresolved_pairs_and_inconsistent_credit(self):
+        t = trial("r1", "S07", "reference")
+        # Wrong then correct with no explicit correction: marked unresolved, earns 0 everywhere (F02).
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj(
+            {1: {"credited": False, "evidence": [115.0], "wrong": [111.0], "unresolved": True}})}, t["upload"])
+        self.assertFalse(a.needs_review, a.problems)
+        self.assertEqual(scoring.set_accounting(a.unit_detail, 120.0)["prefix"], 0)
+        self.assertEqual(scoring.set_accounting(a.unit_detail, 112.0)["prefix"], 0, "only the wrong one yet")
+        with self.assertRaises(scoring.ScoringError):
+            self.adj({1: {"credited": True, "evidence": [115.0], "wrong": [111.0], "unresolved": True}})
+        with self.assertRaises(scoring.ScoringError):
+            self.adj({1: {"credited": False, "evidence": [115.0], "unresolved": True}})
+        # Credited although the last version is wrong (F03), and corrected but not credited.
+        for u, why in (({"credited": True, "evidence": [111.0], "wrong": [115.0]}, "last version in the interval is wrong"),
+                       ({"credited": False, "evidence": [115.0], "wrong": [111.0]}, "not credited")):
+            a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj({1: u})}, t["upload"])
+            self.assertTrue(a.needs_review)
+            self.assertIn(why, a.problems[-1])
+        # A wrong time outside the recording needs review too (F04).
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj(
+            {1: {"credited": True, "evidence": [115.0], "wrong": [5.0]}})}, t["upload"])
+        self.assertTrue(a.needs_review)
+
+    def test_r55_a_first_statement_exactly_at_the_cutoff_is_in_the_prefix_only(self):
+        adj = self.adj({1: {"credited": True, "evidence": [125.0]}})
+        t = self.live()
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": adj}, t["upload"])
+        self.assertEqual((a.prefix_units, a.between_cutoff_and_sound), (1, 0))
+
+    def test_r55_unscorable_trials_have_their_own_status(self):
+        t = trial("d1", "S01", "dialogue", 0.5)
+        a = scoring.score_attempt("P", t["trial"], {"adjudicated": self.adj({3: {"unscorable": True}})}, t["upload"])
+        self.assertEqual(scoring._trial_status([a], scoring.RULES)[0], "INCOMPLETE_UNSCORABLE")
+
+    def test_agreement_reports_the_table_and_trial_differences(self):
+        root = Root()
+        try:
+            root.session("P1-S1", plan(*THS), participant="P1")
+            root.attempt("P1-S1", trial("d1", "S01", "dialogue", 0.5),
+                         {"A": sheet("A", units(4)), "B": sheet("B", units(2))})
+            root.session("D1-S1", plan(*THS), participant="D1", kind="development")
+            u = sheet("B", units(2)); u["units"][6]["unscorable"] = True
+            root.attempt("D1-S1", trial("d1", "S01", "dialogue", 0.5), {"A": sheet("A", units(2)), "B": u})
+            r = scoring.scorer_agreement(root.dir)
+            self.assertEqual(r["table_2x2"], {"both_credited": 2, "first_only": 2, "second_only": 0, "neither": 3})
+            self.assertEqual(r["trial_score_abs_difference"]["values"], [2])
+            self.assertEqual(r["double_scored_attempts"], 1, "development sessions apart (R55-F09)")
+            self.assertEqual((r["non_study"]["units"], r["non_study"]["units_unscorable_by_either"]), (6, 1))
+        finally:
+            shutil.rmtree(root.dir, ignore_errors=True)
 
 if __name__ == "__main__":
     unittest.main()

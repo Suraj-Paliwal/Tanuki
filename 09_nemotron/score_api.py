@@ -50,18 +50,49 @@ def _units(story_id: str | None, texts: Path = TEXTS) -> list[str]:
     return [units[i] if i < len(units) else f"unit {i + 1}" for i in range(scoring.UNITS)]
 
 
+def _examples(story_id: str | None, texts: Path = TEXTS) -> list:
+    """The draft accept/insufficient examples per unit, where the story has them."""
+    try:
+        story = json.loads(texts.read_text(encoding="utf-8"))["stories"].get(story_id) or {}
+    except (OSError, ValueError, KeyError):
+        return []
+    ex = {e.get("unit"): e for e in story.get("examples") or [] if isinstance(e, dict)}
+    return [ex.get(i + 1) for i in range(scoring.UNITS)] if ex else []
+
+
+def _story_review(story_id: str | None, texts: Path = TEXTS) -> str | None:
+    """The story's review status as texts.json records it (draft materials say so; R55-F12)."""
+    try:
+        doc = json.loads(texts.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    story = doc.get("stories", {}).get(story_id) or {}
+    return story.get("review") or (doc.get("status") if story else None)
+
+
+def _subset(store: SessionStore) -> set:
+    """(session, trial) pairs in the preselected double-scored subset, if one was chosen."""
+    f = store.root / "double_scoring_subset.json"
+    try:
+        return {(r["session_id"], r["trial_id"]) for r in json.loads(f.read_text(encoding="utf-8"))["trials"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
 def list_attempts(store: SessionStore) -> dict:
     """{"attempts": [...], "problems": [...]}: how each attempt ended, whether its recording
     arrived whole, and its scoring state, as separate fields (ui/ux.md 5; R48-F06). A record
     that cannot be read is a problem, never a failed request (R48-F05)."""
     attempts, _, kinds, problems = scoring.load_attempts(store.root)
+    subset = _subset(store)
     out = []
     for a in attempts:
         out.append({"session_id": a.session_id, "trial_id": a.trial_id, "attempt_id": a.attempt_id,
                     "story_id": a.story_id, "type": a.type, "terminal": a.terminal,
                     "upload_ok": a.recording_continuous is True and "upload_incomplete" not in a.deviations,
                     "outcome": a.outcome, "scored": a.scored, "needs_review": a.needs_review,
-                    "full_units": a.full_units, "scorers": a.scorers, "problems": len(a.problems)})
+                    "full_units": a.full_units, "scorers": a.scorers, "problems": len(a.problems),
+                    "double_score": (a.session_id, a.trial_id) in subset})
     return {"attempts": out, "problems": problems}
 
 
@@ -98,6 +129,8 @@ def attempt_view(store: SessionStore, session: str, trial: str, attempt: str, te
     prompt = next((p.get("audible_start_estimate") for p in t.get("plays") or [] if p.get("clip") == "encouragement"), None)
     return {"session_id": session, "trial_id": trial, "attempt_id": attempt, "story_id": t.get("story_id"),
             "type": t.get("type"), "units": _units(t.get("story_id"), texts),
+            "examples": _examples(t.get("story_id"), texts),
+            "story_review": _story_review(t.get("story_id"), texts),
             "markers": {"recall_zero": t.get("recall_zero"), "cap_at": t.get("cap_at"),
                         "encouragement_audible_start": prompt, "completion_mark_at": t.get("completion_mark_at"),
                         "terminal": term.get("reason"), "terminal_at": term.get("t"), "no_speech": bool(term.get("no_speech"))},

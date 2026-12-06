@@ -13,6 +13,12 @@ A sheet (schema SHEET_SCHEMA):
 
     {"schema": "tanuki-score-1", "scorer_id": "S1", "role": "scorer" | "adjudicator",
      "story_id": "S01", "units": [{"unit": 1, "credited": true, "evidence": [112.4]}, ...],
+     #   optional per unit: "wrong": [98.0]  times an incorrect or contradicting version of
+     #   this unit was completed (an explicit wrong correction); "unscorable": true  the
+     #   recording does not allow a judgment (credited must then be false; the attempt is
+     #   incomplete, never a 0); "boundary_uncertain": true; "unresolved": true  correct and
+     #   wrong versions were both given with no explicit correction between them (rule 4:
+     #   earns 0; credited must then be false)
      "time_basis": "audio_clock",           # required: all times below are audio-clock seconds
      "completion_onset": 145.2 | null,      # spoken 「以上です」 onset, if heard
      "outcome": "COMPLETE" | "TIMEOUT" | "ABORTED" | "FAULT" | "UNSCORABLE",   # adjudicator only
@@ -65,8 +71,10 @@ RULES = {
                               "status": "proposal: which controller flags count as deviations. Early speech "
                                         "(during the story or instruction, or in progress at recall zero) has its own "
                                         "policy in goal.md 6 and is kept out of the scored interval either way"},
-    "min_trials_per_condition": {"value": 1, "allowed": [1, 2],
-                                 "status": "proposal: a participant's condition mean needs this many scored dialogue trials"},
+    "min_trials_per_condition": {"value": 2, "allowed": [1, 2],
+                                 "status": "proposal (STORY_COMPLETION_AND_EVALUATION_DRAFT.md): a condition mean only when "
+                                           "both planned trials are scorable; the export adds the single-trial "
+                                           "sensitivity analysis, labelled as such"},
 }
 # What the code does; documented, not settable.
 FIXED_RULES = {
@@ -82,6 +90,23 @@ FIXED_RULES = {
     "analysed_attempt": "the trial's single attempt adjudicated COMPLETE or TIMEOUT and not NEEDS_REVIEW; "
                         "several such attempts are flagged and the trial left out",
     "sessions": "group statistics use study sessions (plan_kind allocation); others are reported apart",
+    "unit_statements": "a unit's evidence times are when a correct version was completed, its wrong times when an "
+                       "incorrect or contradicting version was; the adjudicator's credited is the final credit",
+    "prefix_credit": "a unit is credited in the prefix up to time c when its last statement (correct or wrong) "
+                     "completed inside the scored interval at or before c is correct (the final clearly intended "
+                     "version; STORY_COMPLETION_AND_EVALUATION_DRAFT.md rule 4), except that a unit marked "
+                     "unresolved earns 0 in any prefix holding both a correct and a wrong version (R55-F02)",
+    "statement_consistency": "in the adjudicated sheet, a unit whose last statement inside the interval is wrong "
+                             "cannot be credited, and one with a wrong version whose last statement is correct must be "
+                             "credited or marked unresolved; otherwise the attempt needs review (R55-F03)",
+    "initial_units": "initial_units counts units first evidenced before the encouragement's audible start (goal.md "
+                     "6 initial segment); prefix_units is the draft's initial-prefix score at the live cutoff; "
+                     "the two differ by the units completed between cutoff and sound (R55-F11)",
+    "live_cutoff": "the committed prompt candidate's deadline (first-segment cutoff); not the audible onset",
+    "set_measures": "per unit sets, not differences of totals: retained = final minus prefix, lost = prefix minus "
+                    "final, net = |final| - |prefix|; reference trials at each threshold's offline cut, live trials "
+                    "at the live cutoff; not applicable (blank, not 0) without a cutoff",
+    "unscorable_units": "an adjudicated unit marked unscorable makes the attempt incomplete: not analysed, never 0",
 }
 
 
@@ -133,7 +158,23 @@ def check_sheet(sheet: dict, *, adjudicator: bool = False) -> dict:
             raise ScoringError(f"unit {u['unit']}: evidence must be a list of times")
         if credited and not ev:
             raise ScoringError(f"unit {u['unit']}: a credited unit needs an evidence time")
-        out_units.append({"unit": u["unit"], "credited": credited, "evidence": sorted(float(t) for t in ev)})
+        wrong = u.get("wrong") or []
+        if not isinstance(wrong, list) or not all(_finite(t) for t in wrong):
+            raise ScoringError(f"unit {u['unit']}: wrong must be a list of times")
+        unscorable = u.get("unscorable", False)
+        if not isinstance(unscorable, bool) or (unscorable and credited):
+            raise ScoringError(f"unit {u['unit']}: an unscorable unit cannot be credited")
+        bu = u.get("boundary_uncertain", False)
+        if not isinstance(bu, bool):
+            raise ScoringError(f"unit {u['unit']}: boundary_uncertain must be true or false")
+        unresolved = u.get("unresolved", False)
+        if not isinstance(unresolved, bool) or (unresolved and credited):
+            raise ScoringError(f"unit {u['unit']}: an unresolved contradiction earns 0 (cannot be credited)")
+        if unresolved and not (ev and wrong):
+            raise ScoringError(f"unit {u['unit']}: unresolved needs both a correct and a wrong version marked")
+        out_units.append({"unit": u["unit"], "credited": credited, "evidence": sorted(float(t) for t in ev),
+                          "wrong": sorted(float(t) for t in wrong), "unscorable": unscorable,
+                          "boundary_uncertain": bu, "unresolved": unresolved})
     if sheet.get("time_basis") != TIME_BASIS:
         # A file position typed as a time can land inside the recording and pass every range
         # check, so each sheet must say which clock its times are on (R46-F01).
@@ -200,12 +241,22 @@ class AttemptScore:
     problems: list = field(default_factory=list)
     unit_detail: list = field(default_factory=list)
     reference_cuts: list = field(default_factory=list)   # reference trials: analyse_reference, per threshold
+    unscorable_units: list = field(default_factory=list)   # adjudicated unscorable: the attempt is incomplete
+    live_cutoff: float | None = None       # committed candidate's deadline (live dialogue trials)
+    prompt_audible: float | None = None    # the encouragement's audible start estimate, inside the interval
+    prefix_units: int | None = None        # credited in the prefix up to the live cutoff
+    retained_after_cutoff: int | None = None   # finally credited, not in the prefix
+    lost_after_cutoff: int | None = None       # in the prefix, not finally credited
+    between_cutoff_and_sound: int | None = None  # first correct between the cutoff and the audible onset
+    repetitions: int | None = None         # extra correct statements of counted units (exploratory)
+    corrections: int | None = None         # changes between correct and wrong versions (exploratory)
     rating: dict | None = None             # the two five-point ratings (ratings.py), as recorded
     terminal_detail: str | None = None     # stop reason or fault kind (R53-F06)
 
     @property
     def scored(self) -> bool:
-        return self.outcome in SCORED_OUTCOMES and self.full_units is not None and not self.needs_review
+        return (self.outcome in SCORED_OUTCOMES and self.full_units is not None and not self.needs_review
+                and not self.unscorable_units)
 
     def review(self, problem: str) -> None:
         self.needs_review = True
@@ -306,7 +357,8 @@ def score_attempt(session_id: str, trial: dict, sheets: dict[str, dict], upload:
         a.review("no upload record: the times entered cannot be checked against the recording")      # R46-F05
         return a
     spans = recorded_spans(upload)
-    times = [t for u in adj["units"] for t in u["evidence"]] + ([adj["completion_onset"]] if adj["completion_onset"] is not None else [])
+    times = [t for u in adj["units"] for t in u["evidence"] + u.get("wrong", [])] \
+        + ([adj["completion_onset"]] if adj["completion_onset"] is not None else [])        # R55-F04
     outside = [t for t in times if not any(s - 1e-6 <= t <= e + 1e-6 for s, e in spans)]
     if outside:
         a.review(f"{len(outside)} time(s) outside the recording (e.g. {outside[0]:.3f}): "
@@ -326,9 +378,30 @@ def score_attempt(session_id: str, trial: dict, sheets: dict[str, dict], upload:
             a.review("timeout with no speech detected, but units are credited: check the recording and the sheet")
             return a
         a.problems.append("timeout with no speech: analysed under the no_speech_timeout rule")
+    # Rule 4 consistency between the statements marked and the final credit (R55-F03).
+    for u in adj["units"]:
+        seq = _statements(u, start, end)
+        if not seq or not u.get("wrong"):
+            continue
+        last_ok = seq[-1][1]
+        if u["credited"] and not last_ok:
+            a.review(f"unit {u['unit']}: credited, but its last version in the interval is wrong (rule 4: 0)")
+            return a
+        if not u["credited"] and last_ok and not u.get("unresolved") and not u["unscorable"] \
+                and any(not ok for _, ok in seq):
+            a.review(f"unit {u['unit']}: corrected to the right version but not credited: credit it, or mark the "
+                     "contradiction unresolved")
+            return a
+    a.unscorable_units = [u["unit"] for u in adj["units"] if u["unscorable"]]
+    if a.unscorable_units:
+        a.problems.append(f"unit(s) {', '.join(map(str, a.unscorable_units))} unscorable: the attempt is "
+                          "incomplete and not analysed (never a 0)")
     prompt_start = _prompt_audible_start(trial)
     prompt_inside = prompt_start is not None and start <= prompt_start <= end
-    full = initial = after = 0
+    cutoff = _live_cutoff(trial)
+    cutoff = cutoff if cutoff is not None and start <= cutoff <= end else None
+    a.live_cutoff, a.prompt_audible = cutoff, (prompt_start if prompt_inside else None)
+    full = initial = after = between = reps = corr = 0
     for u in adj["units"]:
         inside = [t for t in u["evidence"] if start <= t <= end]
         first = inside[0] if inside else None
@@ -337,14 +410,59 @@ def score_attempt(session_id: str, trial: dict, sheets: dict[str, dict], upload:
             a.problems.append(f"unit {u['unit']}: credited, but no evidence inside the scored interval; not counted")
         if counted:
             full += 1
+            reps += len(inside) - 1
             if not prompt_inside or first < prompt_start:
                 initial += 1
             else:
                 after += 1
-        a.unit_detail.append({"unit": u["unit"], "credited": u["credited"], "counted": counted, "first": first})
+            if cutoff is not None and prompt_inside and cutoff < first < prompt_start:     # R55-F08
+                between += 1
+        seq = _statements(u, start, end)
+        corr += sum(1 for x, y in zip(seq, seq[1:]) if x[1] != y[1])
+        a.unit_detail.append({"unit": u["unit"], "credited": u["credited"], "counted": counted, "first": first,
+                              "wrong": ";".join(f"{t:.3f}" for t in u["wrong"]), "unscorable": u["unscorable"],
+                              "boundary_uncertain": u["boundary_uncertain"], "unresolved": u.get("unresolved", False),
+                              "statements": seq})
     a.full_units, a.initial_units = full, initial
     a.after_response_units = after if prompt_inside else None       # R45-F06
+    a.repetitions, a.corrections = reps, corr
+    if cutoff is not None:
+        acc = set_accounting(a.unit_detail, cutoff)
+        a.prefix_units, a.retained_after_cutoff, a.lost_after_cutoff = acc["prefix"], acc["retained"], acc["lost"]
+        a.between_cutoff_and_sound = between if prompt_inside else None
     return a
+
+
+def _statements(unit: dict, start: float, end: float) -> list[tuple[float, bool]]:
+    """A unit's statements inside the interval, in time order: (time, correct?)."""
+    seq = [(t, True) for t in unit["evidence"] if start <= t <= end] + \
+          [(t, False) for t in unit.get("wrong", []) if start <= t <= end]
+    return sorted(seq)
+
+
+def prefix_credited(detail: dict, c: float) -> bool:
+    """FIXED_RULES["prefix_credit"]: the last statement completed at or before c is correct."""
+    seq = [ok for t, ok in detail.get("statements", []) if t <= c]
+    if detail.get("unresolved") and True in seq and False in seq:
+        return False                                   # rule 4: an unresolved pair earns 0 (R55-F02)
+    return bool(seq) and seq[-1]
+
+
+def set_accounting(unit_detail: list[dict], c: float) -> dict:
+    """FIXED_RULES["set_measures"] at cut c: prefix size, retained (final minus prefix),
+    lost (prefix minus final) and net (|final| - |prefix|), from per-unit sets."""
+    final = {u["unit"] for u in unit_detail if u["counted"]}
+    prefix = {u["unit"] for u in unit_detail if prefix_credited(u, c)}
+    return {"prefix": len(prefix), "retained": len(final - prefix), "lost": len(prefix - final),
+            "net": len(final) - len(prefix)}
+
+
+def _live_cutoff(trial: dict) -> float | None:
+    """The committed prompt candidate's deadline (trial.json candidates), if one was committed."""
+    for c in trial.get("candidates") or []:
+        if isinstance(c, dict) and _finite(c.get("committed_at")) and _finite(c.get("deadline")):
+            return float(c["deadline"])
+    return None
 
 
 def _prompt_audible_start(trial: dict) -> float | None:
@@ -395,6 +513,8 @@ def _trial_status(tried: list[AttemptScore], rules: dict) -> tuple[str, AttemptS
     if not scored:
         if any(a.needs_review for a in tried):
             return "NEEDS_REVIEW", None, False
+        if any(a.unscorable_units for a in tried):
+            return "INCOMPLETE_UNSCORABLE", None, False                  # R55-F11
         return "UNSCORED: " + ",".join(sorted({a.outcome or "UNADJUDICATED" for a in tried})), None, False
     a = scored[0]
     replacement = len(tried) > 1          # another attempt of this story exists, whatever its record says
@@ -520,6 +640,15 @@ def load_attempts(root: Path, inputs: list | None = None, rules: dict = RULES):
                 end = a.interval[1] if a.interval else recall_end(trial)
                 a.reference_cuts = analyse_reference.units_before_cuts(
                     a.unit_detail, analyse_reference.cuts(trial, end), a.full_units if a.scored else None)
+                for c in a.reference_cuts:
+                    # FIXED_RULES["set_measures"]: what each cut would have left out, from unit sets.
+                    if not a.scored:
+                        c.update(prefix_units=None, retained=None, lost=None, net=None)
+                    elif c["cut"] is None:
+                        c.update(prefix_units=a.full_units, retained=0, lost=0, net=0)
+                    else:
+                        acc = set_accounting(a.unit_detail, c["cut"])
+                        c.update(prefix_units=acc["prefix"], retained=acc["retained"], lost=acc["lost"], net=acc["net"])
             a.rating = ratings_mod.read(tfile.parent)
             if a.rating is None and (tfile.parent / "rating.json").is_file():
                 problems.append(f"{where}/rating.json: cannot be read; exported as not recorded")
@@ -530,8 +659,20 @@ def load_attempts(root: Path, inputs: list | None = None, rules: dict = RULES):
 
 
 def scorer_agreement(root: Path) -> dict:
-    """Unit agreement between the first two independent scorers of every double-scored attempt."""
-    pairs, attempts = [], 0
+    """Unit agreement between the first two independent scorers of every double-scored attempt:
+    proportion, Cohen's kappa (prevalence-sensitive), the 2x2 table, and per attempt the
+    absolute difference of the two trial scores. Study sessions (plan kind allocation) are
+    reported apart from the others, and units either scorer marked unscorable are counted
+    apart, not as agreement (R55-F09). Units within a trial and trials within a participant
+    are not independent: no interval is given here."""
+    groups = {"study": {"pairs": [], "attempts": 0, "diffs": [], "unscorable": 0},
+              "other": {"pairs": [], "attempts": 0, "diffs": [], "unscorable": 0}}
+    kinds = {}
+    for sdir in Path(root).iterdir() if Path(root).is_dir() else []:
+        try:
+            kinds[sdir.name] = _read_json(sdir / "session.json").get("plan_kind")
+        except (OSError, ValueError):
+            continue
     for sfile in sorted(Path(root).glob("*/trials/*/*/scores")):
         sheets = []
         for f in sorted(sfile.glob("*.json")):
@@ -541,7 +682,52 @@ def scorer_agreement(root: Path) -> dict:
                 sheets.append(check_sheet(_read_json(f)))
             except (ScoringError, OSError, UnicodeDecodeError, json.JSONDecodeError):
                 continue
-        if len(sheets) >= 2:
-            attempts += 1
-            pairs += [(u["credited"], v["credited"]) for u, v in zip(sheets[0]["units"], sheets[1]["units"])]
-    return {"double_scored_attempts": attempts, **agreement(pairs)}
+        if len(sheets) < 2:
+            continue
+        g = groups["study" if kinds.get(sfile.parents[3].name) in STUDY_PLAN_KINDS else "other"]
+        g["attempts"] += 1
+        a_units, b_units = sheets[0]["units"], sheets[1]["units"]
+        for u, v in zip(a_units, b_units):
+            if u["unscorable"] or v["unscorable"]:
+                g["unscorable"] += 1
+            else:
+                g["pairs"].append((u["credited"], v["credited"]))
+        g["diffs"].append(abs(sum(u["credited"] for u in a_units) - sum(u["credited"] for u in b_units)))
+
+    def summary(g):
+        pairs, diffs = g["pairs"], g["diffs"]
+        table = {"both_credited": sum(a and b for a, b in pairs), "first_only": sum(a and not b for a, b in pairs),
+                 "second_only": sum(b and not a for a, b in pairs), "neither": sum(not a and not b for a, b in pairs)}
+        return {"double_scored_attempts": g["attempts"], **agreement(pairs), "table_2x2": table,
+                "units_unscorable_by_either": g["unscorable"],
+                "trial_score_abs_difference": {"values": diffs, "mean": (sum(diffs) / len(diffs)) if diffs else None,
+                                               "max": max(diffs) if diffs else None}}
+    return {**summary(groups["study"]), "non_study": summary(groups["other"]),
+            "note": "pre-adjudication; study sessions only above, others under non_study; kappa depends on "
+                    "prevalence; units are clustered in trials and participants"}
+
+
+def double_scoring_subset(plan: dict[str, list[dict]]) -> list[dict]:
+    """The double-scored subset, chosen from the plan before any result is known
+    (STORY_COMPLETION_AND_EVALUATION_DRAFT.md): per participant one of the two live trials
+    at every threshold and one reference trial, rotating which one by participant so the
+    choice spreads over stories and positions. A proposal; deterministic for one plan."""
+    out = []
+    for person in sorted(plan):
+        # The rotation comes from the participant's own ID, not from who else is listed, so
+        # adding participants later never changes an earlier choice (R55-F05).
+        i = int(hashlib.sha256(person.encode("utf-8")).hexdigest(), 16)
+        trials = plan[person]
+        for th in THRESHOLDS:
+            live = [t for t in trials if t.get("type") == "dialogue" and t.get("threshold_s") == th]
+            if live:
+                t = live[i % len(live)]
+                out.append({"participant": person, "session_id": t["session_id"], "trial_id": t["trial_id"],
+                            "story_id": t.get("story_id"), "type": "dialogue", "threshold_s": th})
+        ref = [t for t in trials if t.get("type") == "reference" and not t.get("practice")
+               and str(t.get("story_id", "")).startswith("S")]
+        if ref:
+            t = ref[i % len(ref)]
+            out.append({"participant": person, "session_id": t["session_id"], "trial_id": t["trial_id"],
+                        "story_id": t.get("story_id"), "type": "reference", "threshold_s": None})
+    return out

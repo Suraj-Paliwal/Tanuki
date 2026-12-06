@@ -6,7 +6,7 @@
 //
 // Entries are never thrown away by changing the scorer ID or the Adjudicate box: a form
 // holding entries keeps them, and saving stores them under the name now shown (R48-F01).
-import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing } from './score_core.js';
+import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems } from './score_core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,11 +46,12 @@ $('adjudicate').addEventListener('change', () => { $('adjFields').hidden = !$('a
 function badge(text, cls = '') { return el('span', { className: `badge ${cls}`, textContent: text }); }
 
 function stateBadge(a) {
-  if (a.scored) return badge(`scored ${a.full_units}`, 'ok');
-  if (a.needs_review) return badge('needs review', 'bad');
-  if (a.outcome) return badge(a.outcome.toLowerCase(), 'warn');
-  if (a.scorers.length) return badge(`${a.scorers.length} sheet(s)`);
-  return badge('not scored');
+  const main = a.scored ? badge(`scored ${a.full_units}`, 'ok')
+    : a.needs_review ? badge('needs review', 'bad')
+      : a.outcome ? badge(a.outcome.toLowerCase(), 'warn')
+        : a.scorers.length ? badge(`${a.scorers.length} sheet(s)`) : badge('not scored');
+  // The preselected double-scored subset stays marked whatever the scoring state (R55-F06).
+  return a.double_score ? el('span', {}, main, ' ', badge('double-score')) : main;
 }
 
 async function loadList(select) {
@@ -100,6 +101,8 @@ async function open(a) {
   for (const tr of $('list').children) tr.className = tr.dataset.key === `${a.session_id}/${a.trial_id}/${a.attempt_id}` ? 'sel' : '';
   $('work').hidden = false;
   $('title').textContent = `${view.session_id} / ${view.trial_id} / ${view.attempt_id} · story ${view.story_id ?? '?'}`;
+  // Draft materials say so where they are used (R55-F12).
+  $('storyReview').textContent = view.story_review ? `Story key: ${view.story_review}` : '';
   const players = $('players');
   players.replaceChildren();
   if (!view.files.length) players.append(el('p', { className: 'muted', textContent: 'This attempt has no recording file.' }));
@@ -183,9 +186,37 @@ function render() {
       form.credited[i] = true;
       render();
     } });
-    body.append(el('tr', {}, el('td', { textContent: String(i + 1) }), el('td', { textContent: text }),
-      el('td', {}, box), el('td', {}, times, mark)));
+    // A wrong or contradicting version: where it was said. Final credit stays the scorer's call
+    // (the last clearly intended version counts; an unresolved contradiction is 0).
+    for (const t of form.wrong[i]) {
+      times.append(el('span', { className: 't wrong', title: 'wrong version' },
+        el('a', { href: '#', textContent: `✗ ${fmt(t)}`, onclick: (e) => { e.preventDefault(); seek(t); } }),
+        el('button', { textContent: '×', title: 'remove', onclick: () => { form.wrong[i] = form.wrong[i].filter((x) => x !== t); render(); } })));
+    }
+    const markWrong = el('button', { className: 'secondary', textContent: 'Mark wrong', title: 'an incorrect or contradicting version ends here', onclick: () => {
+      const t = now();
+      if (t === null) { $('saveMsg').textContent = 'Play the recording first.'; return; }
+      form.wrong[i] = [...new Set([...form.wrong[i], t])].sort((a, b) => a - b);
+      form.credited[i] = false;          // the last version is now a wrong one (rule 4; R55-F03)
+      render();
+    } });
+    const flag = (key, label, title) => {
+      const c = el('input', { type: 'checkbox', checked: form[key][i], title });
+      c.style.width = 'auto';
+      c.addEventListener('change', () => { form[key][i] = c.checked; if (key !== 'uncertain' && c.checked) form.credited[i] = false; render(); });
+      return el('label', { className: 'muted small', title }, c, ` ${label}`);
+    };
+    const ex = (view.examples ?? [])[i];
+    const textCell = el('td', { textContent: text });
+    if (ex) textCell.append(el('div', { className: 'muted small', textContent: `✓ ${ex.accept}　✗ ${ex.insufficient}` }));
+    body.append(el('tr', {}, el('td', { textContent: String(i + 1) }), textCell,
+      el('td', {}, box), el('td', {}, times, mark, ' ', markWrong, el('div', {},
+        flag('unscorable', 'unscorable', 'the recording does not allow a judgment: the attempt becomes incomplete, never 0'), ' ',
+        flag('uncertain', 'boundary unsure', 'this unit straddles a boundary (cutoff, sound, completion)'), ' ',
+        flag('unresolved', 'unresolved', 'correct and wrong versions both given, no explicit correction: earns 0 (rule 4)')))));
   });
+  const r4 = ruleFourProblems(form);
+  $('rule4').textContent = r4.length ? `Check before saving: ${r4.join('; ')}.` : '';
   $('onset').textContent = form.onset === null ? 'none' : fmt(form.onset);
   $('note').value = form.note;
   $('outcome').value = form.outcome;

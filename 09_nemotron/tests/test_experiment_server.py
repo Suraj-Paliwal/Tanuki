@@ -500,3 +500,74 @@ class ServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SetupAndVideoTest(unittest.TestCase):
+    """Session setup and saved video (ui/ux.md 3, 5; decisions.md D13). Uses ServerTest's
+    server and helpers without running its tests again."""
+    setUp, tearDown = ServerTest.setUp, ServerTest.tearDown
+    req, session, claim = ServerTest.req, ServerTest.session, ServerTest.claim
+
+    VIDEO_SETUP = {"participant_id": "P07", "language": "ja",
+                   "consent": {"confirmed": True, "version": "v1", "audio": True, "video": True},
+                   "camera": {"mode": "record", "failure_policy": "stop_trial"}}
+
+    def make(self, sid, setup):
+        return self.req("POST", "/api/op/session", {"session_id": sid, "plan": PLAN, "setup": setup}, op="OP")
+
+    def test_setup_is_validated_and_recorded(self):
+        self.assertEqual(self.make("A1", {"camera": {"mode": "record", "failure_policy": "stop_trial"}})[0], 400,
+                         "saved video without video consent")
+        no_policy = json.loads(json.dumps(self.VIDEO_SETUP)); del no_policy["camera"]["failure_policy"]
+        self.assertEqual(self.make("A2", no_policy)[0], 400, "saved video needs a failure policy in advance")
+        self.assertEqual(self.make("A3", {"camera": {"mode": "always"}})[0], 400)
+        self.assertEqual(self.make("A4", {"participant_id": "../x"})[0], 400)
+        self.assertEqual(self.make("A5", {"language": "fr"})[0], 400)
+        st, out = self.make("A6", self.VIDEO_SETUP)
+        self.assertEqual(st, 200, out)
+        rec = json.loads((self.tmp / "data" / "A6" / "session.json").read_text(encoding="utf-8"))
+        self.assertEqual((rec["participant_id"], rec["setup"]["camera"]["mode"]), ("P07", "record"))
+        st, s = self.req("GET", "/api/ipad/session", cap=out["ipad_capability"])
+        self.assertEqual(s["camera"], {"mode": "record", "failure_policy": "stop_trial"})
+        self.assertEqual(s["language"], "ja")
+        # Without a setup: camera off.
+        cap = self.session("A7")
+        self.assertEqual(self.req("GET", "/api/ipad/session", cap=cap)[1]["camera"], {"mode": "off"})
+
+    def test_a_study_session_needs_the_consent_confirmation(self):
+        with self.assertRaises(es.StoreError):
+            es.validate_setup({"camera": {"mode": "off"}}, dev=False)
+        ok = es.validate_setup({"consent": {"confirmed": True, "version": "v2", "audio": True}}, dev=False)
+        self.assertEqual(ok["camera"], {"mode": "off"})
+
+    def put_video(self, cap, aid, seq, body=b"\x00\x01", mime="video/mp4", t="12.5"):
+        return self.req("PUT", f"/api/ipad/video?trial_id=t1&attempt_id={aid}&seq={seq}&t_clock={t}&instance=pA",
+                        body, cap=cap, ctype=mime)
+
+    def test_video_is_stored_only_when_the_setup_saves_video(self):
+        cap = self.session("V0")
+        self.claim(cap)
+        self.assertEqual(self.put_video(cap, "a001", 0)[0], 403, "camera off: no video is ever stored")
+        self.assertFalse(any((self.tmp / "data" / "V0").rglob("video*")))
+        st, out = self.make("V1", self.VIDEO_SETUP)
+        cap = out["ipad_capability"]
+        self.claim(cap)
+        self.assertEqual(self.put_video(cap, "a001", 0, mime="application/octet-stream")[0], 415)
+        self.assertEqual(self.put_video(cap, "a001", 0, mime="video/mp4;codecs=avc1", body=b"AA")[0], 200)
+        self.assertEqual(self.put_video(cap, "a001", 0, mime="video/mp4;codecs=avc1", body=b"AA")[0], 200, "identical resend")
+        self.assertEqual(self.put_video(cap, "a001", 0, mime="video/mp4;codecs=avc1", body=b"BB")[0], 409)
+        self.assertEqual(self.put_video(cap, "a001", 2, mime="video/mp4;codecs=avc1", body=b"CC", t="14.5")[0], 200)
+        self.assertEqual(self.put_video(cap, "../x", 3)[0], 400)
+        st, v = self.req("POST", "/api/ipad/video_finalize", {"instance": "pA", "trial_id": "t1", "attempt_id": "a001",
+                                                               "declared": {"chunks": 3, "clock_start": 11.0}}, cap=cap)
+        self.assertEqual(st, 200, v)
+        self.assertEqual((v["file"], v["bytes"], v["missing_seq"], v["complete"]), ("video.mp4", 4, [1], False))
+        d = self.tmp / "data" / "V1" / "trials" / "t1" / "a001"
+        self.assertEqual((d / "video.mp4").read_bytes(), b"AACC", "what arrived, in order; the gap is recorded, not filled")
+        self.assertEqual([c["t_clock"] for c in v["chunk_clock"]], [12.5, 14.5])
+        self.assertIn("not measured", v["alignment"])
+        self.assertFalse((d / "video").exists(), "pieces removed once joined")
+        self.assertEqual(self.put_video(cap, "a001", 4, mime="video/mp4")[0], 409, "finalised")
+        self.assertEqual(self.req("POST", "/api/ipad/video_finalize", {"instance": "pB", "trial_id": "t1",
+                                                                       "attempt_id": "a001", "declared": {}}, cap=cap)[0], 409,
+                         "only the controlling page")

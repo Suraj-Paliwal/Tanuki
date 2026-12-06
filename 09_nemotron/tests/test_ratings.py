@@ -60,11 +60,13 @@ class RatingRulesTest(unittest.TestCase):
         for v in (3, "skipped", "n/a"):
             self.assertEqual(ratings.check_values({"burden": 2, "interruption": v}, None)["interruption"], v)
 
-    def test_the_questions_are_marked_placeholder_until_supplied(self):
+    def test_the_questions_are_the_marked_draft_wording(self):
         q = ratings.questions()
-        self.assertEqual(q["status"], "placeholder")
+        self.assertEqual((q["status"], q["version"]), ("draft", "draft-2026-12-05"), "not approved: still marked")
         self.assertEqual([x["id"] for x in q["questions"]], ["burden", "interruption"])
-        self.assertTrue(all("（仮）" in x["label_ja"] and "(placeholder)" in x["label_en"] for x in q["questions"]))
+        for x in q["questions"]:
+            self.assertEqual(len(x["anchors_ja"]), 5, "every point labelled (STORY_COMPLETION draft)")
+            self.assertTrue(all(x["anchors_ja"]))
 
 
 class RatingStoreTest(unittest.TestCase):
@@ -79,7 +81,7 @@ class RatingStoreTest(unittest.TestCase):
         d = attempt(self.store)
         first = ratings.save(self.store, "P1-S1", "d1", "a001", {"burden": 2, "interruption": 3}, "fine")
         doc = json.loads((d / "rating.json").read_text(encoding="utf-8"))
-        self.assertEqual((doc["values"], doc["questions_status"]), ({"burden": 2, "interruption": 3}, "placeholder"))
+        self.assertEqual((doc["values"], doc["questions_status"]), ({"burden": 2, "interruption": 3}, "draft"))
         with self.assertRaises(StoreError) as e:                 # a second page that did not open it
             ratings.save(self.store, "P1-S1", "d1", "a001", {"burden": 5, "interruption": 5})
         self.assertEqual(e.exception.status, 409)
@@ -95,7 +97,7 @@ class RatingStoreTest(unittest.TestCase):
         rows = {x["trial_id"]: x for x in r["attempts"]}
         self.assertEqual((rows["d1"]["encouragement_played"], rows["r1"]["encouragement_played"]), (True, False))
         self.assertIsNone(rows["d1"]["rating"])
-        self.assertEqual(r["status"], "placeholder")
+        self.assertEqual(r["status"], "draft")
         with self.assertRaises(StoreError):
             ratings.attempts(self.store, "P9-S9")
         with self.assertRaises(StoreError):
@@ -116,7 +118,7 @@ class RatingStoreTest(unittest.TestCase):
         self.assertEqual((rows["d1"]["rating_burden"], rows["d1"]["rating_interruption"]), ("2", "skipped"))
         self.assertEqual((rows["r1"]["rating_burden"], rows["r1"]["rating_interruption"]), ("5", "n/a"))
         self.assertEqual((rows["d2"]["rating_burden"], rows["d2"]["rating_interruption"]), ("", ""), "not recorded: blank")
-        self.assertEqual(rows["d1"]["rating_questions"], "placeholder-1 (placeholder)")
+        self.assertEqual(rows["d1"]["rating_questions"], "draft-2026-12-05 (draft)")
 
 
 class BreakAndStopTest(unittest.TestCase):

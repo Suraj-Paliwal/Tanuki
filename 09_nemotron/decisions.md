@@ -550,6 +550,21 @@ approving an English arm, which returns the experiment to Japanese only.
 That would not by itself change conversation mode, which is outside the
 experimental protocol.
 
+## D13 — Build the whole system from ui/ux.md and the story draft (2026-12-06)
+
+**Decision (researcher, 2026-12-06).** Build the end-to-end system that `ui/ux.md` and `STORY_COMPLETION_AND_EVALUATION_DRAFT.md` describe. Three choices were asked and answered:
+
+1. **Camera: full.** Three modes: off, preview only (never sent or stored), and saved video. Saved video needs its own confirmation of video consent in the session setup. It never replaces the microphone recording used for timing and scoring.
+2. **Recording periods: trials and practice.** The ratings are typed by the researcher, so the microphone is off between trials. There is no continuous session recorder.
+3. **Draft materials: load them, marked.** P00 and S07–S09 (texts, units, examples) and the candidate rating wording go into `texts.json` and `config/ratings.json`, labelled as drafts with no native-speaker review. This makes it possible to render clips and run the whole flow.
+
+**Not decided by this.**
+- **Video protocol and consent:** saved video is outside `goal.md`'s data inventory. Its purpose, consent, access, retention, and the policy when video fails are research decisions, and the code gets none of these. Until they are approved, saved video is for development only.
+- **Approval of the drafts:** the drafts are not approved materials; native-speaker review and the pilot remain.
+- **Other draft rules:** the draft's scoring rules (prefix credit, set accounting, both-trials missingness, the double-scored subset) are implemented as proposals and recorded in every export.
+
+**What would overturn it.** No approval for video, which means the camera stays off. Reviewed wording that differs from the drafts means it replaces them, and the clips are rendered again.
+
 ---
 
 ## Open research decisions these choices depend on

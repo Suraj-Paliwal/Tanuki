@@ -115,9 +115,9 @@ def units_before_cuts(unit_detail: list[dict], cut_list: list[dict], full_units:
     (`credited_units_first_said_before_cut`). With no cut, nothing would have interrupted
     the recall: all counted units, marked no_cut.
 
-    This is not the prefix-set accounting (information gained, lost and net after a
-    correction) proposed in STORY_COMPLETION_AND_EVALUATION_DRAFT.md: which accounting
-    the reference analysis uses is an open research decision (R47-F05)."""
+    The prefix-set accounting of STORY_COMPLETION_AND_EVALUATION_DRAFT.md (retained, lost
+    and net per unit set, with corrections) is added beside this count by
+    scoring.load_attempts (FIXED_RULES["set_measures"]); both are exported."""
     out = []
     for c in cut_list:
         if full_units is None:

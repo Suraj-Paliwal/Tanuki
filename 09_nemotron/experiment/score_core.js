@@ -19,6 +19,12 @@ export function formFrom(sheet) {
   return {
     credited: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.credited)),
     evidence: Array.from({ length: UNITS }, (_, i) => [...(units.find((u) => u.unit === i + 1)?.evidence ?? [])]),
+    // Times an incorrect or contradicting version was completed; a unit the recording does not
+    // let anyone judge; a boundary the scorer is unsure of (STORY_COMPLETION_AND_EVALUATION_DRAFT.md).
+    wrong: Array.from({ length: UNITS }, (_, i) => [...(units.find((u) => u.unit === i + 1)?.wrong ?? [])]),
+    unscorable: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.unscorable)),
+    uncertain: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.boundary_uncertain)),
+    unresolved: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.unresolved)),
     onset: sheet?.completion_onset ?? null,
     note: sheet?.note ?? '',
     outcome: sheet?.outcome ?? '',
@@ -29,6 +35,8 @@ export function formFrom(sheet) {
 /** True when the form holds anything a scorer entered. */
 export function hasEntries(form) {
   return form.credited.some(Boolean) || form.evidence.some((e) => e.length) || form.onset !== null
+    || (form.wrong ?? []).some((e) => e.length) || (form.unscorable ?? []).some(Boolean) || (form.uncertain ?? []).some(Boolean)
+    || (form.unresolved ?? []).some(Boolean)
     || Boolean(form.note) || Boolean(form.outcome) || form.deviations.length > 0;
 }
 
@@ -38,11 +46,35 @@ export function buildSheet(form, { scorer, adjudicate, storyId, timeBasis }) {
   const sheet = {
     schema: SCHEMA, scorer_id: scorer, role: adjudicate ? 'adjudicator' : 'scorer',
     story_id: storyId, time_basis: timeBasis,
-    units: form.credited.map((c, i) => ({ unit: i + 1, credited: c, evidence: form.evidence[i] })),
+    units: form.credited.map((c, i) => ({
+      unit: i + 1, credited: c && !form.unscorable?.[i] && !form.unresolved?.[i], evidence: form.evidence[i],
+      wrong: form.wrong?.[i] ?? [], unscorable: Boolean(form.unscorable?.[i]), boundary_uncertain: Boolean(form.uncertain?.[i]),
+      unresolved: Boolean(form.unresolved?.[i]),
+    })),
     completion_onset: form.onset, note: form.note,
   };
   if (adjudicate) { sheet.outcome = form.outcome; sheet.deviations = form.deviations; }
   return sheet;
+}
+
+/** Rule 4 problems in a form, for the page to show before saving (R55-F03): a credited unit
+ *  whose last marked version is wrong, a corrected unit left uncredited and not marked
+ *  unresolved, and "unresolved" without both versions marked. */
+export function ruleFourProblems(form) {
+  const out = [];
+  for (let i = 0; i < UNITS; i++) {
+    const seq = [...form.evidence[i].map((t) => [t, true]), ...(form.wrong?.[i] ?? []).map((t) => [t, false])]
+      .sort((a, b) => a[0] - b[0]);
+    if (!seq.length || !(form.wrong?.[i] ?? []).length) {
+      if (form.unresolved?.[i]) out.push(`unit ${i + 1}: unresolved needs a correct and a wrong version marked`);
+      continue;
+    }
+    const lastOk = seq[seq.length - 1][1];
+    if (form.unresolved?.[i]) { if (!form.evidence[i].length) out.push(`unit ${i + 1}: unresolved needs a correct version marked`); continue; }
+    if (form.credited[i] && !lastOk) out.push(`unit ${i + 1}: credited, but the last version marked is wrong`);
+    if (!form.credited[i] && lastOk && !form.unscorable?.[i]) out.push(`unit ${i + 1}: corrected to the right version: credit it, or tick "unresolved"`);
+  }
+  return out;
 }
 
 /** What a change of scorer ID or of the Adjudicate box does to the form (M5-003 R48-F01).

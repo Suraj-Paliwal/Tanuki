@@ -167,7 +167,9 @@ async function loadRatings() {
   $('ratingsCard').hidden = r.attempts.length === 0;
   $('ratingsStatus').replaceChildren(r.status === 'placeholder'
     ? el('span', { className: 'placeholder-warn', textContent: `Placeholder question wording (${r.version}): not approved for participants. The researcher supplies the final wording in config/ratings.json.` })
-    : `Questions ${r.version}.`);
+    : r.status === 'draft'
+      ? el('span', { className: 'placeholder-warn', textContent: `Draft question wording (${r.version}): not yet reviewed by native speakers or approved.` })
+      : `Questions ${r.version}.`);
   const box = $('ratings');
   box.replaceChildren();
   for (const a of r.attempts) box.append(ratingForm(a, r.questions));
