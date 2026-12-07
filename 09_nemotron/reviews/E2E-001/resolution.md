@@ -21,3 +21,18 @@ R55 found 3 Major and 10 Minor (`goldfish-review-R55-round-1.md`). Under the lig
 | F13 | - "Never overwrite" is enforced with exclusive create (`open(..., "x")`).<br>- The speed lookup is normalised across width and spaces.<br>- The −40 dB limit of the rate measure is recorded in `validation/mouth_live.md`. |
 
 Tests after the fixes: 431 Python, 182 JavaScript, all passing.
+
+## Round 2 (R56 fix verification)
+
+R56 results:
+- **F01 and F03:** FIXED.
+- **F02:** PARTLY fixed. `annotations.csv` still gave credit for an unresolved pair.
+
+| Finding | Fix |
+|---|---|
+| R56-F01 Major | `export_results._annotations` passes `unresolved` into `prefix_credited`. There is now an `unresolved` column in `annotations.csv` and `units.csv` (test `test_r56_the_export_keeps_unresolved_at_0...`). Recheck is in R57 (E2E-002 packet, item 7). |
+| R56-F02 | `score_attempt` sends an unresolved unit to review unless both versions lie inside the scored interval. On the page, `ruleFourProblems` takes the interval (`pageInterval`: recall start to the earliest of the annotated onset, the cap, or a stop/fault/timeout end). Mark wrong unticks the credit only for a time inside it. |
+| R56-F03 | The credit checkbox re-renders the warning. Every sheet, a scorer's too, asks before saving with rule-4 problems. A correct and a wrong version at the same millisecond sort the same way as in Python (the wrong one first). |
+| Nit | The `check_materials` span flag is appended to an earlier flag rather than replacing it. |
+
+Also: the practice trial (plan `practice: true`) gets no reference cuts (`AttemptScore.practice`).

@@ -189,3 +189,10 @@ The researcher listened to morioki, fumifumi, まお · おちつき 0.90× and 
 - **Not shown:** the rate is matched by measurement only. Whether matched rates *sound* equally paced has not been confirmed by ear.
 
 **Limit of the rate measure (R55-F13).** `speaking_time` counts a frame as speech when it is above a fixed −40 dB, on audio as the engine produced it, not normalised. A quieter voice therefore loses more of its soft frames, and its rate reads slightly high. The ±3% match holds only under that measure.
+
+## Voice sets, 2026-12-07 (`tools/render_voice_sets.py`)
+
+The researcher asked to keep every voice available, each at its optimal (rate-matched) speed.
+- **Rendered:** 18 of the 19 voice/styles produced a complete, track-checked set of 12 clips in `stimuli/voices/`. Each AivisSpeech set took about 100–130 s and each Nemo set about 20 s.
+- **Clip check (`check_materials`):** every set passes, with no clipping (peaks −1.0 to −5.0 dBFS) and no story flagged at ±15% of its voice's median duration. Median story duration ranges from 11.0 s (女声3) to 15.2 s (まお). The articulation rate is matched; pause lengths are not.
+- **fumifumi (`aivisspeech-606865152`) is not offered.** Its clips repeatedly fail the lip-sync track check: mouth–speech correlation 0.30–0.35 against the 0.35 floor, and sometimes the mouth stays open in pauses. This happened in 4 renders at its matched 1.05× and 2 at 1.00×. The engine's output varies between renders, and this voice sits at the threshold. The check was not loosened.

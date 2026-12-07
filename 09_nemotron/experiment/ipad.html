@@ -51,6 +51,7 @@
   #cameraBtn { width: 100%; font: inherit; font-weight: 600; border: 2px solid var(--accent); border-radius: 14px;
     padding: 14px; background: transparent; color: var(--fg); margin: 0 0 12px; }
   #cameraBtn[hidden] { display: none; }
+  #cameraBtn:disabled { opacity: .45; }
   #mic::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor;
     animation: blink 1.6s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .35; } }
@@ -139,7 +140,7 @@
            session setup chose a camera mode; the self-view is for framing and is hidden
            during trials. -->
       <video id="preview" muted playsinline autoplay hidden></video>
-      <button id="cameraBtn" hidden>カメラをオンにする · Turn on camera</button>
+      <button id="cameraBtn" hidden disabled>カメラをオンにする · Turn on camera</button>
       <button id="enable" disabled>Turn on microphone and sound</button>
     </section>
     <p class="quiet-status" id="quiet"></p>

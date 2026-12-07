@@ -40,6 +40,14 @@ export function hasEntries(form) {
     || Boolean(form.note) || Boolean(form.outcome) || form.deviations.length > 0;
 }
 
+/** The scored interval the page can know: recall start to the earliest of the annotated
+ *  completion onset, the cap and the recorded end (scoring.scored_interval). */
+export function pageInterval(markers, onset) {
+  const stopped = ['ABORTED', 'FAULT', 'TIMEOUT'].includes(markers?.terminal);
+  const ends = [onset, markers?.cap_at, stopped ? markers?.terminal_at : null].filter((x) => typeof x === 'number');
+  return { start: markers?.recall_zero ?? -Infinity, end: ends.length ? Math.min(...ends) : Infinity };
+}
+
 /** The sheet to save. The adjudicated sheet is the one that is scored: it carries every unit
  *  decision with its evidence, and the outcome. */
 export function buildSheet(form, { scorer, adjudicate, storyId, timeBasis }) {
@@ -60,17 +68,21 @@ export function buildSheet(form, { scorer, adjudicate, storyId, timeBasis }) {
 /** Rule 4 problems in a form, for the page to show before saving (R55-F03): a credited unit
  *  whose last marked version is wrong, a corrected unit left uncredited and not marked
  *  unresolved, and "unresolved" without both versions marked. */
-export function ruleFourProblems(form) {
+export function ruleFourProblems(form, interval = { start: -Infinity, end: Infinity }) {
+  // Only versions inside the scored interval count, as in scoring.py (R56-F02); at the same
+  // time a wrong version sorts first, as Python sorts (t, False) before (t, True) (R56-F03).
+  const inside = (t) => t >= interval.start && t <= interval.end;
   const out = [];
   for (let i = 0; i < UNITS; i++) {
-    const seq = [...form.evidence[i].map((t) => [t, true]), ...(form.wrong?.[i] ?? []).map((t) => [t, false])]
-      .sort((a, b) => a[0] - b[0]);
-    if (!seq.length || !(form.wrong?.[i] ?? []).length) {
-      if (form.unresolved?.[i]) out.push(`unit ${i + 1}: unresolved needs a correct and a wrong version marked`);
+    const seq = [...form.evidence[i].filter(inside).map((t) => [t, true]),
+      ...(form.wrong?.[i] ?? []).filter(inside).map((t) => [t, false])]
+      .sort((a, b) => a[0] - b[0] || (a[1] === b[1] ? 0 : a[1] ? 1 : -1));
+    if (form.unresolved?.[i] && !(seq.some((x) => x[1]) && seq.some((x) => !x[1]))) {
+      out.push(`unit ${i + 1}: unresolved needs a correct and a wrong version inside the scored interval`);
       continue;
     }
+    if (!seq.some((x) => !x[1]) || form.unresolved?.[i]) continue;
     const lastOk = seq[seq.length - 1][1];
-    if (form.unresolved?.[i]) { if (!form.evidence[i].length) out.push(`unit ${i + 1}: unresolved needs a correct version marked`); continue; }
     if (form.credited[i] && !lastOk) out.push(`unit ${i + 1}: credited, but the last version marked is wrong`);
     if (!form.credited[i] && lastOk && !form.unscorable?.[i]) out.push(`unit ${i + 1}: corrected to the right version: credit it, or tick "unresolved"`);
   }

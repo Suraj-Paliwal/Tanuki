@@ -76,7 +76,8 @@ function render() {
   $('markBtn').disabled = busy || !active;
   $('stopBtn').disabled = busy || !active;
   // Breaks are between trials only; Start is disabled during a break.
-  $('breakBtn').disabled = busy || !!active || !state.claimed || (state.on_break && !state.break_confirmed);
+  $('breakBtn').disabled = busy || !!active || !state.claimed || (state.on_break && !state.break_confirmed) || state.finished;
+  $('endBtn').disabled = busy || !!active || !state.claimed || state.finished;
   $('breakBtn').textContent = state.on_break ? 'End break' : 'Start break';
   $('breakBtn').classList.toggle('on', state.on_break);
   if (state.on_break && !active) {
@@ -86,6 +87,8 @@ function render() {
   } else if (!active && state.claimed && !state.ipad_ready && state.actions > 0) {
     $('ipadState').textContent = 'On the iPad, tap "Turn on microphone and sound" before the next trial (this turns the microphone on).';
   }
+  if (state.finished) $('ipadState').textContent = 'Session ended: the iPad has closed its microphone and camera.';
+  renderHealth();
   const tb = $('trials');
   tb.textContent = '';
   for (const t of state.plan) {
@@ -96,7 +99,7 @@ function render() {
     if (running) tr.className = 'running';
     const cells = [
       t.trial_id,
-      t.type === 'dialogue' ? `Dialogue · ${t.threshold_s} s` : 'Reference',
+      t.practice ? 'Practice (unscored)' : t.type === 'dialogue' ? `Dialogue · ${t.threshold_s} s` : 'Reference',
       running ? badge('running', 'running')
         : done ? badge(`${done.reason ?? 'ended'}${done.fault ? ` · ${done.fault}` : ''}`,
           done.reason === 'FAULT' ? 'fault' : 'done')
@@ -124,6 +127,10 @@ function render() {
   // just when it ends (R53-F01).
   const doneKey = [...Object.values(state.done).map((d) => d.attempt_id), ...Object.keys(state.uploads)].join(',');
   if (doneKey !== ratingsKey) { ratingsKey = doneKey; loadRatings(); }
+  $('opNotes').textContent = '';
+  for (const n of state.operator_notes ?? []) {
+    $('opNotes').append(el('li', { textContent: `${n.t.slice(11, 19)}${n.trial_id ? ` · ${n.trial_id}` : ''} · ${n.text}` }));
+  }
   $('notes').textContent = '';
   if (!state.notes.length) { const li = document.createElement('li'); li.textContent = 'None.'; $('notes').append(li); }
   for (const n of state.notes) { const li = document.createElement('li'); li.textContent = n; $('notes').append(li); }
@@ -151,6 +158,9 @@ $('stopBtn').onclick = async () => {
   await act('stop', undefined, reason);
 };
 $('breakBtn').onclick = () => act(state?.on_break ? 'break_end' : 'break_start');
+$('endBtn').onclick = () => {
+  if (confirm('End the session? The iPad closes its microphone and camera and shows the thank-you screen. No further trial can run in this session.')) act('end_session');
+};
 
 // --- ratings (goal.md 3: two five-point ratings after each trial) ----------------------------
 // Asked aloud after the trial; typed here. "Skipped" (asked, not answered) and "n/a" (no
@@ -221,11 +231,72 @@ function ratingForm(a, questions) {
   wrap.append(el('div', { style: 'display:flex; gap:8px; align-items:center; margin-top:6px' }, note, save, msg));
   return wrap;
 }
+/** Separate states, never one green badge for everything (ui/ux.md 5 Session). */
+function renderHealth() {
+  const h = $('health');
+  h.replaceChildren();
+  const cam = state.camera ?? {};
+  const mode = state.setup?.camera?.mode ?? 'off';
+  const ups = Object.values(state.uploads ?? {});
+  const vids = Object.values(state.videos ?? {});
+  h.append(
+    // As the iPad reports it, not "ready" (R57-F05).
+    badge(state.mic_open ? 'Microphone: open' : 'Microphone: off', state.mic_open ? 'done' : ''),
+    badge(state.active ? 'Audio: recording this trial' : 'Audio: not recording', state.active ? 'running' : ''),
+    badge(mode === 'off' ? 'Camera: off (session setup)' : cam.fault ? `Camera: fault (${cam.fault})`
+      : `Camera: ${cam.on ? 'on' : 'off'} · ${mode === 'record' ? 'saves video' : 'preview only, not saved'}`,
+    cam.fault ? 'fault' : cam.on ? 'done' : ''),
+    ...(mode === 'record' ? [badge(cam.recording ? 'Video: recording' : 'Video: not recording', cam.recording ? 'running' : '')] : []),
+    badge(`Audio uploads verified: ${ups.filter((u) => u.upload_complete).length}/${ups.length}`,
+      ups.some((u) => !u.upload_complete) ? 'fault' : ''),
+    ...(mode === 'record' ? [badge(`Videos complete: ${vids.filter((v) => v.complete).length}/${vids.length}`,
+      vids.some((v) => !v.complete) ? 'warn' : '')] : []),
+  );
+  const pk = state.plan_kind;
+  if (pk && pk !== 'allocation') h.append(badge(pk === 'development' ? 'Development plan: not study data' : 'Candidate allocation: not study data', 'warn'));
+}
+
+$('noteBtn').onclick = async () => {
+  const text = $('noteText').value.trim();
+  if (!text || !sid) return;
+  try { await api('/api/op/note', { session_id: sid, text }); $('noteText').value = ''; } catch (e) { $('actMsg').textContent = `Note not saved: ${e.message}`; }
+};
+$('exportBtn').onclick = async () => {
+  $('exportBtn').disabled = true;
+  $('exportMsg').textContent = 'Exporting…';
+  try {
+    const r = await api('/api/op/export', {});
+    $('exportMsg').textContent = `Written: ${r.folder} (${r.files.join(', ')}). ${r.sessions} session(s); `
+      + `${r.participants.study} study participant(s), ${r.participants.other} other; ${r.problems} problem(s) listed in summary.json.`;
+  } catch (e) { $('exportMsg').textContent = `Export failed: ${e.message}`; }
+  finally { $('exportBtn').disabled = false; }
+};
+$('scoreLink').href = `./score.html#op=${encodeURIComponent(OP)}`;
+$('camMode').onchange = () => { $('policyBox').hidden = $('camMode').value !== 'record'; };
+for (const r of document.querySelectorAll('input[name="planSrc"]')) {
+  r.onchange = () => { $('plan').hidden = planSource() !== 'dev'; };
+}
+function planSource() { return document.querySelector('input[name="planSrc"]:checked').value; }
+
+/** The setup as the server validates it (experiment_server.validate_setup). */
+function setupFromForm() {
+  const mode = $('camMode').value;
+  return {
+    participant_id: $('pid').value.trim(), language: $('lang').value,
+    consent: { confirmed: $('cDoc').checked, version: $('cVer').value.trim() || null,
+      audio: $('cAudio').checked, video: $('cVideo').checked },
+    camera: mode === 'record' ? { mode, failure_policy: $('camPolicy').value } : { mode },
+  };
+}
+
 $('createBtn').onclick = async () => {
   $('createBtn').disabled = true;
   try {
-    const plan = JSON.parse($('plan').value);
-    const out = await api('/api/op/session', { session_id: $('sid').value.trim(), plan, avatar: $('avatar').value });
+    const setup = setupFromForm();
+    const body = { session_id: $('sid').value.trim(), avatar: $('avatar').value, setup, voice_set: $('voiceSet').value || undefined };
+    if (planSource() === 'dev') body.plan = JSON.parse($('plan').value);
+    else body.use_allocation = true;
+    const out = await api('/api/op/session', body);
     sid = out.session_id;
     sessionStorage.setItem('sessionId', sid);
     $('ipadUrl').textContent = out.ipad_url;
@@ -245,14 +316,45 @@ $('createBtn').onclick = async () => {
 // needs attention. Re-read every 10 s while the form is shown, so a re-render
 // in the Voice Preview shows here (R38-F04).
 let avatarsMarked = false;
+let defaultProblems = [];
+$('voiceSet').addEventListener('change', () => {
+  if (!$('create').hidden) {
+    $('createBtn').disabled = defaultProblems.length > 0 && !$('voiceSet').value;
+    if (!$('createBtn').disabled) $('createMsg').textContent = $('voiceSet').value ? 'Using the chosen voice set.' : '';
+  }
+});
 async function stimulusStatus() {
   if (!OP || $('create').hidden) return;
   try {
     const r = await api('/api/op/sessions');
     const st = r.stimuli || {};
-    if (st.problems?.length) {
-      $('createMsg').textContent = `Stimulus files need attention before a session can start: ${st.problems.join('; ')}`;
+    // Materials and allocation status, as the files say (draft materials say so; R55-F12).
+    $('materials').textContent = `Story texts: ${r.texts_status ?? 'unknown'}. Rating questions: ${r.ratings?.version} (${r.ratings?.status}).`;
+    // Every rendered voice is an option, at its rate-matched speed (researcher, 2026-12-07).
+    const sel = $('voiceSet');
+    const have = new Set([...sel.options].map((o) => o.value));
+    for (const v of r.voice_sets ?? []) {
+      if (have.has(v.key)) continue;
+      const o = el('option', { value: v.key,
+        textContent: `${v.voice} · ${v.style} · ${v.speed}× (${v.engine}${v.kind === 'study' ? '' : ', draft clips'})`
+          + (v.problems.length ? ' — files need attention' : '') });
+      o.disabled = v.problems.length > 0;
+      sel.append(o);
+    }
+    const al = r.allocation || {};
+    $('allocInfo').textContent = al.missing ? `No allocation table: ${al.missing}. Use a development plan.`
+      : `Allocation ${al.version} (${al.status}${al.status === 'frozen' ? '' : ': sessions from it are not study data'}), `
+        + `${al.participants.length} participant(s), sha256 ${al.sha256}.`
+        + (al.errors.length ? ` ERRORS: ${al.errors.join('; ')}` : '')
+        + (al.warnings.length ? ` Warnings: ${al.warnings.join('; ')}` : '');
+    // The default clips matter only when no voice set is chosen (R59-F04).
+    defaultProblems = st.problems ?? [];
+    if (st.problems?.length && !$('voiceSet').value) {
+      $('createMsg').textContent = `Stimulus files need attention before a session can start: ${st.problems.join('; ')}. Choose a voice instead, or fix the default clips.`;
       $('createBtn').disabled = true;
+    } else if (st.problems?.length) {
+      $('createBtn').disabled = false;
+      $('createMsg').textContent = 'Using the chosen voice set (the default clips need attention).';
     } else {
       $('createBtn').disabled = false;
       if (st.kind) $('createMsg').textContent = `Stimuli: ${st.kind}, ${st.clips} clips${st.voice ? ` · ${st.voice.voice} · ${st.voice.style} ${st.voice.speed}×` : ''}`;

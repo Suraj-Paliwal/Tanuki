@@ -25,8 +25,8 @@ Python 3.13 with `pip install -r requirements.txt` (numpy, sounddevice, scipy, s
 Node 24. From this folder:
 
 ```text
-python -m unittest discover -s tests -p "test_*.py"   # 408 tests, no devices
-node --test tests/*.mjs                               # 176 tests: avatar clock, iPad bench, speech detector, trial controller, runner, Tanuki
+python -m unittest discover -s tests -p "test_*.py"   # 440 tests, no devices
+node --test tests/*.mjs                               # 183 tests: avatar clock, iPad bench, speech detector, trial controller, runner, Tanuki
 python tools/make_dev_stimuli.py                      # synthetic tones for development (never for participants)
 python tools/experiment_server.py --data-root <dir outside the repo> --dev-stimuli   # experiment pages (M3, M4)
 blender -b ../Boy/Suraj_Tanuki.blend --python tools/export_boy_model.py  # Boy's Tanuki -> model/boy/ (not in Git)
@@ -34,6 +34,12 @@ python tools/voice_lab.py                             # Voice Preview: audition 
 python tools/check_lipsync_timing.py                  # how well the mouth finds the vowels, on Nemo clips with known timing (Nemo running)
 node tools/check_mouth_inside.mjs                     # Boy's mouth inside (tongue) stays within his lips: 54 poses, headless and muted
 python tools/match_speaking_rate.py --write           # default speeds matching every voice's speaking rate to morioki at 0.9x (engines running)
+python tools/check_materials.py                       # screen the rendered story clips (duration ±15%, silences, peaks)
+python tools/allocation_report.py                     # check config/allocation.json against goal.md 8 (the repo copy is a development candidate)
+python tools/select_double_scoring.py --data-root <dir>   # choose the double-scored subset before scoring
+python tools/approve_stimuli.py --by <role>          # mark rendered clips as approved study materials (refuses drafts)
+python tools/render_voice_sets.py --skip-existing     # the 12 clips for every voice at its matched speed (engines running)
+python tools/retention_report.py --data-root <dir>    # saved videos and their 5-year keep-until dates (deletes nothing)
 # scoring page: .../experiment/score.html#op=... (printed by experiment_server.py); sheets checked by scoring.py
 python tools/install_whisper.py                      # whisper.cpp b5454 + large-v3-turbo q8_0 into runtime/whisper/ (SHA-256 checked)
 python transcribe.py --data-root <dir>               # draft transcripts on the audio clock, for the scoring page (never a score)

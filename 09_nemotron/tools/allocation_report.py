@@ -64,6 +64,7 @@ def main(argv=None) -> int:
         print(f"ERROR   {e}")
     for w in r["warnings"]:
         print(f"WARNING {w}")
+    print(f"reference roles: {r.get('reference_roles')}")
     print("condition orders (first appearance):", ", ".join(f"{k} x{v}" for k, v in sorted(r["orders"].items())))
     for name, tab in r["crosstabs"].items():
         print(f"\n{name}:")

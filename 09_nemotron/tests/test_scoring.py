@@ -780,6 +780,30 @@ class StoryDraftScoringTest(unittest.TestCase):
             {1: {"credited": True, "evidence": [115.0], "wrong": [5.0]}})}, t["upload"])
         self.assertTrue(a.needs_review)
 
+    def test_r56_the_export_keeps_unresolved_at_0_and_practice_has_no_reference_cuts(self):
+        root = Root()
+        try:
+            p = plan(*THS)
+            p.insert(0, {"trial_id": "practice", "story_id": "P00", "type": "reference", "practice": True})
+            root.session("P1-S1", p, participant="P1")
+            t = trial("d1", "S01", "dialogue", 0.5, prompt=True)
+            t["trial"]["candidates"] = [{"deadline": 125.0, "committed_at": 125.01}]
+            s = sheet("ADJ", {}, outcome="COMPLETE", onset=150.0)
+            s["units"][0].update(credited=False, evidence=[120.0], wrong=[110.0], unresolved=True)
+            root.attempt("P1-S1", t, {"adjudicated": s})
+            root.attempt("P1-S1", trial("practice", "P00", "reference"), complete(2))
+            out = export_results.export(root.dir)
+            ann = [r for r in read_csv(out / "annotations.csv") if r["unit_id"] == "1" and r["story_id"] == "S01"]
+            self.assertEqual((ann[0]["initial_credit"], ann[0]["final_credit"], ann[0]["unresolved"]), ("False", "False", "True"))
+            self.assertIn("unresolved", read_csv(out / "units.csv")[0])
+            self.assertEqual([r["trial_id"] for r in read_csv(out / "reference_cuts.csv")], [], "practice is unscored")
+            # An unresolved unit whose wrong version lies after the completion onset needs review.
+            s["units"][0].update(wrong=[155.0])
+            a = scoring.score_attempt("P", t["trial"], {"adjudicated": scoring.check_sheet(s, adjudicator=True)}, t["upload"])
+            self.assertTrue(a.needs_review)
+        finally:
+            shutil.rmtree(root.dir, ignore_errors=True)
+
     def test_r55_a_first_statement_exactly_at_the_cutoff_is_in_the_prefix_only(self):
         adj = self.adj({1: {"credited": True, "evidence": [125.0]}})
         t = self.live()

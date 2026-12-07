@@ -70,8 +70,14 @@ To stop the engines afterwards: `Get-Process run | Where-Object { $_.Path -like 
 
 ## 4. Study materials
 
-- `stimuli/source/texts.json`: story texts, seven-unit rubrics and the two fixed scripts. P00 and S07–S09 must be filled in before the study clips can be rendered.
+- `stimuli/source/texts.json`: story texts, seven-unit rubrics (with draft accept/insufficient examples for S07–S09) and the two fixed scripts. P00 and S07–S09 are **drafts** from `STORY_COMPLETION_AND_EVALUATION_DRAFT.md`. They have had no native-speaker review yet (decisions.md D13); the researcher and scoring pages say so.
+- After rendering, screen the clips with `python tools/check_materials.py`. It reports durations, silences and peaks. A clip flagged at ±15% from the median duration means "listen and review", never "stretch it". For a blank language-review sheet: `python tools/check_materials.py --review-sheet <file.csv>`.
+- `config/allocation.json` gives the story, type and threshold each participant gets at each of the nine positions. Check it with `python tools/allocation_report.py`: it applies the goal.md §8 rules and prints the cross-tabulations.
+  - The file in the repository is a **development candidate** (written with `--write-candidate`). Sessions made from it are labelled `allocation-candidate` and never count as study data.
+  - The research director supplies the frozen table: `status: "frozen"`, `frozen_at`, `reference_roles` (fixed or rotating), and, when the report shows balance warnings, `accepted_imbalance` (by, at, note).
+- Study sessions need **approved** clips. Once the texts, story reviews and rating wording are no longer drafts, the researcher records the approval with `python tools/approve_stimuli.py --by <role>`. The tool refuses while anything is still a draft. A study session must also be in Japanese, and each participant's row makes only one.
 - Voice Preview (researcher setup only): `python tools/voice_lab.py`, open the printed `…/voice_lab.html#op=…` link on the iPad, compare voices, press **Use this voice**, then **Render the 12 study clips**. This writes `stimuli/study/` (12 WAV files, 12 lip-sync tracks, `manifest.json`). Keep **both** engines running while rendering: an AivisSpeech voice reports no sound timing, so its mouth is timed against three Nemo reference voices (`lipsync_timing.py`). Without Nemo the render stops and says so.
+- **Every voice as a session option.** `python tools/render_voice_sets.py` renders the 12 clips for every installed voice, each at its rate-matched speed (`config/voice_speeds.json`), into `stimuli/voices/<engine>-<style id>/`. It takes about 2 minutes per voice with both engines running. The researcher page's **Voice** list then offers every set whose files check out, and the session keeps the one chosen. Use `--skip-existing` to add only new voices; `--only <key>` renders one again.
 - After rendering, the engines can be stopped: sessions play the saved files.
 
 ## 5. Running a session
@@ -80,16 +86,33 @@ To stop the engines afterwards: `Get-Process run | Where-Object { $_.Path -like 
 python tools/experiment_server.py --data-root C:\Users\suraj\tanuki-data
 ```
 
-The data root must be outside this folder. Open the printed researcher link on the second device, choose the Tanuki model, create the session, and open the iPad link in Safari on the participant iPad: scan the QR code the researcher page shows with the iPad's Camera, which avoids copying the long link by hand. Close older Tanuki tabs on the iPad first. Turn off Silent mode and turn the volume up. To reopen a session's researcher page later, add `&sid=<session id>` to the researcher link. **Tapping "Turn on microphone and sound" on the iPad turns on its microphone.** If any stimulus file is missing or changed, the researcher page names it and no session can be created.
+The data root must be outside this folder. Open the printed researcher link on the second device and fill in **Setup**:
+- the participant's research ID (no names), the session ID and the language;
+- the consent confirmation: consent is documented in the university system, its version, audio agreed, and video agreed when video is saved. Nothing is scanned or stored here;
+- the camera:
+  - **off**;
+  - **preview only:** a framing check on the iPad, never sent or stored, and closed when the session starts;
+  - **saved video:** needs video consent, plus a choice in advance of what happens if the camera fails during a trial;
+- the trial plan: the participant's row of the allocation table, or a typed development plan.
+
+Then choose the Tanuki model, create the session, and open the iPad link in Safari on the participant iPad: scan the QR code the researcher page shows with the iPad's Camera, which avoids copying the long link by hand. Close older Tanuki tabs on the iPad first. Turn off Silent mode and turn the volume up. To reopen a session's researcher page later, add `&sid=<session id>` to the researcher link. **Tapping "Turn on microphone and sound" on the iPad turns on its microphone.**
+
+**Camera.** With a camera mode, the iPad first shows a separate **カメラをオンにする · Turn on camera** button. The camera turns on only with that tap, and its label always says what it is doing: off, preview (not saved), on (records during trials), or ● recording. Saved video records only during trials and practice, as MP4 (or WebM), next to the microphone recording. The microphone recording stays the one used for timing and scoring. If any stimulus file is missing or changed, the researcher page names it and no session can be created.
 
 **Breaks and stops.** **Start break** and **End break** work between trials only.
 
 1. **Start break.** The iPad first finishes saving the previous trial's recording (a few seconds). It then turns its microphone and audio off; the "マイク オン" light goes out. Only then does it show the rest screen. The researcher page says "waiting for the iPad to close its microphone…" until the iPad confirms, and End break stays disabled until then.
 2. **End break.** On the iPad, tap **Turn on microphone and sound** again; this turns the microphone back on. No trial can start before that tap.
 
-A rest request *during* a trial is a **Stop**: choose its reason first (rest, withdrawal, distress, other). The reason is saved with the trial, and the trial is never resumed.
+A rest request *during* a trial is a **Stop**: choose its reason first (rest, withdrawal, distress, other). The reason is saved with the trial, and the trial is never resumed. After any Stop (the researcher's, or the participant's やめる), the iPad turns its microphone and camera **off** once the attempt is saved. Continuing needs the labelled taps again (ui/ux.md §2).
 
-**Ratings.** After each trial, ask the two five-point questions aloud and record the answers in **Ratings after each trial**: 1–5, "skipped" if not answered, or "n/a" for the interruption question when no encouragement played. The question wording in `config/ratings.json` is a **placeholder** until the researcher supplies the approved wording, and the page says so.
+**Saved video retention.** Saved videos are kept for 5 years on this PC, in the research-data root (decisions.md D13). Each attempt's `video.json` records its keep-until date. `python tools/retention_report.py --data-root <dir>` lists the videos and which are past that date. It never deletes anything: deletion is done by hand, under the approved procedure.
+
+**End of the session.** After the last trial, press **End session**. The iPad closes its microphone and camera and shows ありがとうございました, and nothing more can run in that session. Between trials the microphone (and, with saved video, the camera) stays open but records nothing, and the iPad's label says so.
+
+**Notes and status.** The researcher page shows separate states: microphone, audio recording, camera, video and verified uploads, never a single green light. Operator notes are time-stamped into the event log and never shown on the iPad.
+
+**Ratings.** After each trial, ask the two five-point questions aloud and record the answers in **Ratings after each trial**: 1–5, "skipped" if not answered, or "n/a" for the interruption question when no encouragement played. The question wording in `config/ratings.json` is the **draft** candidate wording from the story draft. It is not yet reviewed or approved, and the page says so.
 
 For development without the study clips: `python tools/make_dev_stimuli.py`, then add `--dev-stimuli` to the server command (synthetic tones; never for participants).
 
@@ -122,7 +145,15 @@ Other options:
 
 Work files stay inside each attempt folder and are deleted afterwards. A transcript that a person has corrected (its status is no longer `machine-draft`) is never overwritten. A draft is replaced only with `--overwrite-drafts`, and the old one is kept.
 
-Then export the results; the export goes outside this folder:
+**Double-scored subset.** Choose it from the session plans before any scoring: `python tools/select_double_scoring.py --data-root C:\Users\suraj\tanuki-data`. Per participant, it picks one live trial per threshold and one reference trial. A later run only adds new participants; it never redraws earlier ones. The scoring page marks the chosen attempts "double-score".
+
+**Marking each unit.**
+- **Mark now:** where a correct version was completed.
+- **Mark wrong:** where a wrong or contradicting version was completed.
+- **unresolved:** both versions were given with no explicit correction. The unit earns 0.
+- **unscorable:** the recording does not allow a judgment. The trial becomes incomplete, never 0.
+
+Then export the results, either from the command line or with **Export results tables** on the researcher page. The export goes outside this folder:
 
 ```
 python tools/export_results.py --data-root C:\Users\suraj\tanuki-data

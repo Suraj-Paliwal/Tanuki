@@ -55,6 +55,18 @@ VIDEO_ALIGNMENT_NOTE = ("clock_start is the audio-clock time at which recording 
                         "video-to-audio offset and drift are not measured (ui/ux.md 3)")
 
 
+# Saved video is kept for 5 years on the local PC (researcher's decision, 2026-12-07; decisions.md
+# D13). Every video.json records the date it may be deleted from; nothing is deleted automatically.
+VIDEO_RETENTION_YEARS = 5
+
+
+def retain_until(day: dt.date, years: int = VIDEO_RETENTION_YEARS) -> str:
+    try:
+        return day.replace(year=day.year + years).isoformat()
+    except ValueError:                                   # 29 February
+        return day.replace(year=day.year + years, day=28).isoformat()
+
+
 def video_ext(mime) -> str | None:
     if not isinstance(mime, str):
         return None
@@ -301,7 +313,10 @@ class SessionStore:
             out = {"schema": "tanuki-video-1", "chunks": len(metas), "missing_seq": missing, "problems": problems,
                    "declared": declared, "file": None, "bytes": 0, "sha256": None,
                    "chunk_clock": [{"seq": m["seq"], "t_clock": m.get("t_clock"), "bytes": m["bytes"]} for m in metas],
-                   "alignment": VIDEO_ALIGNMENT_NOTE, "checked_at": _now_iso()}
+                   "alignment": VIDEO_ALIGNMENT_NOTE, "checked_at": _now_iso(),
+                   "retention": {"years": VIDEO_RETENTION_YEARS, "keep_until": retain_until(dt.date.today()),
+                                 "where": "the local research-data PC",
+                                 "decision": "researcher, 2026-12-07 (decisions.md D13)"}}
             if metas and len(mimes) == 1:
                 mime = mimes.pop()
                 name = f"video.{video_ext(mime)}"

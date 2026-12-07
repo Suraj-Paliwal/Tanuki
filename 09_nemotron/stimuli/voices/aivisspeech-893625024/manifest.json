@@ -1,0 +1,548 @@
+{
+ "kind": "study-draft",
+ "note": "Rendered once and played as saved. Draft until the researcher approves voice, pace and stories.",
+ "rendered_at": "2026-12-07T11:26:25+0900",
+ "voice": {
+  "engine": "aivisspeech",
+  "engine_label": "AivisSpeech",
+  "engine_version": "1.2.0",
+  "voice": "らせつん",
+  "speaker_name": "らせつん",
+  "speaker_uuid": "917fd52e-3941-4fc8-a3d5-dcbe56b73453",
+  "speaker_version": "1.0.0",
+  "model_uuid": "9f36ec0d-8dac-42dc-aff4-149c5f99faad",
+  "model_name": "らせつん",
+  "model_version": "1.0.0",
+  "style": "標準",
+  "style_id": 893625024,
+  "speed": 1.05
+ },
+ "processing": {
+  "sample_rate": 48000,
+  "format": "PCM 16-bit mono",
+  "loudness_dbfs": -20.0,
+  "peak_dbfs": -1.0,
+  "track_method": "mora timing from the engine (VOICEVOX Nemo) or carried from three timed Nemo reference voices by MFCC alignment (lipsync_timing.py); per clip in track_timing"
+ },
+ "texts_sha256": "dc27efa5cc98645d246af34094097a2adbd73ffd47e3613c62516a2795e335a6",
+ "clips": {
+  "P00": {
+   "file": "P00.wav",
+   "sha256": "f7d35bbbf3598c1ae71afd1f2b997a5ce7ebe6308e0169cc650bf59a92c96484",
+   "duration_s": 11.545,
+   "sample_rate": 48000,
+   "track": "P00.track.json",
+   "track_sha256": "04d2a13043117cb2bc6ee25688952b89a40a300bc8f491cc40e0e91286de3590",
+   "text": "日曜日の朝、小林さんは近くのパン屋へ歩いて行きました。店で丸いパンを二つ買いました。家に帰って、娘と一緒に食べました。",
+   "reading": "にちよおびのあさ、こばやしさんわちかくのぱんやえあるいていきました、みせでまるいぱんおふたつかいました、いえにかえって、むすめといっしょにたべました、",
+   "speech_span_s": [
+    0.05,
+    11.475
+   ],
+   "leading_silence_s": 0.05,
+   "loudness_dbfs": -20.0,
+   "gain_db": -3.64,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.563,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S01": {
+   "file": "S01.wav",
+   "sha256": "bdab839d6467a9208b69080df598004be3af8fcc4cbbd420e10a03f62b5f97a1",
+   "duration_s": 13.6348,
+   "sample_rate": 48000,
+   "track": "S01.track.json",
+   "track_sha256": "c8ac03928d751fde0129914171f1584b441d715fb7215736fd942ea4bc0aa322",
+   "text": "火曜日の午前、田中さんはバスで図書館へ行きました。入口で友人と待ち合わせていました。二人は旅行の本を探しました。帰りに田中さんは青いしおりを買いました。",
+   "reading": "かよおびのごぜん、たなかさんわばすでとしょかんえいきました、いりぐちでゆうじんとまちあわせていました、ふたりわりょこおのほんおさがしました、かえりにたなかさんわあおいしおりおかいました、",
+   "speech_span_s": [
+    0.06,
+    13.565
+   ],
+   "leading_silence_s": 0.06,
+   "loudness_dbfs": -20.0,
+   "gain_db": -2.77,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.635,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S02": {
+   "file": "S02.wav",
+   "sha256": "6fd55156d0b40f52d089bbf308bd8a204a3c40ba343d24dff25b9509c8988568",
+   "duration_s": 13.7045,
+   "sample_rate": 48000,
+   "track": "S02.track.json",
+   "track_sha256": "587254b8ec497b216e32b9130f16db372fd0fcf2991d1be8899e200587aae47b",
+   "text": "水曜日の午後、山田さんは電車で公園へ行きました。入口で姉と待ち合わせていました。二人は池の周りを歩きました。帰りに山田さんは温かいお茶を買いました。",
+   "reading": "すいよおびのごご、やまださんわでんしゃでこおえんえいきました、いりぐちであねとまちあわせていました、ふたりわいけのまわりおあるきました、かえりにやまださんわあたたかいおちゃおかいました、",
+   "speech_span_s": [
+    0.06,
+    13.635
+   ],
+   "leading_silence_s": 0.06,
+   "loudness_dbfs": -20.0,
+   "gain_db": -3.99,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.626,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S03": {
+   "file": "S03.wav",
+   "sha256": "7d41394dee9961c78e44c88dd05eff8126b744e446f10a926f34f29f22a09513",
+   "duration_s": 13.5304,
+   "sample_rate": 48000,
+   "track": "S03.track.json",
+   "track_sha256": "20a2e34abfaabdddf33e0fe6b846a0b526108b6f0a35cd84cb0ffa8296285ca2",
+   "text": "金曜日の午前、佐藤さんは徒歩で美術館へ行きました。入口で弟と待ち合わせていました。二人は花の絵を見ました。帰りに佐藤さんは白いはがきを買いました。",
+   "reading": "きんよおびのごぜん、さとおさんわとほでびじゅつかんえいきました、いりぐちでおとおととまちあわせていました、ふたりわはなのえおみました、かえりにさとおさんわしろいはがきおかいました、",
+   "speech_span_s": [
+    0.06,
+    13.455
+   ],
+   "leading_silence_s": 0.06,
+   "loudness_dbfs": -20.0,
+   "gain_db": -3.6,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.629,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S04": {
+   "file": "S04.wav",
+   "sha256": "d626d51c47778e355c7acaa38b48142ffc9f5cf7a3ba043a4ef12f07085f6e0b",
+   "duration_s": 14.0296,
+   "sample_rate": 48000,
+   "track": "S04.track.json",
+   "track_sha256": "459cb95d80beb4abb99162cf9cc6a0bad878c2b389e652975562de2d6d5a9177",
+   "text": "月曜日の午後、鈴木さんはバスで商店街へ行きました。入口で妹と待ち合わせていました。二人は夕食の野菜を選びました。帰りに鈴木さんは赤い封筒を買いました。",
+   "reading": "げつよおびのごご、すずきさんわばすでしょおてんがいえいきました、いりぐちでいもおととまちあわせていました、ふたりわゆうしょくのやさいおえらびました、かえりにすずきさんわあかいふうとおおかいました、",
+   "speech_span_s": [
+    0.06,
+    13.955
+   ],
+   "leading_silence_s": 0.06,
+   "loudness_dbfs": -20.0,
+   "gain_db": -2.86,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.629,
+    "best_lag_ms": 0,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S05": {
+   "file": "S05.wav",
+   "sha256": "622ddfd3e2bf4cd250221ca92c6357c8a6faa5fa1f59687a6e2f174b5aa32d41",
+   "duration_s": 14.2037,
+   "sample_rate": 48000,
+   "track": "S05.track.json",
+   "track_sha256": "11f1be7d75a7adcb5f3ed1077643cd5ea2f0b4b396f208f6ea2e963aa1180365",
+   "text": "木曜日の午前、伊藤さんは電車で植物園へ行きました。入口で兄と待ち合わせていました。二人は竹の小道を歩きました。帰りに伊藤さんは黄色いタオルを買いました。",
+   "reading": "もくよおびのごぜん、いとおさんわでんしゃでしょくぶつえんえいきました、いりぐちであにとまちあわせていました、ふたりわたけのこみちおあるきました、かえりにいとおさんわきいろいたおるおかいました、",
+   "speech_span_s": [
+    0.05,
+    14.135
+   ],
+   "leading_silence_s": 0.05,
+   "loudness_dbfs": -20.0,
+   "gain_db": -3.69,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.635,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S06": {
+   "file": "S06.wav",
+   "sha256": "78d8e58a521adc9335df21b45b2cd5809cbf545184983267628a70e1b5e0d5b7",
+   "duration_s": 14.5984,
+   "sample_rate": 48000,
+   "track": "S06.track.json",
+   "track_sha256": "2c28c68f0dbea6724331f9823d1f10e6436a8f10a005ca3131a5a8651fcb6ee3",
+   "text": "土曜日の午後、中村さんは徒歩で交流会館へ行きました。入口で近所の人と待ち合わせていました。二人は町の写真を見ました。帰りに中村さんは冷たい麦茶を買いました。",
+   "reading": "どよおびのごご、なかむらさんわとほでこおりゅうかいかんえいきました、いりぐちできんじょのひととまちあわせていました、ふたりわまちのしゃしんおみました、かえりになかむらさんわつめたいむぎちゃおかいました、",
+   "speech_span_s": [
+    0.05,
+    14.525
+   ],
+   "leading_silence_s": 0.05,
+   "loudness_dbfs": -20.0,
+   "gain_db": -2.95,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.601,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S07": {
+   "file": "S07.wav",
+   "sha256": "5d851ca5076a6ff4b9944b6ae6646837c7072549110c5fa8c5d4549305e1ae6f",
+   "duration_s": 13.9947,
+   "sample_rate": 48000,
+   "track": "S07.track.json",
+   "track_sha256": "4c9fe794b0b5e4a6c77ed876c863ce668ed4b1bddbf2a3d8cd5004fa97f53d44",
+   "text": "日曜日の午前、高橋さんはバスで水族館へ行きました。入口で友人と待ち合わせていました。二人は海の魚を見ました。帰りに高橋さんは青いハンカチを買いました。",
+   "reading": "にちよおびのごぜん、たかはしさんわばすですいぞくかんえいきました、いりぐちでゆうじんとまちあわせていました、ふたりわうみのさかなおみました、かえりにたかはしさんわあおいはんかちおかいました、",
+   "speech_span_s": [
+    0.05,
+    13.925
+   ],
+   "leading_silence_s": 0.05,
+   "loudness_dbfs": -20.0,
+   "gain_db": -2.93,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.62,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S08": {
+   "file": "S08.wav",
+   "sha256": "401da7f929e5bf62ca13a83bf75f5a87d6f6cbe385891cd4f6b341624012af58",
+   "duration_s": 13.9019,
+   "sample_rate": 48000,
+   "track": "S08.track.json",
+   "track_sha256": "eda7128943c5e4e0df61dcea1bdd9c21319a02baad5ae534d5cfbc9baef30460",
+   "text": "火曜日の午後、加藤さんは電車で動物園へ行きました。入口で妹と待ち合わせていました。二人は猿の親子を見ました。帰りに加藤さんは白い帽子を買いました。",
+   "reading": "かよおびのごご、かとおさんわでんしゃでどうぶつえんえいきました、いりぐちでいもおととまちあわせていました、ふたりわさるのおやこおみました、かえりにかとおさんわしろいぼおしおかいました、",
+   "speech_span_s": [
+    0.06,
+    13.835
+   ],
+   "leading_silence_s": 0.06,
+   "loudness_dbfs": -20.0,
+   "gain_db": -3.43,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.663,
+    "best_lag_ms": 0,
+    "open_in_silence": 0.006
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "S09": {
+   "file": "S09.wav",
+   "sha256": "aaa44f51aaa6f83a6ce9285a6199067dbd47026cf4435494db5ca6879ac2d844",
+   "duration_s": 13.3678,
+   "sample_rate": 48000,
+   "track": "S09.track.json",
+   "track_sha256": "dec637a20bac78da6d4e5a4d6bc0d61cb37b582738f8046bc9a539d38a350628",
+   "text": "金曜日の午前、吉田さんは徒歩で神社へ行きました。入口で兄と待ち合わせていました。二人は庭の梅を見ました。帰りに吉田さんは温かい甘酒を買いました。",
+   "reading": "きんよおびのごぜん、よしださんわとほでじんじゃえいきました、いりぐちであにとまちあわせていました、ふたりわにわのうめおみました、かえりによしださんわあたたかいあまざけおかいました、",
+   "speech_span_s": [
+    0.06,
+    13.295
+   ],
+   "leading_silence_s": 0.06,
+   "loudness_dbfs": -20.0,
+   "gain_db": -3.65,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.583,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "instruction": {
+   "file": "instruction.wav",
+   "sha256": "3ded40e629370eb6e97be4731c15f188d4bc4427cc11c4426901f9d5f5064360",
+   "duration_s": 12.381,
+   "sample_rate": 48000,
+   "track": "instruction.track.json",
+   "track_sha256": "dfed25c4ea52c15f3d66f65948bbfce4f3ce115a696fa93109313d0c485c9318",
+   "text": "お話の中で覚えていることを、できるだけご自分の言葉で教えてください。どこから話しても大丈夫です。終わったら「以上です」とおっしゃってください。",
+   "reading": "おはなしのなかでおぼえていることお、できるだけごじぶんのことばでおしえてください、どこからはなしてもだいじょおぶです、おわったら、いじょおです、とおっしゃってください、",
+   "speech_span_s": [
+    0.05,
+    12.245
+   ],
+   "leading_silence_s": 0.05,
+   "loudness_dbfs": -20.0,
+   "gain_db": -3.47,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.737,
+    "best_lag_ms": 10,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  },
+  "encouragement": {
+   "file": "encouragement.wav",
+   "sha256": "bdf3d4a5e65ec5617e9e97be3dcfc5604d32a06d615c8f1d80d18f62738dab7a",
+   "duration_s": 8.4336,
+   "sample_rate": 48000,
+   "track": "encouragement.track.json",
+   "track_sha256": "f9e32a66bd0c2f6dc1d35b167f83e5949bf0b979fef7cb6b82ee28ae6353571e",
+   "text": "ゆっくりで大丈夫です。ほかに覚えていることはありますか。終わったら「以上です」とおっしゃってください。",
+   "reading": "ゆっくりでだいじょおぶです、ほかにおぼえていることわありますか、おわったら、いじょおです、とおっしゃってください、",
+   "speech_span_s": [
+    0.06,
+    8.355
+   ],
+   "leading_silence_s": 0.06,
+   "loudness_dbfs": -20.0,
+   "gain_db": -4.12,
+   "track_verify": {
+    "ok": true,
+    "problems": [],
+    "mouth_voice_correlation": 0.755,
+    "best_lag_ms": 0,
+    "open_in_silence": 0.0
+   },
+   "track_timing": "reference-aligned",
+   "track_references": [
+    {
+     "engine": "nemo",
+     "voice": "女声1/ノーマル",
+     "style_id": 10005
+    },
+    {
+     "engine": "nemo",
+     "voice": "男声2/ノーマル",
+     "style_id": 10000
+    },
+    {
+     "engine": "nemo",
+     "voice": "女声3/ノーマル",
+     "style_id": 10004
+    }
+   ]
+  }
+ },
+ "stories": {
+  "P00": "P00",
+  "S01": "S01",
+  "S02": "S02",
+  "S03": "S03",
+  "S04": "S04",
+  "S05": "S05",
+  "S06": "S06",
+  "S07": "S07",
+  "S08": "S08",
+  "S09": "S09"
+ },
+ "instruction": "instruction",
+ "encouragement": "encouragement"
+}

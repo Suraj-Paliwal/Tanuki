@@ -57,7 +57,7 @@ def _csv(path: Path, rows: list[dict], fields: list[str]) -> None:
             w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in fields})
 
 
-ATTEMPT_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "type", "threshold_s", "terminal",
+ATTEMPT_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "type", "practice", "threshold_s", "terminal",
                   "terminal_detail", "no_speech",
                   "outcome", "scored", "needs_review", "interval_start", "interval_end", "interval_end_reason",
                   "full_units", "initial_units", "after_response_units", "live_cutoff", "prompt_audible",
@@ -67,10 +67,10 @@ ATTEMPT_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "type", "t
                   "rating_questions", "scorers", "problems"]
 
 
-ANNOTATION_FIELDS = ["participant_id", "session_id", "story_id", "text_version", "rubric_version", "language",
+ANNOTATION_FIELDS = ["participant_id", "session_id", "story_id", "practice", "text_version", "rubric_version", "language",
                      "trial_position", "assigned_condition", "trial_status", "prompt_occurred", "cutoff_s",
                      "audible_onset_s", "onset_method", "unit_id", "scorer_id", "role", "first_correct_complete_s",
-                     "initial_credit", "final_credit", "correction_times", "boundary_uncertain", "unscorable",
+                     "initial_credit", "final_credit", "correction_times", "boundary_uncertain", "unresolved", "unscorable",
                      "adjudicated_credit"]
 
 
@@ -110,11 +110,11 @@ def _annotations(data_root: Path, attempts, inputs) -> list[dict]:
         lo, hi = (a.interval[0], a.interval[1]) if a.interval else (float("-inf"), float("inf"))
         for name, sh in sheets.items():
             for u in sh["units"]:
-                detail = {"statements": scoring._statements(u, lo, hi)}
+                detail = {"statements": scoring._statements(u, lo, hi), "unresolved": u.get("unresolved", False)}   # R56-F01
                 first = next((t for t in u["evidence"] if lo <= t <= hi), None)
                 rows.append({
                     "participant_id": session.get("participant_id") or a.session_id, "session_id": a.session_id,
-                    "story_id": a.story_id, "text_version": text_v,
+                    "story_id": a.story_id, "practice": a.practice, "text_version": text_v,
                     "rubric_version": (stim.get("texts_sha256") or "")[:12] or None,
                     "language": (session.get("setup") or {}).get("language"),
                     "trial_position": plan.index(a.trial_id) + 1 if a.trial_id in plan else None,
@@ -127,17 +127,18 @@ def _annotations(data_root: Path, attempts, inputs) -> list[dict]:
                     "initial_credit": (scoring.prefix_credited(detail, a.live_cutoff) if a.live_cutoff is not None else None),
                     "final_credit": u["credited"],
                     "correction_times": ";".join(f"{t:.3f}" for t in u["wrong"]),
-                    "boundary_uncertain": u["boundary_uncertain"], "unscorable": u["unscorable"],
+                    "boundary_uncertain": u["boundary_uncertain"], "unresolved": u.get("unresolved", False),
+                    "unscorable": u["unscorable"],
                     "adjudicated_credit": adj[u["unit"]]["credited"] if u["unit"] in adj else None})
     return rows
 
 
-def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES) -> Path:
+def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES, suffix: str | None = None) -> Path:
     data_root = Path(data_root).resolve()
     if not data_root.is_dir():
         raise SystemExit(f"{data_root} is not a directory")
     if out is None:
-        out = data_root / "exports" / dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        out = data_root / "exports" / (dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + (suffix or ""))
     out = Path(out).resolve()
     if out == ROOT or ROOT in out.parents:
         raise SystemExit("exports hold research data: write them outside the repository")
@@ -159,7 +160,8 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
     rows, unit_rows, cut_rows = [], [], []
     for a in attempts:
         rows.append({"session_id": a.session_id, "trial_id": a.trial_id, "attempt_id": a.attempt_id,
-                     "story_id": a.story_id, "type": a.type, "threshold_s": a.threshold_s, "terminal": a.terminal,
+                     "story_id": a.story_id, "type": a.type, "practice": a.practice, "threshold_s": a.threshold_s,
+                     "terminal": a.terminal,
                      "terminal_detail": a.terminal_detail,
                      "no_speech": a.no_speech, "outcome": a.outcome or "UNADJUDICATED", "scored": a.scored,
                      "needs_review": a.needs_review,
@@ -225,7 +227,7 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
     out.mkdir(parents=True)
     _csv(out / "attempts.csv", rows, ATTEMPT_FIELDS)
     _csv(out / "units.csv", unit_rows, ["session_id", "trial_id", "attempt_id", "story_id", "unit", "credited", "counted",
-                                         "first", "wrong", "unscorable", "boundary_uncertain"])
+                                         "first", "wrong", "unscorable", "boundary_uncertain", "unresolved"])
     _csv(out / "annotations.csv", annotations, ANNOTATION_FIELDS)
     _csv(out / "reference_cuts.csv", cut_rows, ["session_id", "trial_id", "attempt_id", "story_id", "outcome", "scored",
                                                  "threshold_s", "cut", "no_cut", "reason",

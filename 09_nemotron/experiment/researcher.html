@@ -70,7 +70,19 @@
   .badge.done { background: var(--mark-soft); color: var(--mark); border-color: transparent; }
   .badge.fault { background: var(--stop-soft); color: var(--stop); border-color: transparent; }
   .badge.warn { background: var(--amber-soft); color: var(--amber); border-color: transparent; }
-  ul#notes { margin: 0; padding-left: 18px; }
+  ul#notes, ul#opNotes { margin: 0; padding-left: 18px; }
+  .tabs { display: flex; gap: 6px; margin: 0 0 14px; flex-wrap: wrap; }
+  .tab { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--fg); text-decoration: none; background: var(--card); }
+  .tab.on { background: var(--go-soft); color: var(--go); border-color: transparent; font-weight: 600; }
+  .cols { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 720px) { .cols { grid-template-columns: 1fr 1fr; } }
+  fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px 10px; margin: 10px 0 0; }
+  legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+  label.check { display: flex; gap: 8px; align-items: center; color: var(--fg); font-size: 14px; }
+  label.check input { width: auto; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row input { flex: 1; min-width: 180px; }
+  .health { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
   .stack > * + * { margin-top: 14px; }
   /* Narrow screens: no sideways scroll; the table scrolls inside its card. */
   .grid > * { min-width: 0; }
@@ -91,17 +103,62 @@
   </header>
   <p class="privacy">Keep this page out of the participant's view. It holds the operator credential.</p>
 
+  <nav class="tabs" aria-label="Workspace">
+    <span class="tab on">Setup · Session</span>
+    <a class="tab" id="scoreLink" href="./score.html" target="_blank" rel="noopener">Review · Score</a>
+    <a class="tab" href="#exportCard">Export</a>
+  </nav>
   <section class="card" id="create">
-    <h2>New session</h2>
-    <label for="sid">Session ID (research ID, no names)</label>
-    <input id="sid" placeholder="e.g. P01-S1" autocomplete="off">
-    <label for="avatar">Tanuki model (fixed for the whole session)</label>
-    <select id="avatar">
-      <option value="existing">Existing Tanuki (08_avisspeech)</option>
-      <option value="boy">Boy's Tanuki</option>
-    </select>
-    <label for="plan">Development plan (the frozen allocation replaces this in M2)</label>
-    <textarea id="plan"></textarea>
+    <h2>Setup</h2>
+    <p id="materials" class="muted" style="margin-top:0"></p>
+    <div class="cols">
+      <div>
+        <label for="pid">Participant research ID (no names)</label>
+        <input id="pid" placeholder="e.g. P01" autocomplete="off">
+        <label for="sid">Session ID</label>
+        <input id="sid" placeholder="e.g. P01-S1" autocomplete="off">
+        <label for="lang">Language</label>
+        <select id="lang"><option value="ja">Japanese</option><option value="en">English (not yet approved)</option></select>
+        <label for="voiceSet">Voice (fixed for the whole session; each at its matched speed)</label>
+        <select id="voiceSet"><option value="">Server default clips</option></select>
+        <label for="avatar">Tanuki model (fixed for the whole session)</label>
+        <select id="avatar">
+          <option value="existing">Existing Tanuki (08_avisspeech)</option>
+          <option value="boy">Boy's Tanuki</option>
+        </select>
+      </div>
+      <div>
+        <fieldset>
+          <legend>Consent (documented elsewhere; nothing is scanned here)</legend>
+          <label class="check"><input type="checkbox" id="cDoc"> Signed consent is documented in the university system</label>
+          <label for="cVer">Consent form version</label>
+          <input id="cVer" placeholder="e.g. v1.2" autocomplete="off">
+          <label class="check"><input type="checkbox" id="cAudio"> Audio recording of trials and practice agreed</label>
+          <label class="check"><input type="checkbox" id="cVideo"> Video recording agreed (separate consent)</label>
+        </fieldset>
+        <label for="camMode">Camera</label>
+        <select id="camMode">
+          <option value="off">Off</option>
+          <option value="preview">Preview only, on the iPad, never saved (framing check)</option>
+          <option value="record">Video recording, saved (needs video consent)</option>
+        </select>
+        <div id="policyBox" hidden>
+          <label for="camPolicy">If the camera fails during a trial (chosen in advance)</label>
+          <select id="camPolicy">
+            <option value="">Choose…</option>
+            <option value="stop_trial">Stop the trial (fault)</option>
+            <option value="continue_audio_only">Continue with audio only, recorded as a video fault</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <label>Trial plan</label>
+    <div class="row">
+      <label class="check"><input type="radio" name="planSrc" value="allocation" checked> From the allocation table</label>
+      <label class="check"><input type="radio" name="planSrc" value="dev"> Development plan (typed below)</label>
+    </div>
+    <p id="allocInfo" class="muted"></p>
+    <textarea id="plan" hidden></textarea>
     <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
       <button id="createBtn">Create session</button><span id="createMsg" class="muted"></span>
     </div>
@@ -123,6 +180,7 @@
     <section class="card">
       <h2>Live controls</h2>
       <p id="ipadState" class="now"></p>
+      <div id="health" class="health" aria-label="Recording health"></div>
       <div class="controls">
         <button id="markBtn" disabled>Completion mark 「以上です」</button>
         <button id="stopBtn" disabled>Stop trial</button>
@@ -135,6 +193,7 @@
           <option value="other">Other</option>
         </select>
         <button id="breakBtn" class="secondary" disabled>Start break</button>
+        <button id="endBtn" class="secondary" disabled>End session (the iPad turns its microphone and camera off)</button>
       </div>
       <p class="muted" style="margin:6px 0 0">A break is between trials only: the iPad shows a rest screen and nothing records. A rest request during a trial is a Stop; the trial is never paused.</p>
       <p id="actMsg" class="muted"></p>
@@ -153,6 +212,17 @@
       <section class="card">
         <h2>Notes</h2>
         <ul id="notes" class="muted"></ul>
+        <div class="row" style="margin-top:10px">
+          <input id="noteText" placeholder="Operator note (time-stamped; not seen by the participant)" maxlength="1000">
+          <button id="noteBtn" class="secondary">Add note</button>
+        </div>
+        <ul id="opNotes"></ul>
+      </section>
+      <section class="card" id="exportCard">
+        <h2>Export</h2>
+        <p class="muted" style="margin-top:0">Summary tables only (CSV and JSON), into the research-data folder's <code style="display:inline;padding:1px 4px">exports</code>. No audio or video is copied. A new folder each time; nothing is overwritten.</p>
+        <button id="exportBtn" class="secondary">Export results tables</button>
+        <p id="exportMsg" class="muted"></p>
       </section>
     </div>
   </div>

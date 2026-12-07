@@ -50,14 +50,18 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import bench_server as bs  # noqa: E402
 import allocation  # noqa: E402
-from session_store import SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES, MAX_VIDEO_CHUNK_BYTES, video_ext  # noqa: E402
+import export_results  # noqa: E402
+from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES, MAX_VIDEO_CHUNK_BYTES, video_ext  # noqa: E402
 import score_api  # noqa: E402
 import ratings  # noqa: E402
 
 MAX_JSON = 4 * 1024 * 1024
 POLL_S = 15.0
 CLAIM_STALE_S = 5.0
-ACTIONS = ("start_trial", "completion_mark", "stop", "break_start", "break_end")
+# iPad reports that set the microphone or camera state the researcher page shows.
+STATE_REPORTS = ("audio_enabled", "break_shown", "capture_closed_after_stop", "session_finished", "enable_failed",
+                 "camera_on", "camera_off", "camera_failed", "participant_stop")
+ACTIONS = ("start_trial", "completion_mark", "stop", "break_start", "break_end", "end_session")
 # Why a trial was stopped (goal.md 6 priority 1; ui/ux.md 7). A rest request during recall stops
 # the attempt; it is never paused and resumed.
 STOP_REASONS = ("researcher", "rest", "withdrawal", "distress", "other")
@@ -70,6 +74,32 @@ ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".gltf": "model/gltf+jso
                ".bin": "application/octet-stream", ".webp": "image/webp"}
 DEV_STIMULI = ROOT / ".dev-stimuli"
 STUDY_STIMULI = ROOT / "stimuli" / "study"     # rendered by tools/voice_lab.py
+VOICE_SETS = ROOT / "stimuli" / "voices"       # one complete set per voice (tools/render_voice_sets.py)
+
+
+def check_voice_sets(directory: Path | None) -> dict:
+    """{slug: {"dir", "manifest", "problems"}} for every rendered voice set (2026-12-07: every
+    voice is kept as a session option at its rate-matched speed). Each set is checked like
+    the single study set: every file present and matching its digest."""
+    out = {}
+    if directory is None or not directory.is_dir():
+        return out
+    for d in sorted(p for p in directory.iterdir() if p.is_dir() and (p / "manifest.json").is_file()):
+        if not SAFE_ID.fullmatch(d.name):
+            continue
+        man, problems = check_stimuli(d)
+        out[d.name] = {"dir": d, "manifest": man, "problems": problems}
+    return out
+
+
+def voice_set_summary(sets: dict) -> list[dict]:
+    rows = []
+    for key, v in sets.items():
+        voice = ((v["manifest"] or {}).get("voice") or {})
+        rows.append({"key": key, "voice": voice.get("voice"), "style": voice.get("style"), "speed": voice.get("speed"),
+                     "engine": voice.get("engine_label") or voice.get("engine"), "kind": (v["manifest"] or {}).get("kind"),
+                     "problems": v["problems"]})
+    return rows
 
 
 def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
@@ -89,7 +119,7 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/src/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
     }
     out["/experiment/avatar_view.js"] = (exp / "avatar_view.js", js)
-    for name in ("pause", "trial", "runner", "capture", "upload", "avatar"):
+    for name in ("pause", "trial", "runner", "capture", "upload", "avatar", "video"):
         out[f"/src/experiment/{name}.js"] = (root / "src" / "experiment" / f"{name}.js", js)
     for name in ("tanuki-lipsync", "formants", "bands", "body", "quality"):
         out[f"/src/{name}.js"] = (root / "src" / f"{name}.js", js)
@@ -235,7 +265,7 @@ class Relay:
 
     def create(self, session_id: str, plan, *, dev: bool, stimuli: dict | None,
                avatar: str = DEFAULT_AVATAR, avatars: tuple | list = tuple(AVATARS), setup=None,
-               kind: str | None = None, allocation_info: dict | None = None) -> dict:
+               kind: str | None = None, allocation_info: dict | None = None, stimuli_set: str | None = None) -> dict:
         plan = validate_plan(plan)
         setup = validate_setup(setup, dev=dev)
         if avatar not in AVATARS:
@@ -248,12 +278,15 @@ class Relay:
             self.store.create_session(session_id, {
                 "plan": plan, "plan_kind": kind or ("development" if dev else "allocation"),
                 **({"allocation": allocation_info} if allocation_info else {}),
+                **({"stimuli_set": stimuli_set} if stimuli_set else {}),
                 "stimuli": stimuli, "avatar": avatar, "ipad_capability_sha256": digest, "setup": setup,
                 **({"participant_id": setup["participant_id"]} if "participant_id" in setup else {})})
             self.sessions[session_id] = {"actions": [], "claim": None, "last_seen": None,
                                          "polls": 0, "poll_started": None, "ipad_ready": False,
                                          "active": None, "done": {}, "attempts": 0,
-                                         "uploads": {}, "notes": [], "on_break": None}
+                                         "uploads": {}, "notes": [], "on_break": None,
+                                         "camera": {"on": False, "fault": None, "recording": False},
+                                         "videos": {}, "operator_notes": []}
             self.caps[digest] = session_id
             self._bump()
         return {"session_id": session_id, "ipad_capability": cap}
@@ -285,7 +318,14 @@ class Relay:
             plan = {t["trial_id"]: t for t in self.store.session(session_id)["plan"]}
             if rt["claim"] is None:
                 raise StoreError("no iPad is controlling this session", 409)
-            if kind in ("break_start", "break_end"):
+            if rt.get("finished"):
+                raise StoreError("the session has ended", 409)
+            if kind == "end_session":
+                # The end of the visit (ui/ux.md 4 Finished; R57-F11): capture closes on the iPad.
+                if rt["active"] is not None:
+                    raise StoreError("a trial is active: stop it first", 409)
+                payload = {}
+            elif kind in ("break_start", "break_end"):
                 # Breaks are between trials only (ui/ux.md 7): a rest request during a trial is a Stop.
                 if rt["active"] is not None:
                     raise StoreError("a trial is active: stop it first (a trial is never paused)", 409)
@@ -319,6 +359,9 @@ class Relay:
                 payload = {"trial_id": rt["active"]["trial_id"], "attempt_id": rt["active"]["attempt_id"]}
                 if kind == "stop":
                     payload["reason"] = reason or "researcher"
+                    # A Stop closes capture on the iPad; no trial starts until the labelled
+                    # re-enable, whatever arrives in between (R57-F02).
+                    rt["ipad_ready"] = False
             act = {"id": len(rt["actions"]) + 1, "kind": kind, **payload}
             if kind == "break_start":
                 # Not confirmed until the iPad reports it closed capture (R53-F02, F03); the iPad
@@ -327,6 +370,9 @@ class Relay:
                 rt["ipad_ready"] = False
             elif kind == "break_end":
                 rt["on_break"] = None
+            elif kind == "end_session":
+                rt["finished"] = True
+                rt["ipad_ready"] = False
             rt["actions"].append(act)
             self.store.append_event(session_id, {"kind": "operator_action", "action": act})
             self._bump()
@@ -335,9 +381,14 @@ class Relay:
     def state(self, session_id: str) -> dict:
         rt = self.rt(session_id)
         last = rt["last_seen"]
+        rec = self.store.session(session_id)
         return {"session_id": session_id, "version": self.version,
-                "plan": self.store.session(session_id)["plan"],
-                "avatar": self.store.session(session_id).get("avatar", DEFAULT_AVATAR),
+                "plan": rec["plan"], "plan_kind": rec.get("plan_kind"), "allocation": rec.get("allocation"),
+                "setup": rec.get("setup"), "participant_id": rec.get("participant_id"),
+                "camera": rt.setdefault("camera", {"on": False, "fault": None, "recording": False}),
+                "videos": rt.setdefault("videos", {}), "operator_notes": rt.setdefault("operator_notes", [])[-50:],
+                "mic_open": bool(rt.get("mic_open")), "finished": bool(rt.get("finished")),
+                "avatar": rec.get("avatar", DEFAULT_AVATAR),
                 "claimed": rt["claim"] is not None, "ipad_ready": rt["ipad_ready"],
                 "ipad_silent_s": None if last is None else round(self.clock() - last, 1),
                 "active": rt["active"], "done": rt["done"], "uploads": rt["uploads"],
@@ -437,18 +488,69 @@ class Relay:
                     and event.get("capture_closed") is True \
                     and event.get("action_id") == rt["on_break"]["since_action"]:     # this break only (R54-F01)
                 rt["on_break"]["confirmed"] = True
-            if event["kind"] == "audio_enabled" and rt["on_break"] is None:
+            stale = self._stale(rt, instance, event)
+            if event["kind"] == "audio_enabled" and rt["on_break"] is None and not rt.get("finished") and not stale:
                 rt["ipad_ready"] = True
             if event["kind"] == "enable_failed":
                 rt["ipad_ready"] = False
             if event["kind"] == "start_refused" and a and event.get("action_id") == a.get("action_id"):
                 rt["notes"].append(f"{a['trial_id']}: the iPad refused the start ({event.get('reason')}); not run")
                 rt["active"] = None
+            if event["kind"] == "stop_without_running_trial" and a and not a.get("started") \
+                    and event.get("attempt_id") == a["attempt_id"]:
+                # A Stop met a start the iPad never began (R58-F01): not run, whatever became of
+                # the iPad's start_refused report (R59-F01).
+                rt["notes"].append(f"{a['trial_id']}: stopped before it began; not run")
+                rt["active"] = None
             if event["kind"] == "participant_stop" and a:
                 rt["notes"].append(f"{a['trial_id']}: Stop pressed on the iPad")
+            if event["kind"] == "participant_stop" and not stale:
+                rt["ipad_ready"] = False                                   # R57-F02; in order (R59-F03)
+            # The microphone as the iPad reports it, separate from "ready" (R57-F05), applied in the
+            # iPad's own order: a late, retried report never undoes a newer one (R58-F02).
+            if event["kind"] == "audio_enabled" and not stale:
+                rt["mic_open"] = True
+            if event["kind"] in ("break_shown", "capture_closed_after_stop", "session_finished", "enable_failed") and not stale:
+                rt["mic_open"] = False
+            if event["kind"] == "session_finished":
+                rt["ipad_ready"] = False
+            # Camera and capture state as the iPad reports it (ui/ux.md 5: separate states).
+            cam = rt.setdefault("camera", {"on": False, "fault": None, "recording": False})
+            if event["kind"] == "camera_on" and not stale:
+                cam.update(on=True, fault=None)
+            if event["kind"] in ("camera_off", "session_finished") and not stale:
+                cam.update(on=False, recording=False)
+            if event["kind"] == "camera_failed":
+                cam.update(on=False, fault=str(event.get("error", "camera failed"))[:200])
+                rt["notes"].append(f"camera could not start: {cam['fault']}")
+            if event["kind"] == "video_fault":
+                cam.update(fault=str(event.get("fault"))[:200], recording=False)
+                rt["notes"].append(f"video fault during {event.get('attempt_id')}: {event.get('fault')} "
+                                   f"(policy {event.get('policy')})")
+            if event["kind"] == "trial_started" and not rec.get("unmatched"):
+                # As the iPad says: a recorder that failed at the start is not recording (R58-F03).
+                cam["recording"] = bool(event.get("video_recording"))
+            if event["kind"] in ("trial_terminal", "break_shown", "capture_closed_after_stop"):
+                cam["recording"] = False
+            if event["kind"] in ("break_shown", "capture_closed_after_stop") and not stale:
+                cam["on"] = False
+            if event["kind"] == "capture_closed_after_stop" and not stale:
+                # A Stop closed every capture track; the next trial needs the labelled re-enable (ui/ux.md 2).
+                rt["ipad_ready"] = False
+                rt["notes"].append("after the Stop the iPad closed its microphone and camera; tap "
+                                   "\"Turn on microphone and sound\" on the iPad to continue")
+            if not stale and isinstance(event.get("seq"), int) and event["kind"] in STATE_REPORTS:
+                rt.setdefault("state_seq", {})[instance] = event["seq"]
             out = self.store.append_event(session_id, rec)
             self._bump()
             return {"ok": True, "server_seq": out["server_seq"], "unmatched": bool(rec.get("unmatched"))}
+
+    def _stale(self, rt: dict, instance: str, event: dict) -> bool:
+        """A state report older than one already applied from the same page (R58-F02)."""
+        seq = event.get("seq")
+        if event.get("kind") not in STATE_REPORTS or not isinstance(seq, int) or isinstance(seq, bool):
+            return False
+        return seq < rt.get("state_seq", {}).get(instance, 0)
 
     def chunk(self, session_id: str, instance: str, q: dict, data: bytes) -> dict:
         with self.cond:
@@ -460,6 +562,19 @@ class Relay:
         return self.store.put_chunk(session_id, q.get("trial_id", ""), q.get("attempt_id", ""),
                                     seq=seq, start_frame=start, sample_rate=rate, data=data)
 
+    def note(self, session_id: str, text) -> dict:
+        """A timestamped operator note, outside the participant's view (ui/ux.md 5)."""
+        if not isinstance(text, str) or not text.strip() or len(text) > 1000:
+            raise StoreError("a note is 1-1000 characters of text")
+        with self.cond:
+            rt = self.rt(session_id)
+            ev = self.store.append_event(session_id, {"kind": "operator_note", "text": text.strip(),
+                                                      "active": rt["active"]})
+            rt.setdefault("operator_notes", []).append({"t": ev["server_time"], "text": text.strip(),
+                                                        "trial_id": (rt["active"] or {}).get("trial_id")})
+            self._bump()
+            return {"ok": True, "server_seq": ev["server_seq"]}
+
     def _camera(self, session_id: str) -> dict:
         return (self.store.session(session_id).get("setup") or {}).get("camera") or {"mode": "off"}
 
@@ -469,6 +584,7 @@ class Relay:
             self._check_claim(self.rt(session_id), instance)
         if self._camera(session_id)["mode"] != "record":
             raise StoreError("this session does not save video", 403)
+        self._issued(session_id, q.get("trial_id"), q.get("attempt_id"))
         try:
             seq = int(q["seq"])
             t = float(q["t_clock"]) if q.get("t_clock") not in (None, "") else None
@@ -477,11 +593,22 @@ class Relay:
         return self.store.put_video_chunk(session_id, q.get("trial_id", ""), q.get("attempt_id", ""),
                                           seq=seq, mime=mime, t_clock=t, data=data)
 
+    def _issued(self, session_id: str, trial_id, attempt_id) -> None:
+        """Media is stored only for an attempt the server issued (a start_trial action in the
+        event log), never for an invented ID (R57-F15)."""
+        for ev in self.store.events(session_id):
+            act = ev.get("action") or {}
+            if ev.get("kind") == "operator_action" and act.get("kind") == "start_trial" \
+                    and act.get("trial", {}).get("trial_id") == trial_id and act.get("attempt_id") == attempt_id:
+                return
+        raise StoreError("no such attempt was started in this session", 404)
+
     def video_finalize(self, session_id: str, instance: str, body: dict) -> dict:
         with self.cond:
             self._check_claim(self.rt(session_id), instance)
         if self._camera(session_id)["mode"] != "record":
             raise StoreError("this session does not save video", 403)
+        self._issued(session_id, body.get("trial_id"), body.get("attempt_id"))
         out = self.store.finalize_video(session_id, body.get("trial_id", ""), body.get("attempt_id", ""),
                                         body.get("declared") or {})
         with self.cond:
@@ -614,7 +741,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(403, b"operator credential required")
                 self._recheck_stimuli()
                 stim = self.cfg.get("stimuli") or {}
+                try:
+                    tab, digest = allocation.load(self.cfg.get("allocation_path", allocation.CONFIG))
+                    chk = allocation.check(tab)
+                    alloc = {"version": tab.get("version"), "status": tab.get("status"), "sha256": digest[:16],
+                             "participants": sorted(tab.get("participants") or {}), "errors": chk["errors"],
+                             "warnings": chk["warnings"]}
+                except allocation.AllocationError as e:
+                    alloc = {"missing": str(e)}
+                try:
+                    texts_status = json.loads((ROOT / "stimuli" / "source" / "texts.json").read_text(encoding="utf-8")).get("status")
+                except (OSError, ValueError):
+                    texts_status = None
+                self._rescan_sets()
                 return self._json(200, {"sessions": sorted(relay.sessions), "avatars": self.cfg["avatars"],
+                                        "voice_sets": voice_set_summary(self.cfg.get("stimulus_sets", {})),
+                                        "allocation": alloc, "texts_status": texts_status,
+                                        "ratings": {k: ratings.questions()[k] for k in ("version", "status")},
                                         "stimuli": {"kind": stim.get("kind"), "voice": stim.get("voice"),
                                                     "clips": len(stim.get("clips", {})),
                                                     "problems": self.cfg["stimuli_problems"]}})
@@ -678,15 +821,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def _recheck_stimuli(self):
         d = self.cfg.get("stimuli_dir")
-        if d is not None:
-            with self.cfg["stimuli_lock"]:              # R38-F04: results never mixed
+        with self.cfg["stimuli_lock"]:                  # R38-F04: results never mixed
+            if d is not None:
                 self.cfg["stimuli"], self.cfg["stimuli_problems"] = check_stimuli(d)
+
+    def _rescan_sets(self):
+        """Sets rendered since the server started are added; known ones are not re-hashed here
+        (the chosen one is, when a session is created)."""
+        top = self.cfg.get("voice_sets_dir")
+        if top is None or not top.is_dir():
+            return
+        with self.cfg["stimuli_lock"]:
+            known = self.cfg.setdefault("stimulus_sets", {})
+            for d in sorted(p for p in top.iterdir() if p.is_dir() and (p / "manifest.json").is_file()):
+                if d.name not in known and SAFE_ID.fullmatch(d.name):
+                    man, problems = check_stimuli(d)
+                    known[d.name] = {"dir": d, "manifest": man, "problems": problems}
 
     def _stimulus(self, name: str):
         # The session's iPad is checked against the manifest frozen into its
         # session; a re-render since then is refused here (R38-F02).
         sid = self._ipad_session()
-        stim = self.cfg["store"].session(sid).get("stimuli") if sid else self.cfg.get("stimuli")
+        rec = self.cfg["store"].session(sid) if sid else {}
+        stim = rec.get("stimuli") if sid else self.cfg.get("stimuli")
+        # The session's own voice set, when it chose one.
+        set_key = rec.get("stimuli_set")
+        base = self.cfg.get("stimulus_sets", {}).get(set_key, {}).get("dir") if set_key else self.cfg["stimuli_dir"]
+        if base is None:
+            return self._send(404, b"this session's voice set is not on this server")
         if not stim:
             return self._send(404, b"no stimuli configured")
         # A clip's audio, or its lip-sync track; each only if the manifest names it.
@@ -700,7 +862,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             return self._send(404, b"not found")
         try:
-            body = (self.cfg["stimuli_dir"] / name).read_bytes()
+            body = (base / name).read_bytes()
         except OSError:
             return self._send(404, f"stimulus file {name} is missing".encode())
         if hashlib.sha256(body).hexdigest() != digest:
@@ -730,21 +892,38 @@ class Handler(BaseHTTPRequestHandler):
                     # Every stimulus file must be present and unchanged before a session
                     # starts: checked now, not only at server start (R36-F01).
                     self._recheck_stimuli()
-                    stim_problems = self.cfg["stimuli_problems"] or ([] if self.cfg.get("stimuli") else ["no stimuli configured"])
+                    stimuli, set_key, stim_problems = self._chosen_stimuli(data.get("voice_set"))
                     if stim_problems:
                         return self._json(409, {"error": "stimulus files need attention: " + "; ".join(stim_problems),
                                                 "stimuli_problems": stim_problems})
                     # The plan is typed on the researcher page: a development plan until the
                     # frozen allocation is loaded (R36-F02).
                     if data.get("use_allocation"):
-                        out = self._allocation_session(sid, data)
+                        out = self._allocation_session(sid, data, stimuli, set_key)
                     else:
-                        out = relay.create(sid, data.get("plan"), dev=True, stimuli=self.cfg.get("stimuli"),
+                        out = relay.create(sid, data.get("plan"), dev=True, stimuli=stimuli,
                                            avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"],
-                                           setup=data.get("setup"))
+                                           setup=data.get("setup"), stimuli_set=set_key)
                     out["ipad_url"] = f"{self.cfg['base']}/experiment/ipad.html#cap={out['ipad_capability']}"
                     out["ipad_qr"] = ipad_qr(out["ipad_url"])
                     return self._json(200, out)
+                if url.path == "/api/op/note":
+                    return self._json(200, relay.note(safe_id(data.get("session_id"), "session id"), data.get("text")))
+                if url.path == "/api/op/export":
+                    # Summary tables only, never media (ui/ux.md 5 Export); into <data-root>/exports.
+                    out = None
+                    for n in range(1, 20):
+                        try:
+                            out = export_results.export(self.cfg["store"].root, suffix=None if n == 1 else f"-{n}")
+                            break
+                        except FileExistsError:
+                            continue                      # two exports in one second (R57-F15)
+                    if out is None:
+                        raise StoreError("could not choose a new export folder", 409)
+                    summ = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+                    return self._json(200, {"folder": str(out), "sessions": len(summ["sessions"]),
+                                            "participants": summ["participants"], "problems": len(summ["problems"]),
+                                            "files": sorted(p.name for p in out.iterdir())})
                 if url.path == "/api/op/rating":
                     return self._json(200, ratings.save(
                         self.cfg["store"], safe_id(data.get("session_id"), "session id"), data.get("trial_id"),
@@ -783,7 +962,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._err(e)
         return self._send(404, b"not found")
 
-    def _allocation_session(self, sid: str, data: dict) -> dict:
+    def _chosen_stimuli(self, key) -> tuple[dict | None, str | None, list[str]]:
+        """The clips a new session uses: a rendered voice set chosen on the researcher page,
+        or the server's default set. Fixed for the whole session."""
+        if key in (None, ""):
+            problems = self.cfg["stimuli_problems"] or ([] if self.cfg.get("stimuli") else ["no stimuli configured"])
+            return self.cfg.get("stimuli"), None, problems
+        self._rescan_sets()
+        v = self.cfg.get("stimulus_sets", {}).get(key) if isinstance(key, str) else None
+        if v is None:
+            return None, None, [f"no voice set {key!r} on this server"]
+        # Checked again now: every file present and unchanged (R36-F01), for the chosen set only.
+        with self.cfg["stimuli_lock"]:
+            v["manifest"], v["problems"] = check_stimuli(v["dir"])
+        return v["manifest"], key, list(v["problems"]) or ([] if v["manifest"] else ["no manifest"])
+
+    def _allocation_session(self, sid: str, data: dict, stimuli: dict | None = None, set_key: str | None = None) -> dict:
         """A session whose plan is the participant's row of config/allocation.json. Only a
         frozen table makes a study session, and only with study clips and the consent
         confirmation; a candidate table makes an allocation-candidate session (kept apart
@@ -797,17 +991,33 @@ class Handler(BaseHTTPRequestHandler):
         if not pid:
             raise StoreError("the participant's research ID is needed to take their allocation row")
         frozen = table.get("status") == "frozen"
-        if frozen and (self.cfg.get("stimuli") or {}).get("kind") == "development-synthetic":
-            raise StoreError("a study session needs the study clips, not development tones", 409)
+        if frozen:
+            # Study data only from approved materials, an approved language, one session per row (R57-F07).
+            kind = (stimuli or {}).get("kind")
+            if kind != "study":
+                raise StoreError(f"a study session needs approved study clips (manifest kind 'study'; these are "
+                                 f"'{kind}'): see tools/approve_stimuli.py", 409)
+            if setup.get("language", "ja") != "ja":
+                raise StoreError("English is not approved for study sessions (decisions.md D12)", 409)
+            root = self.cfg["store"].root
+            for f in root.glob("*/session.json"):
+                try:
+                    other = json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if other.get("participant_id") == pid and other.get("plan_kind") == "allocation":
+                    raise StoreError(f"{pid} already has a study session ({other.get('session_id')}); a second one "
+                                     "needs a recorded protocol decision", 409)
         try:
             plan = allocation.session_plan(table, safe_id(pid, "participant id"))
         except allocation.AllocationError as e:
             raise StoreError(str(e), 404)
         info = {"version": table.get("version"), "status": table.get("status"), "sha256": digest,
                 "frozen_at": table.get("frozen_at"), "warnings": chk["warnings"]}
-        return self.cfg["relay"].create(sid, plan, dev=not frozen, stimuli=self.cfg.get("stimuli"),
+        return self.cfg["relay"].create(sid, plan, dev=not frozen, stimuli=stimuli,
                                         avatar=data.get("avatar") or DEFAULT_AVATAR, avatars=self.cfg["avatars"],
-                                        setup=setup, kind=allocation.plan_kind(table), allocation_info=info)
+                                        setup=setup, kind=allocation.plan_kind(table), allocation_info=info,
+                                        stimuli_set=set_key)
 
     def do_PUT(self):
         if not self._host_ok():
@@ -903,7 +1113,7 @@ def ipad_qr(url: str) -> str | None:
 
 
 def make_server(*, bind: str, port: int, hosts: list[str], data_root: Path, op_token: str,
-                tls: ssl.SSLContext | None = None, stimuli_dir: Path | None = None,
+                tls: ssl.SSLContext | None = None, stimuli_dir: Path | None = None, voice_sets_dir: Path | None = None,
                 quiet: bool = False, poll_s: float = POLL_S, root: Path = ROOT,
                 read_timeout: float = bs.READ_TIMEOUT_S, clock=time.monotonic):
     scheme = "https" if tls else "http"
@@ -921,6 +1131,7 @@ def make_server(*, bind: str, port: int, hosts: list[str], data_root: Path, op_t
            "vendor_sha": {p: sha for p, (_, _, sha) in vendor.items()},
            "vendor_problems": vendor_problems, "stimuli": stimuli, "stimuli_dir": stimuli_dir,
            "stimuli_problems": stimuli_problems, "stimuli_lock": threading.Lock(),
+           "voice_sets_dir": voice_sets_dir, "stimulus_sets": check_voice_sets(voice_sets_dir),
            "avatars": available_avatars(vendor)}
     handler = type("Handler", (Handler,), {"cfg": cfg, "timeout": read_timeout})
     httpd = bs.TLSThreadingHTTPServer((bind, port), handler)
@@ -954,7 +1165,8 @@ def main(argv=None) -> int:
     hosts = [f"{ip}:{args.port}", f"{name}:{args.port}"]
     try:
         httpd = make_server(bind=ip, port=args.port, hosts=hosts, data_root=args.data_root, op_token=op,
-                            tls=tls, stimuli_dir=DEV_STIMULI if args.dev_stimuli else args.stimuli)
+                            tls=tls, stimuli_dir=DEV_STIMULI if args.dev_stimuli else args.stimuli,
+                            voice_sets_dir=VOICE_SETS)
     except StoreError as e:
         print(e, file=sys.stderr)
         return 2

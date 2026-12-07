@@ -39,6 +39,23 @@ class AllocationTest(unittest.TestCase):
             change(t)
             self.assertTrue(allocation.check(t)["errors"], name)
 
+    def test_a_frozen_table_records_reference_roles_and_accepts_its_imbalance(self):
+        t = copy.deepcopy(self.t)
+        t.update(status="frozen", frozen_at="2027-01-10")
+        errs = " ".join(allocation.check(t)["errors"])
+        self.assertIn("reference_roles", errs)
+        self.assertIn("accepted_imbalance", errs)
+        t.update(reference_roles="rotating", accepted_imbalance={"by": "research director", "at": "2027-01-09"})
+        self.assertEqual(allocation.check(t)["errors"], [])
+        t["reference_roles"] = "fixed"
+        self.assertTrue(allocation.check(t)["errors"], "must match the table")
+        t2 = copy.deepcopy(self.t)
+        t2["participants"]["P01"][3] = "S04"
+        self.assertTrue(allocation.check(t2)["errors"], "a malformed entry is an error, not a crash")
+        t2 = copy.deepcopy(self.t)
+        t2["practice"] = "S01"
+        self.assertTrue(allocation.check(t2)["errors"])
+
     def test_a_session_plan_starts_with_the_unscored_practice(self):
         plan = allocation.session_plan(self.t, "P03")
         self.assertEqual(plan[0], {"trial_id": "practice", "story_id": "P00", "type": "reference", "practice": True})
@@ -74,14 +91,37 @@ class AllocationSessionTest(unittest.TestCase):
         self.assertEqual(self.make("C2", "P99")[0], 404)
         self.assertEqual(self.req("POST", "/api/op/session", {"session_id": "C3", "use_allocation": True}, op="OP")[0], 400)
 
-    def test_a_frozen_table_needs_study_clips_and_the_consent_confirmation(self):
+    def frozen(self):
         t = allocation_report.candidate()
-        t.update(status="frozen", frozen_at="2027-01-10")
-        self.write(t)
+        t.update(status="frozen", frozen_at="2027-01-10", reference_roles="rotating",
+                 accepted_imbalance={"by": "research director", "at": "2027-01-09", "note": "9 stories, 12 people"})
+        return t
+
+    def study_clips(self, kind="study"):
+        # The served manifest's kind, without re-reading the development files from disk.
+        cfg = self.httpd.RequestHandlerClass.cfg
+        cfg["stimuli_dir"] = None
+        cfg["stimuli"] = {**cfg["stimuli"], "kind": kind}
+
+    def test_a_frozen_table_needs_approved_clips_consent_japanese_and_one_session_per_row(self):
+        self.write(self.frozen())
         st, out = self.make("F1")
         self.assertEqual(st, 409, "development tones never make a study session")
         self.assertIn("study clips", out["error"])
-        bad = copy.deepcopy(t)
+        self.study_clips("study-draft")
+        self.assertEqual(self.make("F1")[0], 409, "draft clips are not approved (R57-F07)")
+        self.study_clips()
+        self.assertEqual(self.make("F1")[0], 400, "a study session needs the consent confirmation")
+        consent = {"confirmed": True, "version": "v1", "audio": True}
+        body = lambda sid, **kw: {"session_id": sid, "use_allocation": True,                    # noqa: E731
+                                  "setup": {"participant_id": "P02", "consent": consent, **kw}}
+        self.assertEqual(self.req("POST", "/api/op/session", body("F2", language="en"), op="OP")[0], 409, "English not approved")
+        st, out = self.req("POST", "/api/op/session", body("F3"), op="OP")
+        self.assertEqual(st, 200, out)
+        rec = json.loads((self.tmp / "data" / "F3" / "session.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec["plan_kind"], "allocation")
+        self.assertEqual(self.req("POST", "/api/op/session", body("F4"), op="OP")[0], 409, "one study session per row")
+        bad = copy.deepcopy(self.frozen())
         bad["participants"]["P01"].pop()
         self.write(bad)
         self.assertEqual(self.make("F2")[0], 409, "a table breaking goal.md 8 makes no session")

@@ -46,7 +46,7 @@ Updated: 2026-12-04 (Japan time).
   (`audible_end_s`, `OutputPlayer.audible_end`); the cross-language fixture
   is guarded against drift. The user chose one more fix cycle for scope A
   despite the bounded-loop cap.
-- **584 tests pass** (2026-12-06, after the iPad run changes): 408 Python and 176 JavaScript. At M5-002: 538 (370 and 168). At LIPSYNC-002: 492 (325 and 167). At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
+- **629 tests pass** (2026-12-07, after R59): 446 Python and 183 JavaScript. After R58 fixes: 627 (444 and 183). After E2E-002 round 1 fixes: 623 (440 and 183). After the iPad run changes: 584 (408 and 176). At M5-002: 538 (370 and 168). At LIPSYNC-002: 492 (325 and 167). At LIPSYNC-001: 487 (324 and 163). After the first iPad run fixes (2026-12-04): 470 (309 and 161). At M4-001 and M2-001: 468 (309 and 159). After M3 (2026-12-02): 438 (290 and 148). At the start of M3: 389 (267 and 122). Before M3: **366**: 265 Python (77 timing, 75 audio I/O, 40 preflight,
   34 check_audio, 24 bench server, 10 speech-detector assets, 5 snapshot)
   and 101 JavaScript (34 avatar clock adapter, 55 iPad bench analysis, 12
   speech-detector plumbing; Node's test runner), as of `M1-ipad-011`
@@ -178,6 +178,56 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+000000000. **Researcher decisions, 2026-12-07.**
+   - **Voices:** keep every voice as a UI option, at its optimal speed. `tools/render_voice_sets.py` rendered a full set for **18 of 19** voice/styles into `stimuli/voices/`. All pass the clip screen. fumifumi repeatedly fails the lip-sync check and is not offered (`validation/mouth_live.md`). Setup has a Voice list; the session keeps the chosen set.
+   - **Saved videos:** kept 5 years on the local PC (`video.json` `retention`, `tools/retention_report.py`).
+   - **iPad run:** deferred by the researcher.
+   - **R58 (E2E-002 round 2):** both R57 Majors were fixed, and a new Major was found (R58-F01: a Stop with no running trial was ignored). It is fixed, along with R58-F02–F04. R59 then **passed** (7 Minor, fixed). E2E-002 is complete for its scope. The iPad checks are pending.
+00000000. **End-to-end system from `ui/ux.md` and the story draft (2026-12-06; decisions.md D13; reviews E2E-001, E2E-002).**
+   - **Decisions (researcher):**
+     - camera: full (off / preview only / saved video);
+     - recording periods: trials and practice; ratings typed;
+     - P00 and S07–S09 and the rating wording loaded as marked drafts.
+   - **Materials:**
+     - texts and keys loaded, with the draft examples;
+     - `tools/check_materials.py` (duration ±15% screen, silences, peaks, review sheet).
+   - **Scoring (story draft):**
+     - wrong versions, unresolved pairs and unscorable units;
+     - rule-4 consistency;
+     - prefix and set accounting (retained / lost / net) at the live cutoff and at each reference cut;
+     - the both-trials primary rule, plus a single-trial sensitivity analysis;
+     - the 2×2 agreement table;
+     - the double-scored subset (`tools/select_double_scoring.py`);
+     - `annotations.csv`.
+   - **Researcher workspace:**
+     - Setup: research ID, language, consent confirmation, camera mode and failure policy;
+     - the plan from the allocation table;
+     - separate health badges, time-stamped notes, an export button and the score link.
+   - **Allocation:** `allocation.py` and `tools/allocation_report.py` check goal.md §8. The table in the repository is a development **candidate**; only a frozen table makes study sessions.
+   - **iPad:**
+     - the camera has its own tap and truthful labels;
+     - saved video per attempt (`src/experiment/video.js`; the server joins the pieces and records gaps and the unmeasured alignment);
+     - a Stop closes the microphone and camera.
+   - **Evidence:** a full synthetic session in headless Edge with synthetic devices (`validation/e2e_synthetic_session.md`). Not shown: Safari on the iPad, real speech, audio–video alignment.
+   - **Reviews:**
+     - E2E-001: R55 NEEDS_FIXES; fixes verified by R56 except R56-F01, now fixed and in the R57 recheck.
+     - E2E-002: R57 NEEDS_FIXES (2 Major, 13 Minor), all addressed; R58 fix verification in progress.
+   - **Added after R57:**
+     - End session (Finished state);
+     - `tools/approve_stimuli.py`: only approved, non-draft materials make study sessions;
+     - reliable state reports from the iPad;
+     - a frozen allocation must record its reference roles and the acceptance of any imbalance.
+   - **Next iPad run** (about 15 min):
+     - the camera tap and labels;
+     - one saved-video trial;
+     - a Stop that turns the mic and camera off;
+     - a reload during a break;
+     - the matched voice speeds by ear.
+   - **Waiting for the researcher:**
+     - native review of the drafts;
+     - the frozen allocation table;
+     - the study voice;
+     - the video purpose, retention and access (goal.md data inventory).
 0000000. **iPad run, 2026-12-06 (DEV-05 and the Voice Preview; `validation/mouth_live.md`, `validation/ui_break_ipad.md`).**
    - **Boy's mouth:** the tongue looks good; the 3D teeth did not, and were removed (tongue only). Voices and lip sync now seem normal.
    - **Pace:** the researcher judged morioki best at 0.9×. `tools/match_speaking_rate.py` matched every voice's speaking rate to it, within ±3%, and wrote `config/voice_speeds.json`, which the Voice Preview reads as default speeds.

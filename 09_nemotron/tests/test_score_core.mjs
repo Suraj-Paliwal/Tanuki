@@ -1,7 +1,7 @@
 // The scoring page's pure helpers (experiment/score_core.js; M5-003 R48-F01, F03, F07).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, UNITS } from '../experiment/score_core.js';
+import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, pageInterval, UNITS } from '../experiment/score_core.js';
 
 test('a mark is the file start plus the position, to the millisecond, kept inside the file', () => {
   const f = { start: 72.6719375, duration: 2.0 };
@@ -97,4 +97,16 @@ test('rule 4 problems are shown before saving (R55-F03)', () => {
   f.credited[2] = true;
   assert.equal(buildSheet(f, { scorer: 'A', adjudicate: false, storyId: 'S', timeBasis: 'audio_clock' }).units[2].credited, false,
     'an unresolved unit is never saved as credited');
+});
+
+test('rule 4 on the page looks inside the scored interval only, as the analysis does (R56-F02)', () => {
+  const iv = pageInterval({ recall_zero: 100, cap_at: 280, terminal: 'COMPLETION_CANDIDATE', terminal_at: 160 }, 150);
+  assert.deepEqual(iv, { start: 100, end: 150 }, 'a completion mark is not the end; the annotated onset is');
+  assert.equal(pageInterval({ recall_zero: 100, cap_at: 280, terminal: 'ABORTED', terminal_at: 130 }, null).end, 130);
+  const f = formFrom(null);
+  f.evidence[0] = [120]; f.wrong[0] = [155]; f.credited[0] = true;        // wrong after the onset: not counted
+  f.evidence[1] = [120]; f.wrong[1] = [155]; f.unresolved[1] = true;      // unresolved, one version outside
+  f.evidence[2] = [120]; f.wrong[2] = [120]; f.credited[2] = false;       // same ms: wrong sorts first, as in Python
+  const p = ruleFourProblems(f, iv);
+  assert.deepEqual(p.map((x) => x.slice(0, 6)), ['unit 2', 'unit 3']);
 });

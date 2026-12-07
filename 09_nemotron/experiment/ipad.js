@@ -147,24 +147,32 @@ let lastAction = 0;
 const playing = new Set();
 // The camera (ui/ux.md 3; decisions.md D13): its own tap, its own label. mode from the
 // session setup: off, preview (on this iPad only, never sent or stored) or record.
-const cam = { mode: 'off', stream: null, fault: null, recording: false, policy: null };
+const cam = { mode: 'off', stream: null, fault: null, policy: null };
 let videoQueue = null;
+let claimed = false;            // this page controls the session: its reports are accepted
+
+/** Recording video is true only while the current attempt's recorder runs (R57-F03). */
+function videoRecording() {
+  return Boolean(attempt?.video && !attempt.videoStopped && attempt.video.rec?.state === 'recording' && cam.stream);
+}
 
 function showCamera() {
   const el = $('cam');
+  const recording = videoRecording();
   el.hidden = cam.mode === 'off';
-  el.textContent = cameraLabel(cam.mode, { on: Boolean(cam.stream), recording: cam.recording, fault: cam.fault });
-  el.className = cam.recording ? 'pill rec' : cam.fault ? 'pill bad' : 'pill';
+  el.textContent = cameraLabel(cam.mode, { on: Boolean(cam.stream), recording, fault: cam.fault });
+  el.className = recording ? 'pill rec' : cam.fault ? 'pill bad' : 'pill';
   $('cameraBtn').hidden = cam.mode === 'off' || Boolean(cam.stream);
   $('preview').hidden = !cam.stream;
 }
 
-function closeCamera() {
+function closeCamera(reason = 'closed') {
+  const was = Boolean(cam.stream);
   cam.stream?.getTracks().forEach((t) => t.stop());
   cam.stream = null;
-  cam.recording = false;
   $('preview').srcObject = null;
   showCamera();
+  if (was && claimed) reportReliably({ kind: 'camera_off', reason });   // the researcher page follows (R57-F05)
 }
 
 /** The microphone pill says what is true: off, open, or keeping audio for a trial. */
@@ -176,8 +184,26 @@ function showMic() {
   m.textContent = rec ? '● 録音中 · Recording' : 'マイク オン · Microphone on';
 }
 
-const report = (event) => api('/api/ipad/event', { method: 'POST', json: { instance: INSTANCE, event } })
+// Every report carries this page's own sequence number, so the server applies state reports
+// (microphone, camera) in the order they happened, however they arrive (R58-F02).
+let reportSeq = 0;
+const report = (event) => api('/api/ipad/event', { method: 'POST', json: { instance: INSTANCE, event: { ...event, seq: ++reportSeq } } })
   .catch((e) => log(`report ${event.kind} failed: ${e.message}`));
+
+/** A state report the researcher page depends on (capture closed, a Stop, the end): retried
+ * until the server has it, so an offline moment never leaves the page showing a microphone
+ * as open (R57-F01, F05). Gives up only when another page controls the session. */
+async function reportReliably(event) {
+  event = { ...event, seq: ++reportSeq };
+  for (let i = 0; i < 120; i++) {
+    try { return await api('/api/ipad/event', { method: 'POST', json: { instance: INSTANCE, event } }); } catch (e) {
+      if (/does not control/.test(e.message) || e.status === 400) { log(`report ${event.kind} refused: ${e.message}`); return null; }
+      await new Promise((r) => setTimeout(r, Math.min(5000, 500 * (i + 1))));
+    }
+  }
+  log(`report ${event.kind} given up after 120 tries`);
+  return null;
+}
 
 // --- detector -----------------------------------------------------------------------
 
@@ -275,6 +301,8 @@ function audioPort(storyId) {
 // --- attempts ---------------------------------------------------------------------------
 
 let onBreak = false;            // a break between trials (researcher's Start/End break)
+let finished = false;           // the researcher ended the session: capture closed, nothing restarts
+let enablingAudio = false;
 const BREAK_TEXT = '休憩中です。ゆっくりお休みください';
 const PHASE_TEXT = { STORY: 'お話を聞いてください', INSTRUCTION: 'お話を聞いてください',
   AWAITING_SPEECH: 'どうぞ、お話しください', RECALL: 'どうぞ、お話しください',
@@ -284,6 +312,11 @@ const PHASE_TEXT = { STORY: 'お話を聞いてください', INSTRUCTION: 'お�
  * condition: no timer, no condition label (goal.md section 9). */
 function showPhase() {
   const st = attempt ? attempt.runner.state : null;
+  if (finished) {
+    document.body.dataset.phase = 'FINISHED';
+    $('phase').textContent = 'ありがとうございました';
+    return;
+  }
   if (onBreak && (!attempt || attempt.runner.ctl.terminal)) {
     document.body.dataset.phase = 'BREAK';
     $('phase').textContent = BREAK_TEXT;
@@ -303,7 +336,11 @@ function startAttempt(action) {
   // The previous attempt is still recording its tail, or its detector may
   // still be running: start once that has finished, so the tail is kept in
   // full and the detector state is reset only when idle (R33-F01).
-  if (attempt && !attempt.tailDone) { attempt.afterTail = () => startAttempt(action); return; }
+  if (attempt && !attempt.tailDone) {
+    attempt.pendingStart = action;
+    attempt.afterTail = () => { attempt.pendingStart = null; startAttempt(action); };
+    return;
+  }
   const t = action.trial;
   detector.reset();
   view.stats.reset();
@@ -334,7 +371,10 @@ function startAttempt(action) {
   }
   attempt = a;
   $('stop').disabled = false;
-  if (a.video && a.video.start()) { cam.recording = true; showCamera(); }
+  // The recorder starts before the controller, as it always has (starting it after the controller
+  // coincided with capture faults at trial start); a fault before the controller runs is held
+  // and applied as soon as it does (R57-F04).
+  a.video?.start();
   showMic();
   startHeartbeat(a);
   a.watchdog = new CaptureWatchdog();
@@ -344,9 +384,12 @@ function startAttempt(action) {
     if (f) a.runner.fault(f.kind, f, ctx.currentTime);
   }, 250);
   a.runner.start(ctx.currentTime);
+  a.runnerStarted = true;
+  if (a.heldVideoFault) applyVideoPolicy(a, a.heldVideoFault);
+  showCamera();
   showPhase();
   report({ kind: 'trial_started', action_id: action.id, trial_id: a.trial_id, attempt_id: a.attempt_id,
-    t: a.startedAt });
+    t: a.startedAt, video_recording: videoRecording() });
 }
 
 function onQuantum(e) {
@@ -392,23 +435,34 @@ function storeVideo(a, pc) {
 
 function videoFault(a, kind) {
   cam.fault = kind;
-  cam.recording = false;
+  a.videoStopped = true;
   showCamera();
   log(`video fault ${kind}`);
-  // The policy chosen in the setup, never a silent fallback (ui/ux.md 3).
-  if (cam.policy === 'stop_trial' && attempt === a && !a.runner.ctl.terminal) a.runner.fault(`video_${kind.split(':')[0]}`, { kind }, ctx.currentTime);
-  else report({ kind: 'video_fault', attempt_id: a.attempt_id, fault: kind, policy: cam.policy });
+  // Always reported; the policy chosen in the setup then applies, never a silent fallback (ui/ux.md 3).
+  report({ kind: 'video_fault', attempt_id: a.attempt_id, fault: kind, policy: cam.policy });
+  if (!a.runnerStarted) { a.heldVideoFault = kind; return; }
+  applyVideoPolicy(a, kind);
+}
+
+function applyVideoPolicy(a, kind) {
+  if (cam.policy === 'stop_trial' && attempt === a && !a.runner.ctl.terminal && ctx) a.runner.fault(`video_${kind.split(':')[0]}`, { kind }, ctx.currentTime);
 }
 
 /** After the attempt's audio: the video's last piece, its upload and the server's check. */
-async function finalizeVideo(a) {
-  await Promise.race([a.video.stop(), new Promise((r) => setTimeout(r, 3000))]);
-  cam.recording = false;
-  showCamera();
-  for (let i = 0; i < 30; i++) {
+async function finalizeVideo(a, { background = false } = {}) {
+  const pendingHere = async () => (await videoQueue.pending()).some((c) => c.attempt_id === a.attempt_id);
+  for (let i = 0; background || i < 30; i++) {
     await videoQueue.pump();
-    if (!(await videoQueue.pending()).some((c) => c.attempt_id === a.attempt_id)) break;
+    if (!(await pendingHere())) break;
     await new Promise((r) => setTimeout(r, Math.min(5000, 1000 * (i + 1))));
+  }
+  if (await pendingHere()) {
+    // Not finalised while pieces still wait: the server would refuse them afterwards (R57-F06).
+    // The queue keeps retrying; the check follows once everything has arrived.
+    report({ kind: 'video_upload_pending', attempt_id: a.attempt_id });
+    log(`video of ${a.attempt_id}: pieces still waiting to upload; it is checked once they arrive`);
+    finalizeVideo(a, { background: true });
+    return;
   }
   try {
     const v = await api('/api/ipad/video_finalize', { method: 'POST', json: {
@@ -434,8 +488,11 @@ function onTerminal(a, term) {
 
 async function finalize(a) {
   a.closing = true;
+  a.videoStopped = true;
   showMic();
+  showCamera();
   const videoDone = a.video ? a.video.stop() : null;
+  const rate = ctx.sampleRate;
   for (const c of a.chunker.flush()) storeChunk(a, c);
   await Promise.race([a.feed?.chain, new Promise((r) => setTimeout(r, 2000))]);
   a.tailDone = true;
@@ -447,11 +504,16 @@ async function finalize(a) {
   const record = { ...a.runner.record(), attempt_id: a.attempt_id, session_id: session.session_id,
     detector: DETECTOR, detector_events: a.feed?.segmenter.events ?? [], audio: audioInfo,
     avatar: avatarRecord(), camera: { mode: cam.mode, policy: cam.policy, video: a.video ? a.video.record() : null } };
+  // Everything the attempt captured is now in page storage: capture can close (R57-F01).
+  a.released = true;
+  if (a.stoppedBy) await closeAfterStop(a);
   // All chunks must be acknowledged before the server can check the attempt.
   for (let i = 0; ; i++) {
     await queue.pump();
     if (!(await queue.pending()).some((c) => c.attempt_id === a.attempt_id)) break;
-    setStatus(`Waiting for the server to receive the recording (try ${i + 1})…`);
+    // A Stop's, a break's or the end's own message stays on screen (R58-F04).
+    if (!a.stoppedBy && !onBreak && !finished && stream) setStatus(`Waiting for the server to receive the recording (try ${i + 1})…`);
+    else log(`waiting for the server to receive the recording (try ${i + 1})`);
     await new Promise((r) => setTimeout(r, Math.min(10000, 1000 * (i + 1))));
   }
   let up = null;
@@ -459,7 +521,7 @@ async function finalize(a) {
     try {
       up = await api('/api/ipad/finalize', { method: 'POST', json: {
         instance: INSTANCE, trial_id: a.trial_id, attempt_id: a.attempt_id, record,
-        declared: { chunks: a.chunks, first_frame: a.firstFrame, next_frame: a.nextFrame, sample_rate: ctx.sampleRate } } });
+        declared: { chunks: a.chunks, first_frame: a.firstFrame, next_frame: a.nextFrame, sample_rate: rate } } });
     } catch (e) {
       log(`finalise failed: ${e.message}`);
       await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
@@ -470,16 +532,16 @@ async function finalize(a) {
   if (!up) {
     setStatus('The server could not check this recording. It stays on this iPad; tell the researcher.');
     report({ kind: 'finalize_failed', attempt_id: a.attempt_id });
-    if (a.stoppedBy) await closeAfterStop(a);
     return;
   }
   log(`upload: complete=${up.upload_complete} continuous=${up.recording_continuous} ${up.problems.join('; ')}`);
   // The server has checked the attempt and recorded any problem; what it
   // acknowledged can go. Refused chunks stay (R32-F08).
   try { await queue.release(session.session_id, a.attempt_id); } catch (e) { log(`release: ${e.message}`); }
+  // The Stop / break / Finished message stays, and so does any closed-capture message (R58-F04).
+  if (a.stoppedBy || finished || onBreak || !stream) return;
   readyStatus(up.upload_complete ? 'Recording saved on the server. Waiting for the researcher.'
     : 'The server found a problem with this recording; the researcher has been told.');
-  if (a.stoppedBy) await closeAfterStop(a);
 }
 
 /** A status that never says "Ready" while every start would be refused (R37-F02). */
@@ -515,38 +577,64 @@ async function closeAudio() {
 
 /** A Stop (participant or researcher) closes every capture track once the attempt is saved;
  * nothing restarts by itself (ui/ux.md 2, 7). Continuing needs the labelled tap again. */
+/** A Stop with no running trial: close capture once the last attempt is in page storage. */
+async function stopCapture(a, attemptId) {
+  while (a && !a.released && !a.done) await new Promise((r) => setTimeout(r, 200));
+  if (!stream && !cam.stream) return;
+  await closeAfterStop(a ?? { attempt_id: attemptId });
+}
+
 async function closeAfterStop(a) {
-  if (attempt !== a) return;
   await closeAudio();
   document.body.dataset.stage = '';
   showPhase();
   $('enable').disabled = onBreak;
-  report({ kind: 'capture_closed_after_stop', attempt_id: a.attempt_id });
+  reportReliably({ kind: 'capture_closed_after_stop', attempt_id: a.attempt_id });
   setStatus('Stopped. The microphone and camera are off. To continue, tap "Turn on microphone and sound" (this turns the microphone on).');
 }
 
 async function startBreak(act) {
   if (attempt && !attempt.runner.ctl.terminal) return report({ kind: 'break_start_ignored', action_id: act.id, reason: 'attempt in progress' });
   onBreak = true;
+  $('cameraBtn').disabled = true;
   setStatus('Starting the break…');
-  // The previous attempt must finish recording its tail and reach the server first.
-  while (attempt && !attempt.done) await new Promise((r) => setTimeout(r, 200));
+  // The previous attempt must finish recording its tail into page storage first; its upload
+  // continues during the break (R57-F01: capture never waits for the network).
+  while (attempt && !attempt.released && !attempt.done) await new Promise((r) => setTimeout(r, 200));
   await closeAudio();
   document.body.dataset.stage = '';
   showPhase();
-  report({ kind: 'break_shown', action_id: act.id, capture_closed: true });
+  reportReliably({ kind: 'break_shown', action_id: act.id, capture_closed: true });
   if (onBreak) {
     $('enable').disabled = true;
     setStatus('Break. The microphone is off.');
   } else {
     // End break arrived while capture was closing (R54-F01): offer the labelled re-enable now.
     $('enable').disabled = false;
+    $('cameraBtn').disabled = false;
     setStatus('The break is over. Tap "Turn on microphone and sound" to continue (this turns the microphone on).');
   }
 }
 
+/** End of the session (ui/ux.md 4 "Finished"; R57-F11): once the last attempt is in page
+ * storage, the microphone and camera close; nothing restarts on this page. */
+async function finishSession(act) {
+  if (attempt && !attempt.runner.ctl.terminal) return report({ kind: 'end_session_ignored', action_id: act.id, reason: 'attempt in progress' });
+  finished = true;
+  ready = false;
+  $('enable').disabled = true;
+  $('cameraBtn').disabled = true;
+  while (attempt && !attempt.released && !attempt.done) await new Promise((r) => setTimeout(r, 200));
+  await closeAudio();
+  document.body.dataset.stage = 'ready';
+  showPhase();
+  reportReliably({ kind: 'session_finished', action_id: act.id, capture_closed: true });
+  setStatus('Session finished. The microphone and camera are off.');
+}
+
 function endBreak(act) {
   onBreak = false;
+  $('cameraBtn').disabled = !claimed;
   showPhase();
   $('enable').disabled = false;
   setStatus('The break is over. Tap "Turn on microphone and sound" to continue (this turns the microphone on).');
@@ -561,7 +649,22 @@ function applyAction(act) {
   if (act.kind === 'start_trial') return startAttempt(act);
   if (act.kind === 'break_start') return startBreak(act);
   if (act.kind === 'break_end') return endBreak(act);
+  if (act.kind === 'end_session') return finishSession(act);
   const a = attempt;
+  if (act.kind === 'stop' && (!a || a.attempt_id !== act.attempt_id || a.runner.ctl.terminal)) {
+    // Every Stop is a Stop (R58-F01): it may meet a start that is still waiting for the last
+    // trial's tail, or an attempt that has just ended. No trial starts and capture closes.
+    ready = false;
+    if (a?.afterTail) { a.afterTail = null; }
+    if (a?.pendingStart) {
+      reportReliably({ kind: 'start_refused', action_id: a.pendingStart.id, reason: 'a Stop arrived before it began' });
+      a.pendingStart = null;
+    }
+    if (a && !a.stoppedBy) a.stoppedBy = 'stop_without_running_trial';     // its messages give way (R59-F02)
+    reportReliably({ kind: 'stop_without_running_trial', action_id: act.id, attempt_id: act.attempt_id });
+    stopCapture(a, act.attempt_id);
+    return;
+  }
   if (!a || a.attempt_id !== act.attempt_id || a.runner.ctl.terminal) {
     return report({ kind: `${act.kind}_ignored`, action_id: act.id, reason: 'no matching active attempt' });
   }
@@ -572,6 +675,7 @@ function applyAction(act) {
     // The researcher's reason (rest, withdrawal, distress, other) goes into the trial record.
     const reason = act.reason && act.reason !== 'researcher' ? `researcher_${act.reason}` : 'researcher';
     a.stoppedBy = reason;
+    ready = false;                 // no trial starts until the labelled re-enable (R57-F02)
     a.runner.stop(reason, ctx.currentTime);
     report({ kind: 'stop_applied', action_id: act.id, attempt_id: a.attempt_id, t: ctx.currentTime, reason });
   }
@@ -630,15 +734,23 @@ $('stop').onclick = () => {
   const a = attempt;
   if (!a || a.runner.ctl.terminal) return;
   a.stoppedBy = 'participant_ipad';
+  ready = false;                   // R57-F02
   a.runner.stop('participant_ipad', ctx.currentTime);
-  report({ kind: 'participant_stop', attempt_id: a.attempt_id, t: ctx.currentTime });
+  reportReliably({ kind: 'participant_stop', attempt_id: a.attempt_id, t: ctx.currentTime });
 };
 
 // --- setup -----------------------------------------------------------------------------------
 
 $('enable').onclick = async () => {
-  if (onBreak) return;
+  if (onBreak || finished) return;
+  if (cam.mode === 'record' && !cam.stream) {
+    // This session saves video: the camera first, by its own tap (R57-F10).
+    setStatus('This session saves video: turn on the camera first (カメラをオンにする).');
+    return;
+  }
   $('enable').disabled = true;
+  enablingAudio = true;
+  if (cam.mode === 'preview') $('cameraBtn').disabled = true;     // preview is a check before the session
   try {
     report({ kind: 'enable_tapped' });
     // Safari mutes Web Audio while the iPad is in Silent mode unless the page declares itself
@@ -674,9 +786,10 @@ $('enable').onclick = async () => {
     if (!view) { avatarLoading = loadAvatar(); await avatarLoading; }      // one retry (R34-F04)
     if (!view) throw new Error('the Tanuki did not load; tap again to retry, or reload this page');
     ready = true;
-    // Preview only is a framing check before the session: it ends here, never kept open.
-    if (cam.mode === 'preview') closeCamera();
-    report({ kind: 'audio_enabled', audio: audioInfo, detector: DETECTOR, profile: PROFILE,
+    // Preview only is a framing check before the session: it ends here, never kept open (below).
+    enablingAudio = false;
+    if (cam.mode === 'preview') closeCamera('preview_ends_at_session_start');
+    reportReliably({ kind: 'audio_enabled', audio: audioInfo, detector: DETECTOR, profile: PROFILE,
       avatar: { ...view.profile, morphs: view.morphs, render: view.renderInfo() } });
     readyStatus('Ready. Waiting for the researcher to start a trial.');
     document.body.dataset.stage = 'ready';
@@ -691,14 +804,17 @@ $('enable').onclick = async () => {
     try { await ctx?.close(); } catch { /* ignore */ }
     workletNode = null; stream = null; ctx = null; detector = null;
     showMic();
+    enablingAudio = false;
     setStatus(`Could not enable audio: ${e.message}`);
     report({ kind: 'enable_failed', error: String(e.message) });
     $('enable').disabled = false;
+    if (cam.mode === 'preview') $('cameraBtn').disabled = !claimed;
   }
 };
 
 $('cameraBtn').onclick = async () => {
-  if (cam.mode === 'off' || cam.stream) return;
+  if (cam.mode === 'off' || cam.stream || finished || onBreak) return;
+  if (cam.mode === 'preview' && (ready || enablingAudio)) return;
   $('cameraBtn').disabled = true;
   try {
     report({ kind: 'camera_tapped', mode: cam.mode });
@@ -708,18 +824,21 @@ $('cameraBtn').onclick = async () => {
     const t = cam.stream.getVideoTracks()[0];
     t.addEventListener('ended', () => {
       cam.stream = null; cam.fault = cam.fault ?? 'camera_ended'; showCamera();
+      report({ kind: 'camera_failed', error: 'camera_ended' });            // R57-F05
       // Saved video: show the setup card again so the camera can be turned back on between trials.
       if (cam.mode === 'record' && !(attempt && !attempt.runner.ctl.terminal)) document.body.dataset.stage = '';
     });
     $('preview').srcObject = cam.stream;
+    reportReliably({ kind: 'camera_on', mode: cam.mode, settings: t.getSettings?.() ?? null });
+    // A preview tap that completed while the session was starting is closed at once (R57-F10).
+    if (cam.mode === 'preview' && (ready || enablingAudio)) closeCamera('preview_ends_at_session_start');
     if (ready && !onBreak) document.body.dataset.stage = 'ready';
-    report({ kind: 'camera_on', mode: cam.mode, settings: t.getSettings?.() ?? null });
   } catch (e) {
     cam.stream = null;
     setStatus(`The camera could not start: ${e.message}. ${cam.mode === 'record'
       ? 'This session saves video: no trial can start without it. Ask the researcher.' : ''}`);
     report({ kind: 'camera_failed', error: String(e.message) });
-  } finally { $('cameraBtn').disabled = false; showCamera(); }
+  } finally { $('cameraBtn').disabled = !claimed || onBreak; showCamera(); }
 };
 
 /** Video pieces left by an earlier page of this session: sent and checked as recovered. */
@@ -834,6 +953,7 @@ async function boot() {
     try {
       const c = await api('/api/ipad/claim', { method: 'POST', json: { instance: INSTANCE } });
       lastAction = c.after;
+      claimed = true;
       session.on_break = c.on_break;            // as of the claim, not the earlier session read (R54-F02)
       session.break_action = c.break_action;
       break;
@@ -855,6 +975,7 @@ async function boot() {
   } else {
     setStatus(`Session ${session.session_id}. Tap the button to turn on the microphone and sound.`);
     $('enable').disabled = false;
+    $('cameraBtn').disabled = false;
   }
   pollLoop();
 }

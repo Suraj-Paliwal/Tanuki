@@ -4,6 +4,8 @@ each of the nine positions (goal.md sections 3 and 8).
     config/allocation.json
     {"schema": "tanuki-allocation-1", "version": "...", "status": "candidate" | "frozen",
      "frozen_at": null | "2027-01-10", "rationale": "...", "practice": "P00",
+     "reference_roles": "fixed" | "rotating",            # required when frozen (goal.md 8)
+     "accepted_imbalance": {"by": "...", "at": "...", "note": "..."},   # required when frozen with warnings
      "participants": {"P01": [{"story_id": "S03", "type": "reference"},
                                {"story_id": "S01", "type": "dialogue", "threshold_s": 0.5}, ... nine]}}
 
@@ -64,6 +66,9 @@ def check(table: dict) -> dict:
         errors.append("status must be candidate or frozen")
     if table.get("status") == "frozen" and not table.get("frozen_at"):
         errors.append("a frozen table records frozen_at")
+    practice = table.get("practice", "P00")
+    if not isinstance(practice, str) or not (len(practice) == 3 and practice[0] == "P" and practice[1:].isdigit()):
+        errors.append("practice must be a practice story id such as P00")
     people = table.get("participants")
     if not isinstance(people, dict) or not people:
         return {"errors": errors + ["participants missing"], "warnings": warnings, "orders": {}, "crosstabs": {}}
@@ -75,6 +80,9 @@ def check(table: dict) -> dict:
         where = f"{pid}:"
         if not isinstance(trials, list) or len(trials) != POSITIONS:
             errors.append(f"{where} needs exactly {POSITIONS} trials")
+            continue
+        if not all(isinstance(t, dict) for t in trials):
+            errors.append(f"{where} every trial must be an object")          # R57-F08: never a crash
             continue
         stories = [t.get("story_id") for t in trials]
         if len(set(stories)) != POSITIONS:
@@ -108,7 +116,19 @@ def check(table: dict) -> dict:
     if uneven:
         warnings.append(f"story x condition is uneven for {', '.join(sorted(uneven))}: residual imbalance needs "
                         "the researcher's explicit acceptance (goal.md 8)")
-    return {"errors": errors, "warnings": warnings,
+    # Whether reference stories have fixed roles or rotate (goal.md 8), as the table has it.
+    ref_count = Counter(story for (story, cond), n in by_threshold.items() if cond == "reference" for _ in range(n))
+    all_count = Counter(story for (story, _), n in by_threshold.items() for _ in range(n))
+    fixed = all(ref_count.get(st, 0) in (0, all_count[st]) for st in all_count)
+    observed = "fixed" if fixed else "rotating"
+    if table.get("status") == "frozen":
+        if table.get("reference_roles") != observed:
+            errors.append(f"a frozen table states reference_roles (the table's own is {observed!r}; goal.md 8)")
+        acc = table.get("accepted_imbalance")
+        if warnings and not (isinstance(acc, dict) and acc.get("by") and acc.get("at")):
+            errors.append("a frozen table with balance warnings records their explicit acceptance "
+                          "(accepted_imbalance: by, at, note; goal.md 8)")
+    return {"errors": errors, "warnings": warnings, "reference_roles": observed,
             "orders": {"-".join(map(str, o)): n for o, n in orders.items()},
             "crosstabs": {"story_by_condition": per_story_cond,
                           "story_by_position": _nest(by_position), "condition_by_position": _nest(by_type)}}

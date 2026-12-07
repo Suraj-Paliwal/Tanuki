@@ -1,0 +1,25 @@
+cam label before: カメラ：オフ · Camera off | status: Session X01-S1. Tap the button to turn on the microphone and sound. | url: http://127.0.0.1:8099/experiment/ipad.html
+cam label after tap: カメラ：オン（試行中のみ録画） · Camera on, records during trials | preview shown: true
+ready; preview hidden in session view: true
+probe C: stop accepted by the server
+probe C after 6 s: active = null | d1 done = null | ipad_ready false | mic_open false | camera on false | iPad mic pill on = false | iPad status: Recording saved on the server. Waiting for the researcher.
+practice: COMPLETION_CANDIDATE; audio {"upload_complete":true,"recording_continuous":true,"problems":[],"chunks":8}
+offline, 4 s after the iPad Stop: mic pill on = false | cam label: カメラ：オフ · Camera off | status: Stopped. The microphone and camera are off. To continue, tap "Turn on microphone and sound" (this turns the microphone on).
+probe B: server refused the start: /api/op/action: a trial is already active
+probe B: active = null | notes: d1: Stop pressed on the iPad / after the Stop the iPad closed its microphone and camera; tap "Turn on microphone and sound" on the iPad to continue
+d1: ABORTED; audio {"upload_complete":true,"recording_continuous":true,"problems":[],"chunks":4}; video {"complete":true,"bytes":275925,"chunks":2,"problems":[]}
+after stop: ipad_ready false | mic_open false | camera on false
+break phase: 休憩中です。ゆっくりお休みください
+r1 running: mic pill "● 録音中 · Recording", cam "● 録画中 · Recording video"
+r1: COMPLETION_CANDIDATE; audio {"upload_complete":true,"recording_continuous":true,"problems":[],"chunks":8}; video {"complete":true,"bytes":604818,"chunks":4,"problems":[]}
+end of session: finished true | mic_open false | camera on false | iPad phase: ありがとうございました | mic pill on = false
+r1 markers: {"recall_zero":19.724000000000004,"cap_at":199.724,"encouragement_audible_start":null,"completion_mark_at":24.541333333333334,"terminal":"COMPLETION_CANDIDATE","terminal_at":24.541333333333334,"no_speech":false}
+export: annotations.csv,attempts.csv,participants.csv,planned_trials.csv,reference_cuts.csv,summary.json,units.csv
+   trial_id=d1 practice=False terminal=ABORTED terminal_detail=participant_ipad outcome=UNADJUDICATED scored=False full_units= rating_burden=2 rating_interruption=n/a
+   trial_id=practice practice=True terminal=COMPLETION_CANDIDATE terminal_detail= outcome=UNADJUDICATED scored=False full_units= rating_burden= rating_interruption=
+   trial_id=r1 practice=False terminal=COMPLETION_CANDIDATE terminal_detail= outcome=COMPLETE scored=True full_units=2 rating_burden= rating_interruption=
+  d1/a003: files chunks,microphone.wav,rating.json,trial.json,video.json,video.mp4; video video/mp4;codecs=avc1 275925 B complete=true problems=
+  practice/a001: files chunks,microphone.wav,trial.json,video.json,video.mp4; video video/mp4;codecs=avc1 584283 B complete=true problems=
+  r1/a004: files chunks,microphone.wav,scores,trial.json,video.json,video.mp4; video video/mp4;codecs=avc1 604818 B complete=true problems=
+page exceptions: none
+ipad log tail: 01:55:38.737 audio {"sample_rate":48000,"base_latency":0.01,"output_latency":0.032,"output_delay_source":"outputLatency","track_settings":{"autoGainControl":false,"channelCount":2,"deviceId":"default","echoCancellation":false,"groupId":"8e9a311e8f42c5ab833934eef12de686909085aabd115606fad4de85471b5897","latency":0.01,"noiseSuppression":false,"sampleRate":44100,"sampleSize":16,"voiceIsolation":false},"user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0","audio_session_type":null} / 01:55:48.156 action 8 start_trial / 01:55:48.156 play story at 9.531 / 01:55:56.255 play instruction at 17.623 / 01:56:03.175 action 9 completion_mark / 01:56:03.175 output stopped at 24.541 / 01:56:03.175 stop_output at 24.541 / 01:56:03.175 terminal COMPLETION_CANDIDATE / 01:56:03.982 video: complete=true 604818 bytes  / 01:56:03.989 upload: complete=true continuous=true  / 01:56:04.213 action 10 end_session / 

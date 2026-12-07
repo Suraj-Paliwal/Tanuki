@@ -81,7 +81,8 @@ def screen(texts: dict, manifest: dict | None, study: Path | None) -> dict:
                 row.update(speech_s=round(end - start, 3), leading_silence_s=round(start, 3),
                            trailing_silence_s=round(dur - end, 3) if isinstance(dur, (int, float)) else None)
             elif span is not None:
-                row["flag"] = "speech span not recorded as [start, end]: render again"
+                row["flag"] = (row.get("flag", "") + "; " if row.get("flag") else "") + \
+                    "speech span not recorded as [start, end]: render again"
             row["duration_s"] = dur
             if study is not None and (study / c.get("file", "")).is_file():
                 peak, clipped = wav_peak(study / c["file"])

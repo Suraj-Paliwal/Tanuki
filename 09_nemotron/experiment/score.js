@@ -6,7 +6,7 @@
 //
 // Entries are never thrown away by changing the scorer ID or the Adjudicate box: a form
 // holding entries keeps them, and saving stores them under the name now shown (R48-F01).
-import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems } from './score_core.js';
+import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, pageInterval } from './score_core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -172,7 +172,7 @@ function render() {
   view.units.forEach((text, i) => {
     const box = el('input', { type: 'checkbox', checked: form.credited[i] });
     box.style.width = 'auto';
-    box.addEventListener('change', () => { form.credited[i] = box.checked; });
+    box.addEventListener('change', () => { form.credited[i] = box.checked; render(); });   // R56-F03
     const times = el('div', { className: 'times' });
     for (const t of form.evidence[i]) {
       times.append(el('span', { className: 't' },
@@ -197,7 +197,10 @@ function render() {
       const t = now();
       if (t === null) { $('saveMsg').textContent = 'Play the recording first.'; return; }
       form.wrong[i] = [...new Set([...form.wrong[i], t])].sort((a, b) => a - b);
-      form.credited[i] = false;          // the last version is now a wrong one (rule 4; R55-F03)
+      // The last version is now a wrong one (rule 4; R55-F03), if it is inside the scored interval.
+      const iv = pageInterval(view.markers, form.onset);
+      if (t >= iv.start && t <= iv.end) form.credited[i] = false;
+      else $('saveMsg').textContent = `${fmt(t)} is outside the scored interval: it does not change the credit.`;
       render();
     } });
     const flag = (key, label, title) => {
@@ -215,7 +218,7 @@ function render() {
         flag('uncertain', 'boundary unsure', 'this unit straddles a boundary (cutoff, sound, completion)'), ' ',
         flag('unresolved', 'unresolved', 'correct and wrong versions both given, no explicit correction: earns 0 (rule 4)')))));
   });
-  const r4 = ruleFourProblems(form);
+  const r4 = ruleFourProblems(form, pageInterval(view.markers, form.onset));
   $('rule4').textContent = r4.length ? `Check before saving: ${r4.join('; ')}.` : '';
   $('onset').textContent = form.onset === null ? 'none' : fmt(form.onset);
   $('note').value = form.note;
@@ -240,6 +243,9 @@ $('save').addEventListener('click', async () => {
   const scorer = $('scorer').value.trim();
   if (!scorer) { $('saveMsg').textContent = 'Enter your scorer ID first.'; return; }
   const sheet = buildSheet(form, { scorer, adjudicate: $('adjudicate').checked, storyId: view.story_id, timeBasis: view.time_basis });
+  const r4 = ruleFourProblems(form, pageInterval(view.markers, form.onset));
+  // Every sheet, the scorers' too, is checked before it is saved (R56-F03).
+  if (r4.length && !confirm(`Rule 4: ${r4.join('; ')}. Save anyway?`)) { $('saveMsg').textContent = 'Not saved.'; return; }
   const rep = replacing({ name, loadedFrom, versions: view.sheet_versions });
   if (rep.ask) {
     const old = view.sheets[name];

@@ -555,11 +555,19 @@ experimental protocol.
 **Decision (researcher, 2026-12-06).** Build the end-to-end system that `ui/ux.md` and `STORY_COMPLETION_AND_EVALUATION_DRAFT.md` describe. Three choices were asked and answered:
 
 1. **Camera: full.** Three modes: off, preview only (never sent or stored), and saved video. Saved video needs its own confirmation of video consent in the session setup. It never replaces the microphone recording used for timing and scoring.
-2. **Recording periods: trials and practice.** The ratings are typed by the researcher, so the microphone is off between trials. There is no continuous session recorder.
+2. **Recording periods: trials and practice.** Audio, and video in saved-video mode, is kept and uploaded only during trial and practice attempts. The ratings are typed by the researcher, and nothing is kept between trials.
+   - **Between trials** the microphone stream (and the camera, in saved-video mode) stays **open but unrecorded**, as before, and the iPad label says so.
+   - **It is closed** at a break, after any Stop, and at the end of the session (End session).
+   - There is no continuous session recorder.
+   - *Corrected 2026-12-06 (R57-F11): the first wording said the microphone is "off" between trials, which the system never did.*
 3. **Draft materials: load them, marked.** P00 and S07–S09 (texts, units, examples) and the candidate rating wording go into `texts.json` and `config/ratings.json`, labelled as drafts with no native-speaker review. This makes it possible to render clips and run the whole flow.
 
+**Added 2026-12-07 (researcher).**
+- **Video retention:** saved videos are kept for **5 years on the local PC**, in the research-data root. The 5 years count from the day the video was saved on the server, when its `video.json` is written with its keep-until date. `tools/retention_report.py` lists the videos that are past that date; nothing is deleted automatically.
+- **Voices:** every installed voice whose clips pass the lip-sync track check stays available as a session option, each at its rate-matched speed (`tools/render_voice_sets.py`, `stimuli/voices/`). That is 18 of the 19; fumifumi fails the check (`validation/mouth_live.md`). The Setup form chooses one per session, and it is fixed for the session.
+
 **Not decided by this.**
-- **Video protocol and consent:** saved video is outside `goal.md`'s data inventory. Its purpose, consent, access, retention, and the policy when video fails are research decisions, and the code gets none of these. Until they are approved, saved video is for development only.
+- **Video protocol and consent:** saved video is outside `goal.md`'s data inventory. Its purpose, consent wording and access are research decisions still open; retention is now set (above). The policy when video fails is chosen per session in Setup. Until the rest is approved, saved video is for development only.
 - **Approval of the drafts:** the drafts are not approved materials; native-speaker review and the pilot remain.
 - **Other draft rules:** the draft's scoring rules (prefix credit, set accounting, both-trials missingness, the double-scored subset) are implemented as proposals and recorded in every export.
 

@@ -498,9 +498,6 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(st, 409)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class SetupAndVideoTest(unittest.TestCase):
     """Session setup and saved video (ui/ux.md 3, 5; decisions.md D13). Uses ServerTest's
@@ -534,6 +531,13 @@ class SetupAndVideoTest(unittest.TestCase):
         cap = self.session("A7")
         self.assertEqual(self.req("GET", "/api/ipad/session", cap=cap)[1]["camera"], {"mode": "off"})
 
+    def test_video_finalize_is_refused_when_the_session_saves_no_video(self):
+        cap = self.session("V9")
+        self.claim(cap)
+        st, _ = self.req("POST", "/api/ipad/video_finalize", {"instance": "pA", "trial_id": "t1", "attempt_id": "a001",
+                                                              "declared": {}}, cap=cap)
+        self.assertEqual(st, 403)
+
     def test_a_study_session_needs_the_consent_confirmation(self):
         with self.assertRaises(es.StoreError):
             es.validate_setup({"camera": {"mode": "off"}}, dev=False)
@@ -552,12 +556,15 @@ class SetupAndVideoTest(unittest.TestCase):
         st, out = self.make("V1", self.VIDEO_SETUP)
         cap = out["ipad_capability"]
         self.claim(cap)
+        self.assertEqual(self.put_video(cap, "a001", 0)[0], 404, "no attempt a001 started yet (R57-F15)")
+        self.assertEqual(self.req("POST", "/api/op/action", {"session_id": "V1", "kind": "start_trial", "trial_id": "t1"},
+                                  op="OP")[1]["attempt_id"], "a001")
         self.assertEqual(self.put_video(cap, "a001", 0, mime="application/octet-stream")[0], 415)
         self.assertEqual(self.put_video(cap, "a001", 0, mime="video/mp4;codecs=avc1", body=b"AA")[0], 200)
         self.assertEqual(self.put_video(cap, "a001", 0, mime="video/mp4;codecs=avc1", body=b"AA")[0], 200, "identical resend")
         self.assertEqual(self.put_video(cap, "a001", 0, mime="video/mp4;codecs=avc1", body=b"BB")[0], 409)
         self.assertEqual(self.put_video(cap, "a001", 2, mime="video/mp4;codecs=avc1", body=b"CC", t="14.5")[0], 200)
-        self.assertEqual(self.put_video(cap, "../x", 3)[0], 400)
+        self.assertEqual(self.put_video(cap, "../x", 3)[0], 404)
         st, v = self.req("POST", "/api/ipad/video_finalize", {"instance": "pA", "trial_id": "t1", "attempt_id": "a001",
                                                                "declared": {"chunks": 3, "clock_start": 11.0}}, cap=cap)
         self.assertEqual(st, 200, v)
@@ -566,8 +573,208 @@ class SetupAndVideoTest(unittest.TestCase):
         self.assertEqual((d / "video.mp4").read_bytes(), b"AACC", "what arrived, in order; the gap is recorded, not filled")
         self.assertEqual([c["t_clock"] for c in v["chunk_clock"]], [12.5, 14.5])
         self.assertIn("not measured", v["alignment"])
+        self.assertEqual(v["retention"]["years"], 5, "kept 5 years on the local PC (D13, 2026-12-07)")
+        import datetime as dt
+        import retention_report
+        until = dt.date.fromisoformat(v["retention"]["keep_until"])
+        self.assertEqual([r["due"] for r in retention_report.report(self.tmp / "data", until)], [False], "not on the day itself")
+        rows = retention_report.report(self.tmp / "data", until + dt.timedelta(days=1))
+        self.assertEqual([r["due"] for r in rows], [True])
+        bad = self.tmp / "data" / "V1" / "trials" / "t1" / "a009"
+        bad.mkdir(parents=True)
+        (bad / "video.json").write_text('{"retention": {"keep_until": "soon"}}', encoding="utf-8")
+        self.assertIn("unreadable", next(r["note"] for r in retention_report.report(self.tmp / "data", until) if "a009" in r["path"]),
+                      "one bad record never stops the report (R59-F06)")
+        self.assertEqual(retention_report.report(self.tmp / "data", dt.date.today())[0]["due"], False)
+        self.assertTrue((self.tmp / "data" / "V1" / "trials" / "t1" / "a001" / "video.mp4").exists(), "nothing deleted")
         self.assertFalse((d / "video").exists(), "pieces removed once joined")
         self.assertEqual(self.put_video(cap, "a001", 4, mime="video/mp4")[0], 409, "finalised")
         self.assertEqual(self.req("POST", "/api/ipad/video_finalize", {"instance": "pB", "trial_id": "t1",
                                                                        "attempt_id": "a001", "declared": {}}, cap=cap)[0], 409,
                          "only the controlling page")
+
+
+class WorkspaceTest(unittest.TestCase):
+    """Operator notes, export, separate camera state (ui/ux.md 5)."""
+    setUp, tearDown = ServerTest.setUp, ServerTest.tearDown
+    req, session, claim = ServerTest.req, ServerTest.session, ServerTest.claim
+
+    def test_notes_are_timestamped_operator_only_and_logged(self):
+        cap = self.session("N1")
+        self.assertEqual(self.req("POST", "/api/op/note", {"session_id": "N1", "text": "participant coughed"}, cap=cap)[0], 403)
+        self.assertEqual(self.req("POST", "/api/op/note", {"session_id": "N1", "text": ""}, op="OP")[0], 400)
+        self.assertEqual(self.req("POST", "/api/op/note", {"session_id": "N1", "text": "participant coughed"}, op="OP")[0], 200)
+        st = self.req("GET", "/api/op/state?session_id=N1", op="OP")[1]
+        self.assertEqual(st["operator_notes"][0]["text"], "participant coughed")
+        self.assertRegex(st["operator_notes"][0]["t"], r"^\d{4}-\d\d-\d\dT")
+        events = [json.loads(l) for l in (self.tmp / "data" / "N1" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertIn("operator_note", [e["kind"] for e in events])
+
+    def test_camera_state_follows_the_ipad_and_a_stop_closes_capture(self):
+        cap = self.session("K1")
+        self.claim(cap)
+        ev = lambda e: self.req("POST", "/api/ipad/event", {"instance": "pA", "event": e}, cap=cap)   # noqa: E731
+        ev({"kind": "camera_on", "mode": "preview"})
+        self.assertTrue(self.req("GET", "/api/op/state?session_id=K1", op="OP")[1]["camera"]["on"])
+        ev({"kind": "capture_closed_after_stop", "attempt_id": "a001"})
+        st = self.req("GET", "/api/op/state?session_id=K1", op="OP")[1]
+        self.assertFalse(st["camera"]["on"])
+        self.assertFalse(st["ipad_ready"], "the next trial needs the labelled re-enable")
+        ev({"kind": "camera_failed", "error": "NotAllowedError"})
+        self.assertEqual(self.req("GET", "/api/op/state?session_id=K1", op="OP")[1]["camera"]["fault"], "NotAllowedError")
+
+    def test_export_writes_summary_tables_outside_the_repo_and_is_operator_only(self):
+        self.session("E1")
+        self.assertEqual(self.req("POST", "/api/op/export", {})[0], 403)
+        st, r = self.req("POST", "/api/op/export", {}, op="OP")
+        self.assertEqual(st, 200, r)
+        self.assertTrue(Path(r["folder"]).is_relative_to(self.tmp / "data"))
+        self.assertIn("summary.json", r["files"])
+        self.assertFalse(any(f.endswith((".wav", ".mp4", ".webm")) for f in r["files"]), "no media")
+        info = self.req("GET", "/api/op/sessions", op="OP")[1]
+        self.assertIn("status", info["ratings"])
+        self.assertIn("allocation", info)
+
+
+class VoiceSetTest(unittest.TestCase):
+    """Every rendered voice set is a session option; the session fixes one (2026-12-07)."""
+    req = ServerTest.req
+
+    def setUp(self):
+        ServerTest.setUp(self)
+        self.sets = self.tmp / "voices"
+        for key in ("aivisspeech-1", "nemo-2"):
+            (self.sets / key).mkdir(parents=True)
+            make_dev_stimuli.build(self.sets / key)
+        man = json.loads((self.sets / "nemo-2" / "manifest.json").read_text(encoding="utf-8"))
+        man["voice"] = {"voice": "女声3", "style": "ノーマル", "speed": 1.1, "engine_label": "VOICEVOX Nemo"}
+        # This set's clips differ from every other set's, so a clip served from the wrong folder
+        # is caught (R59-F05).
+        import hashlib
+        for c in man["clips"].values():
+            f = self.sets / "nemo-2" / c["file"]
+            data = f.read_bytes() + b"nemo-2"
+            f.write_bytes(data)
+            c["sha256"] = hashlib.sha256(data).hexdigest()
+        (self.sets / "nemo-2" / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
+        cfg = self.httpd.RequestHandlerClass.cfg
+        cfg["voice_sets_dir"] = self.sets
+
+    tearDown = ServerTest.tearDown
+
+    def test_sets_are_listed_chosen_per_session_and_served_from_their_own_folder(self):
+        info = self.req("GET", "/api/op/sessions", op="OP")[1]
+        rows = {v["key"]: v for v in info["voice_sets"]}
+        self.assertEqual(set(rows), {"aivisspeech-1", "nemo-2"})
+        self.assertEqual((rows["nemo-2"]["voice"], rows["nemo-2"]["speed"]), ("女声3", 1.1))
+        st, out = self.req("POST", "/api/op/session", {"session_id": "VS1", "plan": PLAN, "voice_set": "nemo-2"}, op="OP")
+        self.assertEqual(st, 200, out)
+        rec = json.loads((self.tmp / "data" / "VS1" / "session.json").read_text(encoding="utf-8"))
+        self.assertEqual((rec["stimuli_set"], rec["stimuli"]["voice"]["voice"]), ("nemo-2", "女声3"))
+        cap = out["ipad_capability"]
+        clip = next(iter(rec["stimuli"]["clips"].values()))["file"]
+        st, body = self.req("GET", f"/stimuli/{clip}", cap=cap)
+        self.assertEqual(st, 200)
+        self.assertEqual(body, (self.sets / "nemo-2" / clip).read_bytes())
+        self.assertNotEqual(body, (self.sets / "aivisspeech-1" / clip).read_bytes(), "the sets differ")
+        # A session with the default clips gets the default bytes, never another set's.
+        st, out2 = self.req("POST", "/api/op/session", {"session_id": "VS0", "plan": PLAN}, op="OP")
+        st, body0 = self.req("GET", f"/stimuli/{clip}", cap=out2["ipad_capability"])
+        self.assertEqual((st, body0 == body), (200, False))
+        self.assertEqual(self.req("POST", "/api/op/session", {"session_id": "VS2", "plan": PLAN, "voice_set": "nope"},
+                                  op="OP")[0], 409)
+        # A changed file in the chosen set blocks a new session with it.
+        (self.sets / "aivisspeech-1" / clip).write_bytes(b"RIFF changed")
+        st, out = self.req("POST", "/api/op/session", {"session_id": "VS3", "plan": PLAN, "voice_set": "aivisspeech-1"}, op="OP")
+        self.assertEqual(st, 409)
+        self.assertIn("does not match", out["error"])
+
+
+class StopAndEndTest(unittest.TestCase):
+    """R57-F02, F11: a Stop makes the iPad not ready at once; the end of the session."""
+    setUp, tearDown = ServerTest.setUp, ServerTest.tearDown
+    req, session, claim = ServerTest.req, ServerTest.session, ServerTest.claim
+
+    def act(self, kind, **kw):
+        return self.req("POST", "/api/op/action", {"session_id": "Z1", "kind": kind, **kw}, op="OP")
+
+    def test_a_start_right_after_a_stop_is_refused_until_audio_is_enabled_again(self):
+        cap = self.session("Z1")
+        self.claim(cap)
+        self.assertEqual(self.act("start_trial", trial_id="t1")[0], 200)
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "trial_started", "action_id": 1}}, cap=cap)
+        self.assertEqual(self.act("stop", reason="withdrawal")[0], 200)
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "trial_terminal", "attempt_id": "a001",
+                                                                        "reason": "ABORTED"}}, cap=cap)
+        st, out = self.act("start_trial", trial_id="r1")
+        self.assertEqual(st, 409, "no start before the labelled re-enable")
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "audio_enabled"}}, cap=cap)
+        self.assertEqual(self.act("start_trial", trial_id="r1")[0], 200)
+
+    def test_a_participant_stop_report_makes_the_ipad_not_ready(self):
+        cap = self.session("Z1")
+        self.claim(cap)
+        self.act("start_trial", trial_id="t1")
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "participant_stop", "attempt_id": "a001"}}, cap=cap)
+        self.assertFalse(self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]["ipad_ready"])
+
+    def test_state_reports_apply_in_the_ipads_order_r58_f02(self):
+        cap = self.session("Z1")
+        self.claim(cap, enable=False)
+        ev = lambda e: self.req("POST", "/api/ipad/event", {"instance": "pA", "event": e}, cap=cap)   # noqa: E731
+        ev({"kind": "audio_enabled", "seq": 7})
+        ev({"kind": "capture_closed_after_stop", "attempt_id": "a001", "seq": 5})      # older, retried late
+        st = self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]
+        self.assertEqual((st["mic_open"], st["ipad_ready"]), (True, True), "a late report never undoes a newer one")
+        ev({"kind": "camera_on", "seq": 9})
+        ev({"kind": "camera_off", "seq": 8})
+        self.assertTrue(self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]["camera"]["on"])
+
+    def test_video_recording_follows_the_ipad_at_trial_start_r58_f03(self):
+        cap = self.session("Z1")
+        self.claim(cap)
+        self.act("start_trial", trial_id="t1")
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "trial_started", "action_id": 1,
+                                                                        "video_recording": False}}, cap=cap)
+        self.assertFalse(self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]["camera"]["recording"])
+
+    def test_a_stop_that_met_an_unstarted_trial_clears_it_r59_f01(self):
+        cap = self.session("Z1")
+        self.claim(cap)
+        self.act("start_trial", trial_id="t1")                    # never begun on the iPad
+        self.act("stop", reason="withdrawal")
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "stop_without_running_trial",
+                                                                        "action_id": 2, "attempt_id": "a001"}}, cap=cap)
+        st = self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]
+        self.assertIsNone(st["active"], "not run, even if the start_refused report was lost")
+        self.assertNotIn("t1", st["done"])
+
+    def test_a_late_participant_stop_report_never_undoes_a_newer_re_enable_r59_f03(self):
+        cap = self.session("Z1")
+        self.claim(cap, enable=False)
+        ev = lambda e: self.req("POST", "/api/ipad/event", {"instance": "pA", "event": e}, cap=cap)   # noqa: E731
+        ev({"kind": "audio_enabled", "seq": 9})
+        ev({"kind": "participant_stop", "attempt_id": "a001", "seq": 4})
+        self.assertTrue(self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]["ipad_ready"])
+
+    def test_ending_the_session_closes_it(self):
+        cap = self.session("Z1")
+        self.claim(cap)
+        self.assertEqual(self.act("end_session")[0], 200)
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "session_finished", "capture_closed": True}}, cap=cap)
+        st = self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]
+        self.assertEqual((st["finished"], st["mic_open"], st["ipad_ready"]), (True, False, False))
+        self.req("POST", "/api/ipad/event", {"instance": "pA", "event": {"kind": "audio_enabled"}}, cap=cap)
+        self.assertEqual(self.act("start_trial", trial_id="t1")[0], 409, "nothing runs after the end")
+        self.assertEqual(self.act("break_start")[0], 409)
+
+    def test_two_exports_in_one_second_both_succeed(self):
+        self.session("Z1")
+        a = self.req("POST", "/api/op/export", {}, op="OP")
+        b = self.req("POST", "/api/op/export", {}, op="OP")
+        self.assertEqual((a[0], b[0]), (200, 200))
+        self.assertNotEqual(a[1]["folder"], b[1]["folder"])
+
+
+if __name__ == "__main__":
+    unittest.main()

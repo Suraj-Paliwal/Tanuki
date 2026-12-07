@@ -250,6 +250,7 @@ class AttemptScore:
     between_cutoff_and_sound: int | None = None  # first correct between the cutoff and the audible onset
     repetitions: int | None = None         # extra correct statements of counted units (exploratory)
     corrections: int | None = None         # changes between correct and wrong versions (exploratory)
+    practice: bool = False                 # the session plan marks this trial as the unscored practice
     rating: dict | None = None             # the two five-point ratings (ratings.py), as recorded
     terminal_detail: str | None = None     # stop reason or fault kind (R53-F06)
 
@@ -381,6 +382,10 @@ def score_attempt(session_id: str, trial: dict, sheets: dict[str, dict], upload:
     # Rule 4 consistency between the statements marked and the final credit (R55-F03).
     for u in adj["units"]:
         seq = _statements(u, start, end)
+        if u.get("unresolved") and not (any(ok for _, ok in seq) and any(not ok for _, ok in seq)):
+            a.review(f"unit {u['unit']}: unresolved, but the correct and the wrong version are not both inside the "
+                     "scored interval (R56-F02)")
+            return a
         if not seq or not u.get("wrong"):
             continue
         last_ok = seq[-1][1]
@@ -633,7 +638,9 @@ def load_attempts(root: Path, inputs: list | None = None, rules: dict = RULES):
                 except (ScoringError, OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
                     problems.append(f"{where}/scores/{sfile.name}: {e if isinstance(e, ScoringError) else 'cannot be read (' + e.__class__.__name__ + ', save it as UTF-8 JSON)'}")
             a = score_attempt(sid, trial, sheets, rec.get("upload"), rules)
-            if a.type == "reference":
+            practice = any(t.get("trial_id") == a.trial_id and t.get("practice") for t in session.get("plan", []))
+            a.practice = practice
+            if a.type == "reference" and not practice:            # the practice is unscored (goal.md 3)
                 # Offline cuts at every threshold (M5-002): up to the scored interval's end when scored;
                 # otherwise up to the cap, stop or fault, or the researcher's completion mark, which
                 # ended the trial live, so a cut is never placed after the recall ended (R47-F01).
