@@ -63,6 +63,7 @@ UNITS = 7
 OUTCOMES = ("COMPLETE", "TIMEOUT", "ABORTED", "FAULT", "UNSCORABLE")
 SCORED_OUTCOMES = ("COMPLETE", "TIMEOUT")       # a recall that ran to its end (completion or cap)
 PROTOCOL = "question-v1"                        # sessions without this field ran the free-recall design
+ANSWER_CAP_ROUTE = "answer_cap"                 # questions.js ANSWER_CAP
 THRESHOLDS = (1.0, 1.5, 2.0)                    # 研究計画書 6-1 (2026-12-08): the current study
 LEGACY_THRESHOLDS = (0.5, 1.0, 2.0)             # sessions made before the question-based study
 BASELINE = 1.0
@@ -132,7 +133,16 @@ FIXED_RULES = {
                      "qualifying pause, from its own start); the story's prefix credit uses the statements inside the "
                      "cut answers together",
     "protocols": "question-v1 sessions and earlier sessions are analysed with their own thresholds and reported "
-                 "apart; never pooled",
+                 "apart; never pooled. A participant with any other protocol value, or with mixed values, is listed "
+                 "and left out of every group",
+    "question_no_speech": "question-v1 (proposal, R62-F02): a story whose every answer ended at its time limit with no "
+                          "speech detected is the 'timeout with no speech' the no_speech_timeout setting governs "
+                          "(excluded by default, never a silent 0). An answer ended by End answer or the mark before "
+                          "any speech is the participant's 'nothing to add' and is scored as given. A unit credited "
+                          "in an answer where the detector heard no speech needs review",
+    "answer_rows": "question-v1: every attempt has one row per question (answers.csv) whatever its scoring state: "
+                   "status, not-reached reason, live end and route, time limit, and the window used for scoring; "
+                   "the unit measures are blank unless the story is scored",
 }
 
 
@@ -356,6 +366,16 @@ def score_attempt(session_id: str, trial: dict, sheets: dict[str, dict], upload:
         controller_devs.append("recovered_after_reload")
     a.scorers = sorted(k for k in sheets if k != "adjudicated")
     adj = sheets.get("adjudicated")
+    if a.protocol == PROTOCOL:
+        # Every question story reports its questions, scored or not (R62-F01). These rows use the
+        # live answers only: an annotated onset shapes a window once the sheet is validated (R63-F01).
+        live = answer_windows(trial)
+        if not live and trial.get("recovered_after_reload"):
+            # The page reloaded: the question record was lost with it (R63-F02).
+            live = [{"index": k, "status": "unknown: recovered after a reload"} for k in (1, 2, 3)]
+        a.answers = answer_rows(live)
+        # FIXED_RULES["question_no_speech"], from the live record, whatever the scoring state (R63-F05).
+        a.no_speech = _silent_to_every_limit(live)
     if adj is None:
         a.problems.append("not adjudicated")
         a.deviations = controller_devs
@@ -525,7 +545,9 @@ def answer_windows(trial: dict, onsets: dict | None = None) -> list[dict]:
         if not isinstance(q, dict):
             continue
         row = {"index": q.get("index"), "question_id": q.get("question_id"), "status": q.get("status"),
+               "not_reached_reason": q.get("not_reached_reason"),
                "route": q.get("end_route"), "no_speech": q.get("no_speech"), "cap_s": q.get("cap_s"),
+               "cap_reason": q.get("cap_reason"),
                "ended_at": q.get("ended_at") if _finite(q.get("ended_at")) else None,
                "start": None, "end": None, "end_reason": None}
         zero = q.get("answer_zero")
@@ -543,6 +565,21 @@ def answer_windows(trial: dict, onsets: dict | None = None) -> list[dict]:
                 row.update(start=float(zero), end=float(end), end_reason=reason)
         out.append(row)
     return out
+
+
+ANSWER_ROW_KEYS = ("index", "question_id", "status", "not_reached_reason", "route", "ended_at", "cap_s", "cap_reason",
+                   "no_speech", "start", "end", "end_reason", "prompt_audible", "cutoff", "units_first", "before_prompt",
+                   "after_prompt")
+
+
+def _silent_to_every_limit(wins: list[dict]) -> bool:
+    asked = [w for w in wins if w.get("start") is not None]
+    return len(asked) == 3 and all(w.get("no_speech") is True and w.get("route") == ANSWER_CAP_ROUTE for w in asked)
+
+
+def answer_rows(wins: list[dict]) -> list[dict]:
+    """FIXED_RULES["answer_rows"]: one row per question; measures blank until scored."""
+    return [{k: w.get(k) for k in ANSWER_ROW_KEYS} for w in wins]
 
 
 def _in_windows(t: float, windows) -> bool:
@@ -603,6 +640,16 @@ def _score_questions(a: "AttemptScore", trial: dict, adj: dict, upload: dict | N
             return a
     a.windows = [(w["start"], w["end"], w["end_reason"]) for w in wins]
     a.interval = (wins[0]["start"], wins[-1]["end"], "three answers")
+    # FIXED_RULES["question_no_speech"] (R62-F02): unit statements inside an answer where the
+    # detector heard no speech need review, whichever statement it is (R63-F03), checked before
+    # anything is counted (R63-F04).
+    silent = [w for w in wins if w["no_speech"] is True]
+    for u in adj["units"]:
+        hit = next(((t, w) for t in u["evidence"] + u.get("wrong", []) for w in silent if w["start"] <= t <= w["end"]), None)
+        if hit:
+            a.review(f"unit {u['unit']}: a version marked at {hit[0]:.3f} in Q{hit[1]['index']}, where the detector "
+                     "heard no speech: check the recording and the sheet")
+            return a
     if upload is None:
         a.review("no upload record: the times entered cannot be checked against the recording")
         return a
@@ -669,6 +716,8 @@ def _score_questions(a: "AttemptScore", trial: dict, adj: dict, upload: dict | N
                               "wrong": ";".join(f"{t:.3f}" for t in u["wrong"]), "unscorable": u["unscorable"],
                               "boundary_uncertain": u["boundary_uncertain"], "unresolved": u.get("unresolved", False),
                               "statements": seq})
+    if a.no_speech:
+        a.problems.append("every answer reached its time limit with no speech: analysed under the no_speech_timeout rule")
     a.full_units, a.initial_units = full, initial
     a.after_response_units = after if prompts else None
     a.repetitions, a.corrections = reps, corr
@@ -678,9 +727,12 @@ def _score_questions(a: "AttemptScore", trial: dict, adj: dict, upload: dict | N
         cut_windows = [(w["start"], w["cutoff"] if w["cutoff"] is not None else w["end"]) for w in wins]
         acc = set_accounting_windows(a.unit_detail, cut_windows)
         a.prefix_units, a.retained_after_cutoff, a.lost_after_cutoff = acc["prefix"], acc["retained"], acc["lost"]
-    a.answers = [{k: w[k] for k in ("index", "question_id", "status", "route", "no_speech", "start", "end", "end_reason",
-                                    "prompt_audible", "cutoff", "units_first", "before_prompt", "after_prompt")}
-                 for w in wins]
+    rows = answer_rows(wins)
+    if a.unscorable_units:
+        # Not scored (an unscorable unit makes the story incomplete): no unit measures (R63-F01).
+        for r in rows:
+            r.update(units_first=None, before_prompt=None, after_prompt=None)
+    a.answers = rows
     return a
 
 
@@ -762,7 +814,7 @@ def _trial_status(tried: list[AttemptScore], rules: dict) -> tuple[str, AttemptS
     replacement = len(tried) > 1          # another attempt of this story exists, whatever its record says
     if replacement and rules["replacements"]["value"] == "exclude":
         return "EXCLUDED_REPLACEMENT", a, True
-    if a.no_speech and a.outcome == "TIMEOUT" and rules["no_speech_timeout"]["value"] == "exclude":
+    if a.no_speech and (a.outcome == "TIMEOUT" or a.protocol == PROTOCOL) and rules["no_speech_timeout"]["value"] == "exclude":
         return "TIMEOUT_NO_SPEECH", a, replacement
     if a.deviations and rules["deviations"]["value"] == "exclude":
         return "EXCLUDED_DEVIATION", a, replacement
@@ -826,6 +878,9 @@ def participant_results(attempts: list[AttemptScore], plan: dict[str, list[dict]
             "group_legacy": {"study": group([p for p in legacy if p["kind"] == "study"], LEGACY_THRESHOLDS),
                              "non_study": group([p for p in legacy if p["kind"] != "study"], LEGACY_THRESHOLDS)},
             "mixed_protocol_participants": sorted(k for k, p in people.items() if p["protocol"] == "mixed"),
+            # Any other protocol value is listed, never silently dropped (R62-F04).
+            "unknown_protocol_participants": sorted(k for k, p in people.items()
+                                                    if p["protocol"] not in (PROTOCOL, None, "mixed")),
             "rules": {k: v["value"] for k, v in rules.items()}, "fixed_rules": FIXED_RULES,
             "rules_digest": rules_digest(rules)}
 
@@ -878,6 +933,8 @@ def load_attempts(root: Path, inputs: list | None = None, rules: dict = RULES):
             trial = dict(rec.get("trial", rec))
             trial.setdefault("trial_id", tfile.parent.parent.name)       # a recovered record carries none (R46-F04)
             trial.setdefault("attempt_id", tfile.parent.name)
+            if session.get("protocol"):
+                trial.setdefault("protocol", session["protocol"])       # a recovered record carries none (R63-F02)
             sheets = {}
             sdir_scores = tfile.parent / "scores"
             for sfile in sorted(sdir_scores.glob("*.json")) if sdir_scores.is_dir() else []:

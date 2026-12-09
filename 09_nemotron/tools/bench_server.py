@@ -263,6 +263,10 @@ class TLSThreadingHTTPServer(ThreadingHTTPServer):
     client (R15-F02)."""
     tls: ssl.SSLContext | None = None
     handshake_timeout: float = READ_TIMEOUT_S
+    # socketserver's default listen backlog is 5. A page that loads its clips, polls, sends
+    # heartbeats and uploads at once can exceed it while the machine is busy; a refused
+    # heartbeat ends a trial as a lost connection (seen in headless runs, 2026-12-09).
+    request_queue_size = 64
 
     def finish_request(self, request, client_address):
         if self.tls is not None:

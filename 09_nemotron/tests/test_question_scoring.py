@@ -234,5 +234,100 @@ class QuestionDataRootTest(unittest.TestCase):
         self.assertEqual(len(doc["trials"]), 2, "question-v1: two main stories, not one per threshold plus a reference")
 
 
+class R62Test(unittest.TestCase):
+    """QSCORE-001 R62: rows for every question story, no speech, per-answer cut reasons,
+    unknown protocols, and parity of the offline per-answer cut with the live controller."""
+
+    def setUp(self):
+        self.root = Root()
+
+    def tearDown(self):
+        shutil.rmtree(self.root.dir, ignore_errors=True)
+
+    def session(self, sid, plan, participant, protocol="question-v1"):
+        self.root.session(sid, plan, participant)
+        f = self.root.dir / sid / "session.json"
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        rec["protocol"] = protocol
+        f.write_text(json.dumps(rec), encoding="utf-8")
+
+    def test_f01_every_question_story_has_its_rows_scored_or_not(self):
+        stopped = qtrial("d1", terminal="ABORTED")
+        q3 = stopped["trial"]["questions"][2]
+        q3.update(status="not_reached", answer_zero=None, ended_at=None, end_route=None, not_reached_reason="stopped")
+        stopped["trial"]["questions"][1]["end_route"] = "stopped"
+        stopped["trial"]["questions"][1]["status"] = "interrupted"
+        plan = [{"trial_id": "d1", "story_id": "S01", "type": "dialogue", "threshold_s": 1.0},
+                {"trial_id": "d2", "story_id": "S02", "type": "dialogue", "threshold_s": 1.0},
+                {"trial_id": "d3", "story_id": "S03", "type": "dialogue", "threshold_s": 1.0}]
+        self.session("Q1-S1", plan, "Q1")
+        self.root.attempt("Q1-S1", stopped, {"adjudicated": qsheet({1: [12.0]}, outcome="ABORTED")})
+        self.root.attempt("Q1-S1", qtrial("d2", "S02"), {})                                   # not adjudicated
+        self.root.attempt("Q1-S1", qtrial("d3", "S03"), {"adjudicated": qsheet({1: [12.0]}, onsets={"2": 50.0})})
+        out = export_results.export(self.root.dir, self.root.dir / "out")
+        rows = read_csv(out / "answers.csv")
+        by = {(r["trial_id"], r["question"]): r for r in rows}
+        self.assertEqual(len(rows), 9, "three rows for every story, scored or not")
+        self.assertEqual((by["d1", "3"]["status"], by["d1", "3"]["not_reached_reason"], by["d1", "3"]["units_first"]),
+                         ("not_reached", "stopped", ""))
+        self.assertEqual((by["d1", "2"]["route"], by["d1", "2"]["outcome"], by["d1", "2"]["scored"]), ("stopped", "ABORTED", "False"))
+        self.assertEqual((by["d2", "1"]["outcome"], by["d2", "1"]["start"], by["d2", "1"]["route"]),
+                         ("UNADJUDICATED", "10.0", "participant_button"))
+        # A spoken onset ends Q2 at 50 for scoring; the tap time stays in ended_at.
+        self.assertEqual((by["d3", "2"]["end"], by["d3", "2"]["ended_at"], by["d3", "2"]["end_reason"]),
+                         ("50.0", "70.0", "spoken_completion"))
+
+    def test_f02_a_story_silent_to_every_time_limit_is_not_a_zero(self):
+        rec = qtrial()
+        for q in rec["trial"]["questions"]:
+            q.update(no_speech=True, end_route="answer_cap")
+        a = score(rec, qsheet({}))
+        self.assertTrue(a.no_speech)
+        self.assertTrue(a.scored)
+        status, _, _ = scoring._trial_status([a], scoring.RULES)
+        self.assertEqual(status, "TIMEOUT_NO_SPEECH", "excluded by default, never a silent 0")
+        zero = json.loads(json.dumps(scoring.RULES))
+        zero["no_speech_timeout"]["value"] = "zero"
+        self.assertEqual(scoring._trial_status([a], zero)[0], "SCORED")
+        # Nothing to add, by the button: scored as given.
+        rec2 = qtrial()
+        for q in rec2["trial"]["questions"]:
+            q["no_speech"] = True
+        self.assertFalse(score(rec2, qsheet({})).no_speech)
+        # A unit credited where the detector heard nothing needs review.
+        rec3 = qtrial()
+        rec3["trial"]["questions"][1]["no_speech"] = True
+        self.assertTrue(score(rec3, qsheet({2: [45.0]})).needs_review)
+
+    def test_f03_a_silent_answer_reads_no_speech_whatever_follows(self):
+        import analyse_reference
+        rec = qtrial("r1", "S07", "reference", events=[on(41.0), off(43.0)])
+        for th in scoring.THRESHOLDS:
+            c = analyse_reference.cut(rec["trial"], th, 30.0, zero=10.0)
+            self.assertEqual((c["cut"], c["reason"]), (None, "no speech after recall start"), th)
+            self.assertEqual(analyse_reference.cut(rec["trial"], th, 70.0, zero=40.0)["cut"], 43.0 + th)
+
+    def test_f04_an_unknown_protocol_is_listed_not_dropped(self):
+        plan = [{"trial_id": "d1", "story_id": "S01", "type": "dialogue", "threshold_s": 1.0}]
+        self.session("V2-S1", plan, "P5", protocol="question-v2")
+        out = export_results.export(self.root.dir, self.root.dir / "out")
+        summ = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summ["unknown_protocol_participants"], ["P5"])
+
+    def test_f05_offline_answer_cuts_match_the_live_controller(self):
+        import analyse_reference
+        fx = json.loads((ROOT / "tests" / "fixtures" / "question_parity.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(fx["scenarios"]), 5)
+        for sc in fx["scenarios"]:
+            t = sc["trial"]
+            for q, live in zip(t["questions"], sc["live_commits"]):
+                with self.subTest(scenario=sc["name"], question=q["index"]):
+                    c = analyse_reference.cut(t, sc["threshold_s"], q["ended_at"], zero=q["answer_zero"])
+                    self.assertEqual(c["cut"], live)
+        running = fx["scenarios"][0]["trial"]["flags"]
+        self.assertTrue(any(f["name"] == "speech_in_progress_at_answer_zero" for f in running),
+                        "the fixture holds speech already running at an answer's start")
+
+
 if __name__ == "__main__":
     unittest.main()

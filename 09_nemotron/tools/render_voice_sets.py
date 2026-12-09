@@ -44,6 +44,13 @@ def main(argv=None) -> int:
     ap.add_argument("--reason", default="the matched speed failed the lip-sync track check",
                     help="with --speed: why the speed differs (recorded in the manifest)")
     args = ap.parse_args(argv)
+    # Voice names are Japanese: a console or pipe in another encoding must not turn a finished
+    # render into a reported failure (2026-12-09: every progress line failed under cp1252).
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     if args.speed and not args.only:
         raise SystemExit("--speed needs --only: every other voice keeps its rate-matched speed")   # R59-F07
     texts = voice_lab.load_texts()

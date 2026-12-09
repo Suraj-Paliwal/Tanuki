@@ -187,7 +187,11 @@ try {
   }
 } catch (e) {
   say('ERROR', e.message); failed = true;
-  try { const x = await st(); say('server notes:', x.notes.slice(-5).join(' / '), '| active', JSON.stringify(x.active)); } catch { /* ignore */ }
+  try { const x = await st(); say('server notes:', x.notes.slice(-5).join(' / '), '| active', JSON.stringify(x.active), '| done', JSON.stringify(x.done)); } catch { /* ignore */ }
+  try {
+    const evs = readFileSync(join(dataDir, SID, 'events.jsonl'), 'utf-8').trim().split(String.fromCharCode(10)).map((l) => JSON.parse(l));
+    say('last server events:', evs.slice(-8).map((e) => `${e.kind}:${e.event?.kind ?? e.action?.kind ?? ''}${e.event?.reason ? '/' + e.event.reason : ''}${e.event?.kind === 'trial_terminal' ? '' : ''}`).join(' '));
+  } catch { /* ignore */ }
   say('iPad log tail:', (await ev(`document.getElementById('log').textContent.split('\n').slice(-14).join(' / ')`)) ?? '');
 }
 say('page exceptions:', logs.join(' | ').slice(0, 500) || 'none');
@@ -195,5 +199,6 @@ if (logs.length) failed = true;
 b.kill();
 server.stdin.end();
 await sleep(1500);
-try { rmSync(work, { recursive: true, force: true }); } catch { /* the browser may still hold a file */ }
+if (process.env.KEEP) console.log(`kept: ${work}`);
+else try { rmSync(work, { recursive: true, force: true }); } catch { /* the browser may still hold a file */ }
 process.exit(failed ? 1 : 0);

@@ -4,7 +4,7 @@
 - The rewritten iPad page (`QuestionTrialController`, 回答を終える, no camera) ran in headless Microsoft Edge on this PC, with `--mute-audio` and Edge's fake media devices only. No real microphone or camera was used.
 - The server ran over plain HTTP on 127.0.0.1, with development tone clips (`tools/make_dev_stimuli.py`, now with three question clips) and a throwaway data root in the session scratchpad.
 - Researcher actions went through the operator API.
-- Driver: `scratchpad\ws\q.mjs` and `q2.mjs`. Raw output: `question_flow_synthetic_raw.txt`.
+- Driver: first `scratchpad\ws\q.mjs` and `q2.mjs`; now in the repository as `tools/check_question_flow.mjs` (run 1: `node tools/check_question_flow.mjs`; run 2: `node tools/check_question_flow.mjs --speech <wav>`). Raw output: `question_flow_synthetic_raw.txt`.
 - **Run 1** used Edge's default fake microphone. Its beeps were never detected as speech, so every answer is `no_speech`.
 - **Run 2** fed the fake microphone a looped file: 2.2 s of a synthesized instruction clip (TTS, not a person), then 3 s of silence, repeated.
 
@@ -34,3 +34,8 @@
 - Real study voices: they were being re-rendered during this run.
 
 These need the iPad run.
+
+**Re-runs after the R61 fixes (`tools/check_question_flow.mjs`, the same day).**
+- Three of six basic runs failed intermittently: a story ended between Q1 and Q2, an answer never opened, and a re-enable failed with "Failed to fetch". The voice render was running at the time.
+- The server's listen backlog was then raised from Python's default of 5 to 64. After that, 4 of 4 basic runs passed. (The `--speech` run, before the change, passed: one encouragement per question.)
+- This is consistent with refused connections under load, but does not prove it. Watch for lost-connection faults in the iPad run.

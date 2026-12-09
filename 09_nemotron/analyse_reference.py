@@ -73,6 +73,7 @@ def cut(trial: dict, threshold_s: float, end: float | None, zero: float | None =
     zero: where timing starts; the recall start by default. In the question-based study each
     answer is cut from its own start (the question's audible end; scoring.question_reference_cuts),
     with the same rules: speech in progress at that start arms the timer."""
+    explicit_zero = zero is not None
     zero = trial.get("recall_zero") if zero is None else zero
     if not _finite(zero):
         return {"threshold_s": threshold_s, "cut": None, "reason": "no recall start"}
@@ -83,6 +84,10 @@ def cut(trial: dict, threshold_s: float, end: float | None, zero: float | None =
     rec = lambda e: _received(e, seen)                                   # noqa: E731
     events = sorted((e for e in trial.get("detector_events") or [] if e.get("kind") in (ONSET, OFFSET)
                      and _finite(e.get("event_time"))), key=rec)
+    if explicit_zero and end is not None:
+        # An answer's cut looks only at its own answer: speech in a later answer never arms it, so
+        # a silent answer reads "no speech", not "ended before the pause qualified" (R62-F03).
+        events = [e for e in events if rec(e) < end]
     before = [e for e in events if rec(e) <= zero]
     after = [e for e in events if rec(e) > zero]
     armed = bool(before) and before[-1]["kind"] == ONSET          # speaking at recall zero

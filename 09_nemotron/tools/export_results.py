@@ -12,15 +12,20 @@ repository, and never overwrites an earlier export:
                         ratings (1-5, skipped or n/a; blank if not recorded), problems
                         live cutoff, prefix / retained / lost / between-cutoff-and-sound units,
                         repetitions, corrections and unscorable units (STORY_COMPLETION draft)
-    answers.csv         question-based stories (question-v1): per question, its scored window
-                        and how it ended (button, mark, time limit, spoken 「以上です」, stop),
-                        no speech, the encouragement's audible start, the live cutoff, the units
-                        first said in it, before and after its encouragement (provisional)
+    answers.csv         question-based stories (question-v1), every attempt whatever its scoring
+                        state: per question its status (answered, interrupted, not reached with
+                        the reason), the live end and route (button, mark, time limit, stopped),
+                        the time limit, no speech, the scored window (ended by a spoken 「以上です」
+                        when earlier), the encouragement's audible start, the live cutoff, and,
+                        when the story is scored, the units first said in it, before and after its
+                        encouragement (provisional)
     units.csv           per attempt and unit: credited, counted, first evidence time (and, in a
                         question-based story, the answer it was first said in), wrong
                         versions, unscorable, boundary unsure
     annotations.csv     per attempt, unit and sheet: the draft's annotation columns
-    reference_cuts.csv  per reference attempt and threshold: the offline cut (analyse_reference),
+    reference_cuts.csv  per reference attempt and threshold: the offline cut (analyse_reference;
+                        question-based stories: blank `cut`, the cut of each answer in
+                        `cut_per_question`),
                         or no-cut with its reason, the finally credited units first said
                         before it, and the per-unit set accounting: prefix, retained, lost, net
     planned_trials.csv  every planned dialogue trial per participant: status (SCORED,
@@ -72,9 +77,10 @@ ATTEMPT_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "protocol"
                   "repetitions", "corrections", "unscorable_units", "deviations", "flags", "faults",
                   "completion_mark_at", "recording_continuous", "gaps", "rating_burden", "rating_interruption",
                   "rating_questions", "scorers", "problems"]
-ANSWER_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "type", "threshold_s", "question", "question_id",
-                 "status", "route", "end_reason", "no_speech", "start", "end", "prompt_audible", "cutoff",
-                 "units_first", "before_prompt", "after_prompt", "scored"]
+ANSWER_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "type", "threshold_s", "outcome", "scored",
+                 "question", "question_id", "status", "not_reached_reason", "route", "ended_at", "cap_s", "cap_reason",
+                 "no_speech", "start", "end", "end_reason", "prompt_audible", "cutoff", "units_first", "before_prompt",
+                 "after_prompt"]
 
 
 ANNOTATION_FIELDS = ["participant_id", "session_id", "story_id", "practice", "text_version", "rubric_version", "language",
@@ -178,7 +184,7 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
         for q in a.answers:
             answer_rows.append({"session_id": a.session_id, "trial_id": a.trial_id, "attempt_id": a.attempt_id,
                                 "story_id": a.story_id, "type": a.type, "threshold_s": a.threshold_s,
-                                "question": q["index"], "scored": a.scored, **q})
+                                "outcome": a.outcome or "UNADJUDICATED", "question": q["index"], "scored": a.scored, **q})
         rows.append({"session_id": a.session_id, "trial_id": a.trial_id, "attempt_id": a.attempt_id,
                      "story_id": a.story_id, "protocol": a.protocol, "type": a.type, "practice": a.practice, "threshold_s": a.threshold_s,
                      "terminal": a.terminal,
@@ -233,6 +239,7 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
         "group_differences_non_study": results["group_non_study"],
         "group_differences_legacy": results["group_legacy"],
         "mixed_protocol_participants": results["mixed_protocol_participants"],
+        "unknown_protocol_participants": results["unknown_protocol_participants"],
         "group_differences_sensitivity_single_trial": (
             None if rules["min_trials_per_condition"]["value"] == 1 else
             {"group": sensitivity["group"], "group_legacy": sensitivity["group_legacy"],

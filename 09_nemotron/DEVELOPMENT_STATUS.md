@@ -187,7 +187,7 @@ files. Everything after it is uncommitted:
      - development question tones;
      - thresholds 1.0/1.5/2.0 and the regenerated `candidate-dev-2`.
      - All 18 voice sets are being re-rendered with the question clips (engines started locally for it).
-   - **C. Server and pages** (`reviews/QUI-001`, R61 in progress):
+   - **C. Server and pages** (`reviews/QUI-001`: R61 PASS_FOR_SCOPE, 7 Minor, all fixed; the server listen backlog was raised to 64 after intermittent headless failures):
      - camera refused and the video routes removed;
      - Japanese only, consent with the two secondary-use choices, protocol and retention recorded;
      - the completion mark bound to the open answer;
@@ -195,7 +195,7 @@ files. Everything after it is uncommitted:
      - the iPad page with 回答を終える, larger text and a fixed 実験をやめる;
      - the researcher page with Q1/Q2/Q3 status and answer timers.
      - Synthetic browser runs: `validation/question_flow_synthetic.md`.
-   - **D. Scoring, export and replay** (`reviews/QSCORE-001`, R62 in progress):
+   - **D. Scoring, export and replay** (`reviews/QSCORE-001`: R62 NEEDS_FIXES, 2 Major and 3 Minor, all addressed; R63 fix verification in progress):
      - answer windows;
      - units counted once per story;
      - spoken onsets per answer;
