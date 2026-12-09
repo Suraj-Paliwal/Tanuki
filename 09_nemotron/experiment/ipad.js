@@ -282,7 +282,7 @@ let finished = false;           // the researcher ended the session: capture clo
 let enablingAudio = false;
 const BREAK_TEXT = '休憩中です。ゆっくりお休みください';
 // Plain Japanese, the same in every condition (DEVELOPMENT_PLAN.md "Clean participant layout").
-const PHASE_TEXT = { STORY: 'お話を聞いてください', INSTRUCTION: 'お話を聞いてください',
+const PHASE_TEXT = { STORY: 'お話を聞いてください', INSTRUCTION: '説明を聞いてください',
   QUESTION: '質問を聞いてください', AWAITING_SPEECH: '覚えていることをお話しください',
   ANSWERING: '覚えていることをお話しください', BETWEEN: '次の質問を聞いてください',
   FINALIZING: 'ありがとうございました', REVIEW: 'ありがとうございました' };
@@ -329,8 +329,9 @@ function reportAnswers(a) {
     if (q.ended_at === null || a.reported.has(q.index)) continue;
     a.reported.add(q.index);
     if (q.status === 'answered' || q.status === 'interrupted') {
-      report({ kind: 'answer_closed', trial_id: a.trial_id, attempt_id: a.attempt_id, question: q.index,
-        question_id: q.question_id, route: q.end_route, no_speech: q.no_speech, t: q.ended_at,
+      // Retried until the server has it: the researcher's mark is bound by it (R61-F02).
+      reportReliably({ kind: 'answer_closed', trial_id: a.trial_id, attempt_id: a.attempt_id, question: q.index,
+        question_id: q.question_id, version: q.version, route: q.end_route, no_speech: q.no_speech, t: q.ended_at,
         budget_used_s: a.runner.ctl.budgetUsed });
     }
   }
@@ -341,14 +342,28 @@ function onRunnerAction(a, x) {
   if (x.action === 'answer_open') {
     const q = a.runner.ctl.answers[x.question - 1];
     a.lastTapClosed = false;
-    report({ kind: 'answer_open', trial_id: a.trial_id, attempt_id: a.attempt_id, question: x.question,
+    reportReliably({ kind: 'answer_open', trial_id: a.trial_id, attempt_id: a.attempt_id, question: x.question,
       question_id: x.question_id, version: x.version, cap_s: q.cap_s, budget_used_s: a.runner.ctl.budgetUsed, t: x.t });
   }
   reportAnswers(a);
   showPhase();
 }
 
+/** A start that fails on this page is refused and reported, never left half-started: the
+ * server's active trial would otherwise stay stuck (R61-F01). */
 function startAttempt(action) {
+  try { return startAttemptInner(action); } catch (e) {
+    log(`start failed: ${e?.message ?? e}`);
+    const a = attempt;
+    if (a && a.attempt_id === action.attempt_id && a.runner && !a.runner.ctl.terminal) {
+      a.runner.fault('start_failed', { message: String(e?.message ?? e) }, ctx?.currentTime ?? 0);
+    } else {
+      reportReliably({ kind: 'start_refused', action_id: action.id, reason: `the iPad could not start it: ${e?.message ?? e}` });
+    }
+  }
+}
+
+function startAttemptInner(action) {
   if (!ready) { report({ kind: 'start_refused', action_id: action.id, reason: 'audio not enabled' }); return; }
   if (onBreak) { report({ kind: 'start_refused', action_id: action.id, reason: 'on a break' }); return; }
   // The Tanuki is part of the display of every trial (R34-F01).
@@ -524,6 +539,8 @@ function avatarRecord() {
 
 async function closeAudio() {
   ready = false;
+  enableGen++;                         // cancels a "Turn on microphone and sound" in progress (R61-F01)
+  enablingAudio = false;
   const track = stream?.getAudioTracks()[0];
   if (track) { track.onended = null; track.onmute = null; }      // a deliberate close is not a fault
   if (ctx) ctx.onstatechange = null;
@@ -539,7 +556,7 @@ async function closeAudio() {
 /** A Stop with no running trial: close capture once the last attempt is in page storage. */
 async function stopCapture(a, attemptId) {
   while (a && !a.released && !a.done) await new Promise((r) => setTimeout(r, 200));
-  if (!stream) return;
+  if (!stream && !enablingAudio) return;           // a Stop also cancels an enable in progress (R61-F01)
   await closeAfterStop(a ?? { attempt_id: attemptId });
 }
 
@@ -735,25 +752,37 @@ $('stop').onclick = () => {
 
 // --- setup -----------------------------------------------------------------------------------
 
+// Every Stop, break or end (closeAudio) cancels a "Turn on microphone and sound" still in
+// progress: the flow checks this after each wait and closes what it opened (R61-F01).
+let enableGen = 0;
+class EnableCancelled extends Error {}
+
 $('enable').onclick = async () => {
   if (onBreak || finished) return;
   $('enable').disabled = true;
   enablingAudio = true;
+  const gen = ++enableGen;
+  const alive = () => { if (gen !== enableGen) throw new EnableCancelled('stopped while the microphone was being turned on'); };
+  let myCtx = null, myStream = null;
   try {
     report({ kind: 'enable_tapped' });
     // Safari mutes Web Audio while the iPad is in Silent mode unless the page declares itself
     // a playback-and-recording page (Safari 16.4+). Without this the stimuli can be silent.
     if (navigator.audioSession) { try { navigator.audioSession.type = 'play-and-record'; } catch { /* older Safari */ } }
-    ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+    ctx = myCtx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
     await ctx.resume();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: {
+    alive();
+    myStream = await navigator.mediaDevices.getUserMedia({ audio: {
       echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    alive();
+    stream = myStream;
     showMic();
     const track = stream.getAudioTracks()[0];
     track.onended = () => pageFault('microphone_ended');
     track.onmute = () => pageFault('microphone_muted');
     ctx.onstatechange = () => { log(`audio context ${ctx.state}`); if (ctx.state !== 'running') pageFault(`audio_context_${ctx.state}`); };
     await ctx.audioWorklet.addModule('./capture-processor.js');
+    alive();
     workletNode = new AudioWorkletNode(ctx, 'capture-processor', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
     ctx.createMediaStreamSource(stream).connect(workletNode);
     workletNode.connect(ctx.destination);           // outputs silence; keeps the worklet pulled
@@ -766,12 +795,16 @@ $('enable').onclick = async () => {
       audio_session_type: navigator.audioSession?.type ?? null };
     if (ctx.sampleRate !== 48000) throw new Error(`audio runs at ${ctx.sampleRate} Hz; the detector feed needs 48000`);
     setStatus('Loading the speech detector and sounds…');
-    detector = await loadDetector();
+    const det = await loadDetector();
+    alive();
+    detector = det;
     await loadClips();
+    alive();
     // The same Tanuki in every trial: no start without it (goal.md section 9).
     setStatus('Loading the Tanuki…');
     await avatarLoading;
-    if (!view) { avatarLoading = loadAvatar(); await avatarLoading; }      // one retry (R34-F04)
+    alive();
+    if (!view) { avatarLoading = loadAvatar(); await avatarLoading; alive(); }      // one retry (R34-F04)
     if (!view) throw new Error('the Tanuki did not load; tap again to retry, or reload this page');
     ready = true;
     enablingAudio = false;
@@ -783,17 +816,22 @@ $('enable').onclick = async () => {
     log(`audio ${JSON.stringify(audioInfo)}`);
   } catch (e) {
     // Close everything this attempt opened, so a retry does not open a second
-    // microphone stream or a second capture worklet (R32-F11).
+    // microphone stream or a second capture worklet (R32-F11). A cancelled flow closes only
+    // what it opened itself: the Stop has already closed the rest.
     ready = false;
-    try { workletNode?.port.close(); workletNode?.disconnect(); } catch { /* ignore */ }
-    stream?.getTracks().forEach((t) => t.stop());
-    try { await ctx?.close(); } catch { /* ignore */ }
-    workletNode = null; stream = null; ctx = null; detector = null;
+    myStream?.getTracks().forEach((t) => t.stop());
+    if (gen === enableGen) {
+      try { workletNode?.port.close(); workletNode?.disconnect(); } catch { /* ignore */ }
+      stream?.getTracks().forEach((t) => t.stop());
+      try { await ctx?.close(); } catch { /* ignore */ }
+      workletNode = null; stream = null; ctx = null; detector = null;
+    } else if (myCtx && myCtx !== ctx) { try { await myCtx.close(); } catch { /* ignore */ } }
     showMic();
-    enablingAudio = false;
-    setStatus(`Could not enable audio: ${e.message}`);
-    report({ kind: 'enable_failed', error: String(e.message) });
-    $('enable').disabled = false;
+    if (gen === enableGen) enablingAudio = false;
+    const cancelled = e instanceof EnableCancelled;
+    if (!cancelled) setStatus(`Could not enable audio: ${e.message}`);
+    reportReliably({ kind: 'enable_failed', error: String(e.message), cancelled_by_stop: cancelled });
+    $('enable').disabled = onBreak || finished;
   }
 };
 

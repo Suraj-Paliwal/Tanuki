@@ -20,7 +20,8 @@ async function api(path) {
 }
 const q = (o) => new URLSearchParams(o).toString();
 const fmt = (t) => (t === null || t === undefined ? '–' : Number(t).toFixed(1));
-const CLIP_NAME = { story: 'Story', instruction: 'Instruction', encouragement: 'Encouragement' };
+const CLIP_NAME = { story: 'Story', instruction: 'Instruction', encouragement: 'Encouragement', question: 'Question' };
+const clipLabel = (p) => `${CLIP_NAME[p.clip] || p.clip}${p.question ? ` ${p.question}` : ''}`;
 
 let ctx = null;                 // AudioContext, created at the first Play (autoplay rules)
 let decodeCtx = null;           // for decoding before the first Play
@@ -158,7 +159,10 @@ function phaseAt(t) {
   const m = A.markers;
   if (m.terminal !== null && t >= m.terminal) return `Ended (${(m.terminal_reason || '').toLowerCase().replace(/_/g, ' ')})`;
   const p = activePlay(t);
-  if (p) return CLIP_NAME[p.clip] || p.clip;
+  if (p) return clipLabel(p);
+  const ans = (A.answers ?? []).find((w) => w.start !== null && t >= w.start && t <= w.end);
+  if (ans) return `Answering Q${ans.index}`;
+  if ((A.answers ?? []).length) return A.answers.some((w) => w.start !== null && t > w.end) ? 'Between questions' : 'Waiting';
   if (m.recall_zero !== null && t >= m.recall_zero) return 'Recall';
   return 'Waiting';
 }
@@ -201,20 +205,23 @@ function drawTimeline() {
   if (!A) return;
   const pad = 8, x = (t) => pad + ((t - T0) / (T1 - T0)) * (w - 2 * pad);
   const m = A.markers;
-  // recall period
-  if (m.recall_zero !== null) {
+  // answer periods (question-based story), or the recall period (free recall)
+  g.fillStyle = css('--recall');
+  for (const w of A.answers ?? []) if (w.start !== null) g.fillRect(x(w.start), 0, x(w.end) - x(w.start), h - 18);
+  if (m.recall_zero !== null && !(A.answers ?? []).length) {
     g.fillStyle = css('--recall');
     g.fillRect(x(m.recall_zero), 0, x(m.terminal ?? T1) - x(m.recall_zero), h - 18);
   }
   // clips
-  const colour = { story: css('--story'), instruction: css('--instr'), encouragement: css('--enc') };
+  const colour = { story: css('--story'), instruction: css('--instr'), encouragement: css('--enc'), question: css('--instr') };
   g.font = '11px system-ui, sans-serif';
   for (const p of A.plays) {
     const e = p.end ?? p.start + (p.buffer?.duration ?? 0);
     g.fillStyle = colour[p.clip] || css('--muted');
     g.fillRect(x(p.start), 8, Math.max(1, x(e) - x(p.start)), 18);
     g.fillStyle = '#fff';
-    if (x(e) - x(p.start) > 60) g.fillText(CLIP_NAME[p.clip] || p.clip, x(p.start) + 5, 21);
+    if (x(e) - x(p.start) > 60) g.fillText(clipLabel(p), x(p.start) + 5, 21);
+    else if (p.question && x(e) - x(p.start) > 16) g.fillText(`Q${p.question}`, x(p.start) + 3, 21);
   }
   // microphone level: -70 dB at the lane floor, -20 dB at its top
   const top = 34, bot = 106, mid = (top + bot) / 2;
@@ -283,8 +290,12 @@ function showInfo() {
     ['Attempt', `${A.session_id} · ${A.trial_id}${A.practice ? ' (practice)' : ''} · ${A.attempt_id}`],
     ['Story', `${A.story_id} (${A.type}${A.threshold_s ? `, pause ${A.threshold_s} s` : ''})`],
     ['Voice', voice], ['Tanuki', A.avatar || '–'],
-    ['Recall start', rel(m.recall_zero)], ['Ended', `${rel(m.terminal)} · ${m.terminal_reason || '–'}${m.stop_reason ? ` (${m.stop_reason})` : ''}`],
-    ['Speech detected', `${A.speech.length} spans (${A.speech.filter(([s]) => m.recall_zero !== null && s >= m.recall_zero).length} after recall start)`],
+    ...((A.answers ?? []).length ? A.answers.map((w) => [`Q${w.index}`, w.start === null ? `not reached (${w.status})`
+      : `answer ${rel(w.start)}–${rel(w.end)} · ended by ${w.route ?? '?'}`]) : [['Recall start', rel(m.recall_zero)]]),
+    ['Ended', `${rel(m.terminal)} · ${m.terminal_reason || '–'}${m.stop_reason ? ` (${m.stop_reason})` : ''}`],
+    ['Speech detected', (A.answers ?? []).length
+      ? `${A.speech.length} spans (${A.speech.filter(([s]) => A.answers.some((w) => w.start !== null && s >= w.start && s <= w.end)).length} in an answer)`
+      : `${A.speech.length} spans (${A.speech.filter(([s]) => m.recall_zero !== null && s >= m.recall_zero).length} after recall start)`],
     ['Flags', A.flags.length ? `${A.flags.length} (${[...new Set(A.flags.map((f) => f.name))].join(', ')})` : 'none'],
     ['Faults', A.faults.length ? JSON.stringify(A.faults) : 'none'],
     ['Video', A.video ? `${A.video.mime || ''}${A.video.complete ? '' : ' (incomplete)'}` : 'not saved'],

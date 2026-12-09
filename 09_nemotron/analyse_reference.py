@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import math
 
-THRESHOLDS = (0.5, 1.0, 2.0)
+THRESHOLDS = (0.5, 1.0, 2.0)          # the free-recall sessions; question-v1 passes its own (scoring.THRESHOLDS)
 ONSET, OFFSET = "speech_onset", "speech_offset"
 RULES_VERSION = ("reference-cuts-2 (mirrors trial.js/pause.js as of M3-001; ledger receive times; "
                  "ties within about one audio quantum of a deadline are not resolved)")
@@ -68,9 +68,12 @@ def _received(ev: dict, seen: dict | None = None) -> float:
     return max(base, t) if t is not None else base
 
 
-def cut(trial: dict, threshold_s: float, end: float | None) -> dict:
-    """The offline cut for one threshold: {"threshold_s", "cut": time or None, "reason"}."""
-    zero = trial.get("recall_zero")
+def cut(trial: dict, threshold_s: float, end: float | None, zero: float | None = None) -> dict:
+    """The offline cut for one threshold: {"threshold_s", "cut": time or None, "reason"}.
+    zero: where timing starts; the recall start by default. In the question-based study each
+    answer is cut from its own start (the question's audible end; scoring.question_reference_cuts),
+    with the same rules: speech in progress at that start arms the timer."""
+    zero = trial.get("recall_zero") if zero is None else zero
     if not _finite(zero):
         return {"threshold_s": threshold_s, "cut": None, "reason": "no recall start"}
     timer = trial.get("timer") or {}

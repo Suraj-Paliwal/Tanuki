@@ -6,7 +6,7 @@
 //
 // Entries are never thrown away by changing the scorer ID or the Adjudicate box: a form
 // holding entries keeps them, and saving stores them under the name now shown (R48-F01).
-import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, pageInterval } from './score_core.js';
+import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, pageWindows } from './score_core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -120,8 +120,18 @@ async function open(a) {
   const m = view.markers;
   const markers = $('markers');
   markers.replaceChildren();
-  for (const [label, t] of [['Recall start', m.recall_zero], ['Encouragement', m.encouragement_audible_start],
-    ['Completion mark (researcher)', m.completion_mark_at], [`End: ${m.terminal ?? '?'}`, m.terminal_at]]) {
+  const ROUTE = { participant_button: 'End answer button', researcher_mark: 'researcher mark', answer_cap: 'time limit',
+    stopped: 'stopped', fault: 'fault' };
+  // A question-based story: one answer per question, each with its own start, end and encouragement.
+  for (const w of view.answers ?? []) {
+    if (typeof w.start !== 'number') { markers.append(badge(`Q${w.index}: not reached`, 'warn')); continue; }
+    markers.append(el('button', { className: 'secondary', textContent: `Q${w.index} answer ${fmt(w.start)}–${fmt(w.end)} (${ROUTE[w.route] ?? w.route ?? '?'})`,
+      onclick: () => seek(w.start) }));
+    if (typeof w.encouragement === 'number') markers.append(el('button', { className: 'secondary', textContent: `Q${w.index} encouragement ${fmt(w.encouragement)}`, onclick: () => seek(w.encouragement) }));
+  }
+  const legacy = !(view.answers ?? []).length;
+  for (const [label, t] of [['Recall start', legacy ? m.recall_zero : null], ['Encouragement', legacy ? m.encouragement_audible_start : null],
+    ['Completion mark (researcher)', legacy ? m.completion_mark_at : null], [`End: ${m.terminal ?? '?'}`, m.terminal_at]]) {
     if (t === null || t === undefined) continue;
     markers.append(el('button', { className: 'secondary', textContent: `${label} ${fmt(t)}`, onclick: () => seek(t) }));
   }
@@ -198,9 +208,9 @@ function render() {
       if (t === null) { $('saveMsg').textContent = 'Play the recording first.'; return; }
       form.wrong[i] = [...new Set([...form.wrong[i], t])].sort((a, b) => a - b);
       // The last version is now a wrong one (rule 4; R55-F03), if it is inside the scored interval.
-      const iv = pageInterval(view.markers, form.onset);
-      if (t >= iv.start && t <= iv.end) form.credited[i] = false;
-      else $('saveMsg').textContent = `${fmt(t)} is outside the scored interval: it does not change the credit.`;
+      const wins = pageWindows(view, form);
+      if (wins.some((w) => t >= w.start && t <= w.end)) form.credited[i] = false;
+      else $('saveMsg').textContent = `${fmt(t)} is outside the scored ${wins.length > 1 ? 'answers' : 'interval'}: it does not change the credit.`;
       render();
     } });
     const flag = (key, label, title) => {
@@ -218,12 +228,36 @@ function render() {
         flag('uncertain', 'boundary unsure', 'this unit straddles a boundary (cutoff, sound, completion)'), ' ',
         flag('unresolved', 'unresolved', 'correct and wrong versions both given, no explicit correction: earns 0 (rule 4)')))));
   });
-  const r4 = ruleFourProblems(form, pageInterval(view.markers, form.onset));
+  const r4 = ruleFourProblems(form, pageWindows(view, form));
   $('rule4').textContent = r4.length ? `Check before saving: ${r4.join('; ')}.` : '';
   $('onset').textContent = form.onset === null ? 'none' : fmt(form.onset);
+  renderAnswerOnsets();
   $('note').value = form.note;
   $('outcome').value = form.outcome;
   $('deviations').value = form.deviations.join(', ');
+}
+
+/** Question-based story: a spoken 「以上です」 onset per answer (it ends that answer if earlier
+ *  than the button, the mark or the time limit; scoring.answer_windows). */
+function renderAnswerOnsets() {
+  const box = $('answerOnsets');
+  const answers = (view.answers ?? []).filter((w) => typeof w.start === 'number');
+  $('legacyOnset').hidden = answers.length > 0;
+  box.hidden = answers.length === 0;
+  box.replaceChildren(...answers.map((w) => {
+    const k = String(w.index);
+    const t = form.answerOnsets[k];
+    return el('div', { className: 'row' },
+      el('span', { className: 'muted', textContent: `Q${w.index} spoken 「以上です」` }),
+      el('span', { className: 't', textContent: typeof t === 'number' ? fmt(t) : 'none' }),
+      el('button', { className: 'secondary', textContent: 'Mark now', onclick: () => {
+        const x = now();
+        if (x === null) { $('saveMsg').textContent = 'Play the recording first.'; return; }
+        if (x < w.start || x > w.end + 1) { $('saveMsg').textContent = `${fmt(x)} is outside Q${w.index}'s answer (${fmt(w.start)}–${fmt(w.end)}).`; return; }
+        form.answerOnsets[k] = x; render();
+      } }),
+      el('button', { className: 'secondary', textContent: 'Clear', onclick: () => { delete form.answerOnsets[k]; render(); } }));
+  }));
 }
 
 $('note').addEventListener('input', () => { if (form) form.note = $('note').value; });
@@ -243,7 +277,7 @@ $('save').addEventListener('click', async () => {
   const scorer = $('scorer').value.trim();
   if (!scorer) { $('saveMsg').textContent = 'Enter your scorer ID first.'; return; }
   const sheet = buildSheet(form, { scorer, adjudicate: $('adjudicate').checked, storyId: view.story_id, timeBasis: view.time_basis });
-  const r4 = ruleFourProblems(form, pageInterval(view.markers, form.onset));
+  const r4 = ruleFourProblems(form, pageWindows(view, form));
   // Every sheet, the scorers' too, is checked before it is saved (R56-F03).
   if (r4.length && !confirm(`Rule 4: ${r4.join('; ')}. Save anyway?`)) { $('saveMsg').textContent = 'Not saved.'; return; }
   const rep = replacing({ name, loadedFrom, versions: view.sheet_versions });

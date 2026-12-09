@@ -17,6 +17,7 @@ Confirmed design:
 - End answer finishes the current answer only. Stop study ends participation/capture immediately. Researcher completion remains an accessible fallback for spoken 「以上です」.
 - Per-answer cap 90 seconds; per-story cap 180 seconds. Answer-period accounting (including thinking pauses and encouragement, excluding question/instruction playback) is the recommended interpretation discussed with the user, but exact timer origins and exhausted-budget handling need explicit confirmation before implementation/freeze.
 - Instruction frequency and transition after a question timeout remain pending. Do not silently encode these as final protocol choices. Three questions each receiving a guaranteed 90 seconds would exceed the story cap.
+- *Update 2026-12-09 (researcher; decisions.md D14):* timer accounting, instruction frequency and timeout progression are now decided: every question is asked with cap = min(90 s, story time left − 30 s × questions still to ask), counting pauses and the encouragement but not playback; the instruction plays in practice only; a timed-out answer moves on through the same between-question pause. The 30 s reserve and the 2 s pause are engineering defaults to confirm before the allocation is frozen. Multi-question secondary scores remain open (stored per question, story sums marked provisional).
 
 ## Participant End answer control
 
@@ -87,4 +88,4 @@ Required checks include: three questions/no repeated story; completion before sp
 
 ## Next action
 
-Review the proposed button wording and confirm timer accounting, instruction frequency, timeout advancement and the multi-question secondary-score definitions. Then implement the controller checkpoint. This document records the requested development direction; runtime changes remain pending.
+Review the proposed button wording and confirm timer accounting, instruction frequency, timeout advancement and the multi-question secondary-score definitions. Then implement the controller checkpoint. This document records the requested development direction; runtime changes remain pending. *Update 2026-12-09: checkpoints A–D are implemented (reviews QCTL-001, QUI-001, QSCORE-001; DEVELOPMENT_STATUS.md); the actual-iPad checks and the Japanese review of the questions and button wording remain.*

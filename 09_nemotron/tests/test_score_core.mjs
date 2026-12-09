@@ -110,3 +110,38 @@ test('rule 4 on the page looks inside the scored interval only, as the analysis 
   const p = ruleFourProblems(f, iv);
   assert.deepEqual(p.map((x) => x.slice(0, 6)), ['unit 2', 'unit 3']);
 });
+
+// --- question-based stories (question-v1) ---------------------------------------------------
+
+import { pageWindows } from '../experiment/score_core.js';
+
+test('question story: answer windows end at the earlier of the live end and the spoken onset', () => {
+  const view = { answers: [{ index: 1, start: 10, end: 30 }, { index: 2, start: 40, end: 70 }, { index: 3, start: null, end: null }] };
+  const form = formFrom(null);
+  assert.deepEqual(pageWindows(view, form).map((w) => [w.start, w.end]), [[10, 30], [40, 70]], 'not reached: no window');
+  form.answerOnsets['2'] = 50;
+  assert.deepEqual(pageWindows(view, form).map((w) => [w.start, w.end]), [[10, 30], [40, 50]]);
+  assert.equal(pageWindows({ markers: { recall_zero: 5, cap_at: 9 } }, form).length, 1, 'free recall: one window');
+});
+
+test('question story: per-answer onsets round-trip through the sheet and count as entries', () => {
+  const form = formFrom(null);
+  assert.equal(hasEntries(form), false);
+  form.answerOnsets['1'] = 22.5;
+  assert.equal(hasEntries(form), true);
+  const sheet = buildSheet(form, { scorer: 'S1', adjudicate: false, storyId: 'S01', timeBasis: 'audio_clock' });
+  assert.deepEqual(sheet.answer_completion_onsets, { 1: 22.5 });
+  assert.deepEqual(formFrom(sheet).answerOnsets, { 1: 22.5 });
+  assert.equal('answer_completion_onsets' in buildSheet(formFrom(null), { scorer: 'S1' }), false, 'free recall sheets unchanged');
+});
+
+test('question story: rule 4 looks at versions inside any answer, not between them', () => {
+  const form = formFrom(null);
+  form.credited[0] = true;
+  form.evidence[0] = [12];
+  form.wrong[0] = [35];                                   // between Q1 and Q2: not inside an answer
+  const wins = [{ start: 10, end: 30 }, { start: 40, end: 70 }];
+  assert.deepEqual(ruleFourProblems(form, wins), []);
+  form.wrong[0] = [45];                                   // inside Q2, after the correct version
+  assert.equal(ruleFourProblems(form, wins).length, 1);
+});

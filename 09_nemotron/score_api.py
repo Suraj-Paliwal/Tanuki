@@ -134,6 +134,11 @@ def attempt_view(store: SessionStore, session: str, trial: str, attempt: str, te
             "markers": {"recall_zero": t.get("recall_zero"), "cap_at": t.get("cap_at"),
                         "encouragement_audible_start": prompt, "completion_mark_at": t.get("completion_mark_at"),
                         "terminal": term.get("reason"), "terminal_at": term.get("t"), "no_speech": bool(term.get("no_speech"))},
+            # A question-based story (protocol question-v1): its three answers, as recorded live.
+            "protocol": t.get("protocol"),
+            "answers": [{**{k: w[k] for k in ("index", "question_id", "status", "route", "no_speech", "start", "end")},
+                         "encouragement": scoring._prompt_audible_start(t, w["index"])}
+                        for w in scoring.answer_windows(t)] if t.get("protocol") == scoring.PROTOCOL else [],
             "files": files, "recording_continuous": up.get("recording_continuous"),
             "upload_complete": up.get("upload_complete"),
             "time_basis": scoring.TIME_BASIS, "sheets": sheets, "sheet_versions": versions,

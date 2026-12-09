@@ -68,6 +68,12 @@ def encouragement_played(trial: dict) -> bool | None:
     for p in plays:
         if isinstance(p, dict) and p.get("clip") == "encouragement":
             start = p.get("audible_start_estimate")
+            # In a question-based story an answer can close (End answer, the mark, the time limit)
+            # between committing the encouragement and its sound: stopped before its audible start,
+            # nobody heard it (R61-F03).
+            stopped = p.get("stopped_at")
+            if isinstance(start, (int, float)) and isinstance(stopped, (int, float)) and stopped <= start:
+                continue
             if not isinstance(start, (int, float)) or not isinstance(end, (int, float)) or start <= end:
                 return True
     return False

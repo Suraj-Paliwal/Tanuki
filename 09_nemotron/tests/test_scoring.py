@@ -327,8 +327,10 @@ class ReviewFindingsTest(unittest.TestCase):
             self.assertNotIn(str(root.dir.resolve()).replace("\\", "\\\\"), text)
             self.assertEqual(s["data_root_name"], root.dir.name)
             self.assertEqual(s["participants"], {"study": 3, "other": 1})
-            self.assertEqual(s["group_differences"]["0.5-1.0"]["participants"], 3, "development session left out")
-            self.assertEqual(s["group_differences_non_study"]["0.5-1.0"]["participants"], 1)
+            # These sessions have no protocol field: the free-recall design, reported apart (question-v1, 2026-12-09).
+            self.assertEqual(s["group_differences_legacy"]["study"]["0.5-1.0"]["participants"], 3, "development session left out")
+            self.assertEqual(s["group_differences_legacy"]["non_study"]["0.5-1.0"]["participants"], 1)
+            self.assertEqual(s["group_differences"]["1.5-1.0"]["participants"], 0, "never pooled with question-v1")
             paths = {i["path"] for i in s["inputs"]}
             self.assertIn("P1-S1/trials/d1/a001/scores/adjudicated.json", paths)
             self.assertIn("P1-S1/session.json", paths)
@@ -476,15 +478,15 @@ class ParticipantTest(unittest.TestCase):
         self.assertEqual(p["P3"]["differences"], {"0.5-1.0": None, "2.0-1.0": None}, "no baseline: missing, not zero")
 
     def test_group_differences_with_t_intervals(self):
-        g = self.res["group"]["0.5-1.0"]          # P1 +1, P2 +2; P3 missing
+        g = self.res["group_legacy"]["study"]["0.5-1.0"]          # P1 +1, P2 +2; P3 missing (free-recall sessions)
         self.assertEqual((g["n"], g["mean"], g["participants_missing"]), (2, 1.5, 1))
         sd = math.sqrt(0.5)
         half = 12.706204736174703 * sd / math.sqrt(2)     # t(0.975, df 1)
         self.assertAlmostEqual(g["sd"], sd)
         self.assertAlmostEqual(g["ci_low"], 1.5 - half, places=6)
         self.assertAlmostEqual(g["ci_high"], 1.5 + half, places=6)
-        self.assertEqual(self.res["group"]["2.0-1.0"]["mean"], 2.0)   # P1 +2, P2 +2
-        self.assertEqual(self.res["group"]["2.0-1.0"]["sd"], 0.0)
+        self.assertEqual(self.res["group_legacy"]["study"]["2.0-1.0"]["mean"], 2.0)   # P1 +2, P2 +2
+        self.assertEqual(self.res["group_legacy"]["study"]["2.0-1.0"]["sd"], 0.0)
 
     def test_every_planned_trial_has_a_status_and_none_is_a_zero(self):
         status = {(r["participant"], r["trial_id"]): (r["status"], r["full_units"]) for r in self.res["trials"]}
@@ -567,7 +569,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(people["P1"]["diff_0.5-1.0"], "1.0")
         self.assertEqual(people["P3"]["diff_0.5-1.0"], "")
         s = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-        self.assertEqual(s["group_differences"]["0.5-1.0"]["n"], 2)
+        self.assertEqual(s["group_differences_legacy"]["study"]["0.5-1.0"]["n"], 2)
         self.assertEqual(s["rules_digest"], scoring.rules_digest())
         self.assertTrue(any("not adjudicated" in p for p in s["problems"]))
         self.assertFalse(any(out.rglob("*.wav")), "summary tables only")
@@ -716,8 +718,8 @@ class StoryDraftScoringTest(unittest.TestCase):
             self.assertEqual(r["participants"]["P1"]["means"], {0.5: 5.0, 1.0: 4.0, 2.0: None})
             out = export_results.export(root.dir, rules=primary)
             summ = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-            self.assertEqual(summ["group_differences"]["2.0-1.0"]["n"], 0)
-            self.assertEqual(summ["group_differences_sensitivity_single_trial"]["group"]["2.0-1.0"]["mean"], 2.0)
+            self.assertEqual(summ["group_differences_legacy"]["study"]["2.0-1.0"]["n"], 0)
+            self.assertEqual(summ["group_differences_sensitivity_single_trial"]["group_legacy"]["study"]["2.0-1.0"]["mean"], 2.0)
             ann = read_csv(out / "annotations.csv")
             self.assertEqual(len(ann), 5 * 7, "one row per attempt, unit and sheet")
             self.assertEqual(ann[0]["trial_position"], "1")

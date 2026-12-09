@@ -11,7 +11,7 @@ mouth moving. The engines (voices.py) must be running on this computer for
 previews and rendering; the experiment itself never needs them.
 
 Previews are cached under .preparation/voice_lab/ (gitignored, throwaway).
-Rendering writes stimuli/study/: 12 WAV files with their verified lip-sync
+Rendering writes stimuli/study/: 42 WAV files (10 stories, 30 questions, instruction, encouragement) with their verified lip-sync
 tracks and manifest.json (engine and model versions, voice and style IDs,
 speed, durations, hashes). The WAV and track files are excluded from Git;
 the manifest is the record. The experiment server plays only those files.

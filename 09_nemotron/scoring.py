@@ -20,7 +20,9 @@ A sheet (schema SHEET_SCHEMA):
      #   wrong versions were both given with no explicit correction between them (rule 4:
      #   earns 0; credited must then be false)
      "time_basis": "audio_clock",           # required: all times below are audio-clock seconds
-     "completion_onset": 145.2 | null,      # spoken 「以上です」 onset, if heard
+     "completion_onset": 145.2 | null,      # spoken 「以上です」 onset, if heard (free-recall sessions)
+     "answer_completion_onsets": {"1": 31.2, "2": null, "3": 80.4},   # question-v1: per answer, the
+                                            # spoken 「以上です」 onset if heard (else null or absent)
      "outcome": "COMPLETE" | "TIMEOUT" | "ABORTED" | "FAULT" | "UNSCORABLE",   # adjudicator only
      "deviations": ["post_completion_prompt", ...],                          # adjudicator only
      "note": "..."}
@@ -30,6 +32,13 @@ All times (`evidence`, `completion_onset`) are seconds on the attempt's audio cl
 with file_to_clock(). A credited unit needs at least one evidence time: where it was said.
 Times outside the attempt's recording are refused for analysis (NEEDS_REVIEW): a file
 position entered without conversion must not become a zero (R45-F01).
+
+Question-based study (protocol "question-v1", DEVELOPMENT_PLAN.md 2026-12-09): one sheet per
+story, as before; its unit times may lie in any of the three answers, so a unit said in two
+answers counts once for the story. The scored windows are the three answers
+(answer_windows), not one recall interval. Sessions made before have no protocol field: they
+are analysed with the thresholds they ran (0.5/1.0/2.0 s) and reported apart, never pooled
+with question-v1 sessions.
 
 Analysis rules: those goal.md leaves to the research team (section 14) are settings in
 RULES, each marked "proposal", validated, and recorded with a digest in every export.
@@ -53,7 +62,9 @@ TIME_BASIS = "audio_clock"
 UNITS = 7
 OUTCOMES = ("COMPLETE", "TIMEOUT", "ABORTED", "FAULT", "UNSCORABLE")
 SCORED_OUTCOMES = ("COMPLETE", "TIMEOUT")       # a recall that ran to its end (completion or cap)
-THRESHOLDS = (0.5, 1.0, 2.0)
+PROTOCOL = "question-v1"                        # sessions without this field ran the free-recall design
+THRESHOLDS = (1.0, 1.5, 2.0)                    # 研究計画書 6-1 (2026-12-08): the current study
+LEGACY_THRESHOLDS = (0.5, 1.0, 2.0)             # sessions made before the question-based study
 BASELINE = 1.0
 STUDY_PLAN_KINDS = ("allocation",)              # session.json plan_kind of a study session
 
@@ -107,6 +118,21 @@ FIXED_RULES = {
                     "final, net = |final| - |prefix|; reference trials at each threshold's offline cut, live trials "
                     "at the live cutoff; not applicable (blank, not 0) without a cutoff",
     "unscorable_units": "an adjudicated unit marked unscorable makes the attempt incomplete: not analysed, never 0",
+    "answer_windows": "question-v1: each answer is scored from its question's audible end to the earliest of the "
+                      "annotated spoken 「以上です」 onset for that answer, its live end (End answer, the researcher's "
+                      "mark or the answer's time limit) and a stop or fault; a later tap never extends an answer past a "
+                      "spoken ending. A question not reached has no window and is never scored as 0",
+    "story_units": "question-v1: the seven units are counted once per story across all three answers; a unit's "
+                   "first evidence decides which answer it is reported under",
+    "question_secondary": "question-v1 (provisional; how prompts across questions aggregate is a scoring decision "
+                          "still open): initial_units = units first evidenced before the story's first audible "
+                          "encouragement; after_response_units = units first evidenced in an answer at or after that "
+                          "answer's own encouragement; both also given per answer",
+    "question_cuts": "question-v1: live and reference cuts apply per answer (each answer is cut at its own first "
+                     "qualifying pause, from its own start); the story's prefix credit uses the statements inside the "
+                     "cut answers together",
+    "protocols": "question-v1 sessions and earlier sessions are analysed with their own thresholds and reported "
+                 "apart; never pooled",
 }
 
 
@@ -185,9 +211,13 @@ def check_sheet(sheet: dict, *, adjudicator: bool = False) -> dict:
     story = sheet.get("story_id")
     if story is not None and not isinstance(story, str):
         raise ScoringError("story_id must be text")
+    aco = sheet.get("answer_completion_onsets") or {}
+    if not isinstance(aco, dict) or not all(k in ("1", "2", "3") and (v is None or _finite(v)) for k, v in aco.items()):
+        raise ScoringError('answer_completion_onsets must map "1", "2", "3" to a time or null')
     out = {"schema": SHEET_SCHEMA, "scorer_id": sid, "role": sheet.get("role", "scorer"),
            "story_id": story, "units": out_units,
-           "completion_onset": None if co is None else float(co), "note": sheet.get("note", "")}
+           "completion_onset": None if co is None else float(co), "note": sheet.get("note", ""),
+           "answer_completion_onsets": {k: (None if v is None else float(v)) for k, v in aco.items()}}
     if adjudicator:
         if sheet.get("outcome") not in OUTCOMES:
             raise ScoringError(f"outcome must be one of {', '.join(OUTCOMES)}")
@@ -253,6 +283,9 @@ class AttemptScore:
     practice: bool = False                 # the session plan marks this trial as the unscored practice
     rating: dict | None = None             # the two five-point ratings (ratings.py), as recorded
     terminal_detail: str | None = None     # stop reason or fault kind (R53-F06)
+    protocol: str | None = None            # "question-v1", or None for the free-recall design
+    windows: list = field(default_factory=list)   # question-v1: [(start, end, reason)] per answer scored
+    answers: list = field(default_factory=list)   # question-v1: per question, its window and measures
 
     @property
     def scored(self) -> bool:
@@ -304,14 +337,15 @@ def score_attempt(session_id: str, trial: dict, sheets: dict[str, dict], upload:
         term = {"reason": "FAULT", "kind": "recovered_after_reload"}
     a = AttemptScore(session_id=session_id, trial_id=trial.get("trial_id"), attempt_id=trial.get("attempt_id"),
                      story_id=trial.get("story_id"), type=trial.get("type"), threshold_s=trial.get("threshold_s"),
-                     terminal=term.get("reason"), no_speech=bool(term.get("no_speech")))
+                     terminal=term.get("reason"), no_speech=bool(term.get("no_speech")),
+                     protocol=trial.get("protocol"))
     a.flags = [f.get("name", "?") for f in trial.get("flags") or [] if isinstance(f, dict)]
     a.faults = [f.get("kind", "?") for f in trial.get("faults") or [] if isinstance(f, dict)]
     a.completion_mark_at = trial.get("completion_mark_at") if _finite(trial.get("completion_mark_at")) else None
     if upload is not None:
         a.recording_continuous = bool(upload.get("recording_continuous"))
         a.gaps = len(upload.get("gaps") or [])
-    EARLY = {"early_speech", "speech_in_progress_at_recall_zero"}
+    EARLY = {"early_speech", "speech_in_progress_at_recall_zero", "speech_in_progress_at_answer_zero"}
     counted_flags = set(a.flags) if rules["controller_deviations"]["value"] == "all" else set(a.flags) - EARLY
     controller_devs = sorted(counted_flags)
     if a.recording_continuous is False:
@@ -338,6 +372,8 @@ def score_attempt(session_id: str, trial: dict, sheets: dict[str, dict], upload:
         return a
     if a.outcome not in SCORED_OUTCOMES:
         return a
+    if trial.get("protocol") == PROTOCOL:
+        return _score_questions(a, trial, adj, upload)
     # The adjudicated outcome must fit what the controller recorded (R45-F04).
     if a.outcome == "TIMEOUT" and a.terminal != "TIMEOUT":
         a.review(f"adjudicated TIMEOUT, but the trial ended {a.terminal}")
@@ -470,12 +506,213 @@ def _live_cutoff(trial: dict) -> float | None:
     return None
 
 
-def _prompt_audible_start(trial: dict) -> float | None:
-    """The encouragement's audible start estimate, if one played (trial.json plays)."""
+def _prompt_audible_start(trial: dict, question: int | None = None) -> float | None:
+    """The (first, or this question's) encouragement's audible start estimate, if one played."""
     for p in trial.get("plays") or []:
-        if p.get("clip") == "encouragement" and _finite(p.get("audible_start_estimate")):
+        if p.get("clip") == "encouragement" and _finite(p.get("audible_start_estimate")) \
+                and (question is None or p.get("question") == question):
             return float(p["audible_start_estimate"])
     return None
+
+
+# --- the question-based study (question-v1) --------------------------------------------------------
+
+def answer_windows(trial: dict, onsets: dict | None = None) -> list[dict]:
+    """FIXED_RULES["answer_windows"]: per question of the record, its window or none (not reached)."""
+    term = trial.get("terminal") or {}
+    out = []
+    for q in trial.get("questions") or []:
+        if not isinstance(q, dict):
+            continue
+        row = {"index": q.get("index"), "question_id": q.get("question_id"), "status": q.get("status"),
+               "route": q.get("end_route"), "no_speech": q.get("no_speech"), "cap_s": q.get("cap_s"),
+               "ended_at": q.get("ended_at") if _finite(q.get("ended_at")) else None,
+               "start": None, "end": None, "end_reason": None}
+        zero = q.get("answer_zero")
+        if _finite(zero):
+            ends = []
+            if row["ended_at"] is not None:
+                ends.append((row["ended_at"], q.get("end_route") or "ended"))
+            o = (onsets or {}).get(str(q.get("index")))
+            if _finite(o):
+                ends.append((o, "spoken_completion"))
+            if term.get("reason") in ("ABORTED", "FAULT") and _finite(term.get("t")):
+                ends.append((term["t"], term["reason"].lower()))
+            if ends:
+                end, reason = min(ends, key=lambda e: e[0])
+                row.update(start=float(zero), end=float(end), end_reason=reason)
+        out.append(row)
+    return out
+
+
+def _in_windows(t: float, windows) -> bool:
+    return any(s <= t <= e for s, e, *_ in windows)
+
+
+def _statements_in(unit: dict, windows) -> list[tuple[float, bool]]:
+    seq = [(t, True) for t in unit["evidence"] if _in_windows(t, windows)] + \
+          [(t, False) for t in unit.get("wrong", []) if _in_windows(t, windows)]
+    return sorted(seq)
+
+
+def windows_credited(detail: dict, windows) -> bool:
+    """FIXED_RULES["question_cuts"]: the last statement inside the (cut) windows is correct;
+    an unresolved pair inside them earns 0, as prefix_credited."""
+    seq = [ok for t, ok in detail.get("statements", []) if _in_windows(t, windows)]
+    if detail.get("unresolved") and True in seq and False in seq:
+        return False
+    return bool(seq) and seq[-1]
+
+
+def set_accounting_windows(unit_detail: list[dict], windows) -> dict:
+    final = {u["unit"] for u in unit_detail if u["counted"]}
+    prefix = {u["unit"] for u in unit_detail if windows_credited(u, windows)}
+    return {"prefix": len(prefix), "retained": len(final - prefix), "lost": len(prefix - final),
+            "net": len(final) - len(prefix)}
+
+
+def _committed_deadline(q: dict) -> float | None:
+    for c in q.get("candidates") or []:
+        if isinstance(c, dict) and _finite(c.get("committed_at")) and _finite(c.get("deadline")):
+            return float(c["deadline"])
+    return None
+
+
+def _score_questions(a: "AttemptScore", trial: dict, adj: dict, upload: dict | None) -> "AttemptScore":
+    """score_attempt for a question-v1 story (one sheet, three answers)."""
+    if a.outcome == "TIMEOUT":
+        a.review("TIMEOUT is not an outcome of a question-based story: an answer's time limit is part of a "
+                 "COMPLETE story")
+        return a
+    if a.terminal != "COMPLETE":
+        a.review(f"adjudicated COMPLETE, but the story ended {a.terminal}")
+        return a
+    onsets = adj.get("answer_completion_onsets") or {}
+    wins = answer_windows(trial, onsets)
+    if len(wins) != 3 or any(w["start"] is None for w in wins):
+        a.review("a COMPLETE story needs three answer windows (a question has no recorded answer)")
+        return a
+    for w in wins:
+        o = onsets.get(str(w["index"]))
+        if o is not None and not (w["start"] <= o <= (w["ended_at"] if w["ended_at"] is not None else w["end"]) + 1.0):
+            a.review(f"Q{w['index']}: the spoken completion onset {o:.3f} is outside that answer "
+                     f"({w['start']:.3f} to its end): check the time")
+            return a
+        if w["end"] <= w["start"]:
+            a.review(f"Q{w['index']}: the answer window is empty or inverted")
+            return a
+    a.windows = [(w["start"], w["end"], w["end_reason"]) for w in wins]
+    a.interval = (wins[0]["start"], wins[-1]["end"], "three answers")
+    if upload is None:
+        a.review("no upload record: the times entered cannot be checked against the recording")
+        return a
+    spans = recorded_spans(upload)
+    times = [t for u in adj["units"] for t in u["evidence"] + u.get("wrong", [])] + [o for o in onsets.values() if o is not None]
+    outside = [t for t in times if not any(s - 1e-6 <= t <= e + 1e-6 for s, e in spans)]
+    if outside:
+        a.review(f"{len(outside)} time(s) outside the recording (e.g. {outside[0]:.3f}): "
+                 "file positions need file_to_clock")
+        return a
+    for u in adj["units"]:
+        seq = _statements_in(u, a.windows)
+        if u.get("unresolved") and not (any(ok for _, ok in seq) and any(not ok for _, ok in seq)):
+            a.review(f"unit {u['unit']}: unresolved, but the correct and the wrong version are not both inside the "
+                     "answers")
+            return a
+        if not seq or not u.get("wrong"):
+            continue
+        if u["credited"] and not seq[-1][1]:
+            a.review(f"unit {u['unit']}: credited, but its last version in the answers is wrong (rule 4: 0)")
+            return a
+        if not u["credited"] and seq[-1][1] and not u.get("unresolved") and not u["unscorable"] \
+                and any(not ok for _, ok in seq):
+            a.review(f"unit {u['unit']}: corrected to the right version but not credited: credit it, or mark the "
+                     "contradiction unresolved")
+            return a
+    a.unscorable_units = [u["unit"] for u in adj["units"] if u["unscorable"]]
+    if a.unscorable_units:
+        a.problems.append(f"unit(s) {', '.join(map(str, a.unscorable_units))} unscorable: the attempt is "
+                          "incomplete and not analysed (never a 0)")
+    qs = {q.get("index"): q for q in trial.get("questions") or [] if isinstance(q, dict)}
+    for w in wins:
+        p = _prompt_audible_start(trial, w["index"])
+        w["prompt_audible"] = p if p is not None and w["start"] <= p <= w["end"] else None
+        c = _committed_deadline(qs.get(w["index"]) or {})
+        w["cutoff"] = c if c is not None and w["start"] <= c <= w["end"] else None
+        w.update(units_first=0, before_prompt=0, after_prompt=None if w["prompt_audible"] is None else 0)
+    prompts = [w["prompt_audible"] for w in wins if w["prompt_audible"] is not None]
+    first_prompt = min(prompts) if prompts else None
+    a.prompt_audible = first_prompt
+    full = initial = after = reps = corr = 0
+    for u in adj["units"]:
+        inside = [t for t in u["evidence"] if _in_windows(t, a.windows)]
+        first = inside[0] if inside else None
+        counted = u["credited"] and first is not None
+        if u["credited"] and first is None:
+            a.problems.append(f"unit {u['unit']}: credited, but no evidence inside an answer; not counted")
+        where = next((w for w in wins if first is not None and w["start"] <= first <= w["end"]), None)
+        if counted:
+            full += 1
+            reps += len(inside) - 1
+            if first_prompt is None or first < first_prompt:
+                initial += 1
+            where["units_first"] += 1
+            if where["prompt_audible"] is not None and first >= where["prompt_audible"]:
+                where["after_prompt"] += 1
+                after += 1
+            else:
+                where["before_prompt"] += 1
+        seq = _statements_in(u, a.windows)
+        corr += sum(1 for x, y in zip(seq, seq[1:]) if x[1] != y[1])
+        a.unit_detail.append({"unit": u["unit"], "credited": u["credited"], "counted": counted, "first": first,
+                              "first_question": where["index"] if where else None,
+                              "wrong": ";".join(f"{t:.3f}" for t in u["wrong"]), "unscorable": u["unscorable"],
+                              "boundary_uncertain": u["boundary_uncertain"], "unresolved": u.get("unresolved", False),
+                              "statements": seq})
+    a.full_units, a.initial_units = full, initial
+    a.after_response_units = after if prompts else None
+    a.repetitions, a.corrections = reps, corr
+    cuts = [w["cutoff"] for w in wins]
+    if any(c is not None for c in cuts):
+        a.live_cutoff = min(c for c in cuts if c is not None)
+        cut_windows = [(w["start"], w["cutoff"] if w["cutoff"] is not None else w["end"]) for w in wins]
+        acc = set_accounting_windows(a.unit_detail, cut_windows)
+        a.prefix_units, a.retained_after_cutoff, a.lost_after_cutoff = acc["prefix"], acc["retained"], acc["lost"]
+    a.answers = [{k: w[k] for k in ("index", "question_id", "status", "route", "no_speech", "start", "end", "end_reason",
+                                    "prompt_audible", "cutoff", "units_first", "before_prompt", "after_prompt")}
+                 for w in wins]
+    return a
+
+
+def question_reference_cuts(a: "AttemptScore", trial: dict, thresholds=THRESHOLDS) -> list[dict]:
+    """FIXED_RULES["question_cuts"] for a question-v1 reference story: at each threshold, each
+    answer cut at its own first qualifying pause; the story's prefix from the cut answers."""
+    wins = [(w["start"], w["end"]) for w in answer_windows(trial)] if not a.windows else [(s, e) for s, e, _ in a.windows]
+    wins = [(s, e) for s, e in wins if s is not None]
+    out = []
+    for th in thresholds:
+        per = [analyse_reference.cut(trial, th, e, zero=s) for s, e in wins]
+        cut_windows = [(s, c["cut"] if c["cut"] is not None else e) for (s, e), c in zip(wins, per)]
+        row = {"threshold_s": th, "cut": None, "no_cut": all(c["cut"] is None for c in per),
+               "cut_per_question": ";".join(f"Q{i}:{'-' if c['cut'] is None else round(c['cut'], 3)}"
+                                            for i, c in enumerate(per, 1)),
+               "reason": ";".join(f"Q{i}:{c['reason']}" for i, c in enumerate(per, 1))}
+        if a.scored:
+            acc = set_accounting_windows(a.unit_detail, cut_windows)
+            before = 0
+            for u in a.unit_detail:
+                if not u["counted"] or u["first"] is None:
+                    continue
+                for (s0, e0), c in zip(wins, per):
+                    if s0 <= u["first"] <= e0 and (c["cut"] is None or u["first"] < c["cut"]):   # as units_before_cuts
+                        before += 1
+                        break
+            row.update(credited_units_first_said_before_cut=before,
+                       prefix_units=acc["prefix"], retained=acc["retained"], lost=acc["lost"], net=acc["net"])
+        else:
+            row.update(credited_units_first_said_before_cut=None, prefix_units=None, retained=None, lost=None, net=None)
+        out.append(row)
+    return out
 
 
 # --- agreement ---------------------------------------------------------------------------------
@@ -549,7 +786,11 @@ def participant_results(attempts: list[AttemptScore], plan: dict[str, list[dict]
     min_n = rules["min_trials_per_condition"]["value"]
     people, trial_rows = {}, []
     for person, trials in plan.items():
-        cond = {t: [] for t in THRESHOLDS}
+        # FIXED_RULES["protocols"]: each participant with the thresholds their sessions ran.
+        protos = {t.get("protocol") for t in trials}
+        protocol = protos.pop() if len(protos) == 1 else "mixed"
+        ths = THRESHOLDS if protocol == PROTOCOL else LEGACY_THRESHOLDS
+        cond = {t: [] for t in ths}
         for t in trials:
             if t.get("type") != "dialogue":
                 continue
@@ -565,20 +806,26 @@ def participant_results(attempts: list[AttemptScore], plan: dict[str, list[dict]
                                "deviations": ";".join(a.deviations) if a is not None else ""})
         means = {th: (sum(v) / len(v) if len(v) >= min_n else None) for th, v in cond.items()}
         diffs = {f"{th}-{BASELINE}": (None if means[th] is None or means[BASELINE] is None else means[th] - means[BASELINE])
-                 for th in THRESHOLDS if th != BASELINE}
-        people[person] = {"kind": kinds.get(person, "unknown"), "n_per_condition": {th: len(v) for th, v in cond.items()},
-                          "means": means, "differences": diffs}
+                 for th in ths if th != BASELINE}
+        people[person] = {"kind": kinds.get(person, "unknown"), "protocol": protocol,
+                          "n_per_condition": {th: len(v) for th, v in cond.items()}, "means": means, "differences": diffs}
 
-    def group(members):
+    def group(members, ths=THRESHOLDS):
         out = {}
-        for name in (f"{th}-{BASELINE}" for th in THRESHOLDS if th != BASELINE):
-            vals = [p["differences"][name] for p in members if p["differences"][name] is not None]
+        for name in (f"{th}-{BASELINE}" for th in ths if th != BASELINE):
+            vals = [p["differences"].get(name) for p in members if p["differences"].get(name) is not None]
             out[name] = {**mean_ci(vals), "participants": len(members), "participants_missing": len(members) - len(vals)}
         return out
 
-    study = [p for p in people.values() if p["kind"] == "study"]
-    other = [p for p in people.values() if p["kind"] != "study"]
+    current = [p for p in people.values() if p["protocol"] == PROTOCOL]
+    legacy = [p for p in people.values() if p["protocol"] is None]
+    study = [p for p in current if p["kind"] == "study"]
+    other = [p for p in current if p["kind"] != "study"]
     return {"participants": people, "trials": trial_rows, "group": group(study), "group_non_study": group(other),
+            # Sessions made before the question-based study: their own thresholds, never pooled (FIXED_RULES).
+            "group_legacy": {"study": group([p for p in legacy if p["kind"] == "study"], LEGACY_THRESHOLDS),
+                             "non_study": group([p for p in legacy if p["kind"] != "study"], LEGACY_THRESHOLDS)},
+            "mixed_protocol_participants": sorted(k for k, p in people.items() if p["protocol"] == "mixed"),
             "rules": {k: v["value"] for k, v in rules.items()}, "fixed_rules": FIXED_RULES,
             "rules_digest": rules_digest(rules)}
 
@@ -616,7 +863,8 @@ def load_attempts(root: Path, inputs: list | None = None, rules: dict = RULES):
         if kinds.get(person, kind) != kind:
             problems.append(f"{person}: sessions of different kinds")
         kinds[person] = kind if kinds.get(person, kind) == kind else "mixed"
-        plan.setdefault(person, []).extend({**t, "session_id": sid} for t in session.get("plan", []))
+        plan.setdefault(person, []).extend({**t, "session_id": sid, "protocol": session.get("protocol")}
+                                           for t in session.get("plan", []))
         for tfile in sorted(sdir.glob("trials/*/*/trial.json")):
             where = f"{sid}/{tfile.parent.parent.name}/{tfile.parent.name}"
             try:
@@ -640,7 +888,9 @@ def load_attempts(root: Path, inputs: list | None = None, rules: dict = RULES):
             a = score_attempt(sid, trial, sheets, rec.get("upload"), rules)
             practice = any(t.get("trial_id") == a.trial_id and t.get("practice") for t in session.get("plan", []))
             a.practice = practice
-            if a.type == "reference" and not practice:            # the practice is unscored (goal.md 3)
+            if a.type == "reference" and not practice and a.protocol == PROTOCOL:
+                a.reference_cuts = question_reference_cuts(a, trial)
+            elif a.type == "reference" and not practice:            # the practice is unscored (goal.md 3)
                 # Offline cuts at every threshold (M5-002): up to the scored interval's end when scored;
                 # otherwise up to the cap, stop or fault, or the researcher's completion mark, which
                 # ended the trial live, so a cut is never placed after the recall ended (R47-F01).
@@ -718,14 +968,27 @@ def double_scoring_subset(plan: dict[str, list[dict]]) -> list[dict]:
     """The double-scored subset, chosen from the plan before any result is known
     (STORY_COMPLETION_AND_EVALUATION_DRAFT.md): per participant one of the two live trials
     at every threshold and one reference trial, rotating which one by participant so the
-    choice spreads over stories and positions. A proposal; deterministic for one plan."""
+    choice spreads over stories and positions. A proposal; deterministic for one plan.
+
+    question-v1 participants (DEVELOPMENT_PLAN.md: "a predefined approximately 20% of main-story
+    material"): two of the nine main stories each (2/9 = 22%), the second four positions after
+    the first, starting at a position from a hash of the participant ID."""
     out = []
     for person in sorted(plan):
         # The rotation comes from the participant's own ID, not from who else is listed, so
         # adding participants later never changes an earlier choice (R55-F05).
         i = int(hashlib.sha256(person.encode("utf-8")).hexdigest(), 16)
         trials = plan[person]
-        for th in THRESHOLDS:
+        if trials and all(t.get("protocol") == PROTOCOL for t in trials):
+            main = [t for t in trials if not t.get("practice") and str(t.get("story_id", "")).startswith("S")]
+            main.sort(key=lambda t: (t.get("position") or 0, t["trial_id"]))
+            for k in sorted({i % len(main), (i + 4) % len(main)}) if main else []:
+                t = main[k]
+                out.append({"participant": person, "session_id": t["session_id"], "trial_id": t["trial_id"],
+                            "story_id": t.get("story_id"), "type": t.get("type"),
+                            "threshold_s": t.get("threshold_s") if t.get("type") == "dialogue" else None})
+            continue
+        for th in LEGACY_THRESHOLDS:
             live = [t for t in trials if t.get("type") == "dialogue" and t.get("threshold_s") == th]
             if live:
                 t = live[i % len(live)]

@@ -228,7 +228,7 @@ def question_keys(stimuli: dict | None, story_id: str) -> list[str] | None:
     qs = ((stimuli or {}).get("questions") or {})
     keys = qs.get(story_id) or qs.get("*")
     clips = (stimuli or {}).get("clips") or {}
-    if not isinstance(keys, list) or len(keys) != QUESTIONS_PER_STORY or not all(k in clips for k in keys):
+    if not isinstance(keys, list) or len(keys) != QUESTIONS_PER_STORY or len(set(keys)) != len(keys)             or not all(isinstance(k, str) and k in clips for k in keys):
         return None
     return keys
 
@@ -556,17 +556,30 @@ class Relay:
             if event["kind"] == "session_finished":
                 rt["ipad_ready"] = False
             # The question-based study: which answer is open, and how each ended (iPad reports).
-            if event["kind"] == "answer_open" and a and event.get("attempt_id") == a["attempt_id"]:
+            # These reports are retried by the iPad, so they can arrive late or twice: an answer opens
+            # only when newer than the last one opened, and closes only the answer it names (R61-F02).
+            ver = event.get("version") if isinstance(event.get("version"), int) and not isinstance(event.get("version"), bool) else None
+            if event["kind"] == "answer_open" and a and event.get("attempt_id") == a["attempt_id"]                     and ver is not None and ver > a.get("answer_version", 0):
+                a["answer_version"] = ver
                 a["answer"] = {"question": event.get("question"), "question_id": event.get("question_id"),
-                               "version": event.get("version"), "cap_s": event.get("cap_s"),
+                               "version": ver, "cap_s": event.get("cap_s"),
                                "budget_used_s": event.get("budget_used_s"), "received": self.clock()}
             if event["kind"] == "answer_closed" and a and event.get("attempt_id") == a["attempt_id"]:
-                if (a.get("answer") or {}).get("question_id") == event.get("question_id"):
+                cur = a.get("answer") or {}
+                # This answer, or a newer one, has closed: versions only rise, so the open one has ended too.
+                if cur and ver is not None and (ver > cur.get("version", 0)
+                                                or (ver == cur.get("version") and cur.get("question_id") == event.get("question_id"))):
                     a["answer"] = None
+                if ver is not None and ver > a.get("answer_version", 0):
+                    a["answer_version"] = ver                # closed before its open arrived: never reopened
                 a["budget_used_s"] = event.get("budget_used_s")
                 rt.setdefault("questions", {}).setdefault(a["trial_id"], {})[str(event.get("question"))] = {
                     "route": event.get("route"), "no_speech": event.get("no_speech")}
-            if event["kind"] == "trial_terminal" and event.get("questions"):
+            if event["kind"] == "completion_applied" and event.get("accepted") is False:
+                rt["notes"].append(f"the completion mark for {event.get('question_id')} was not applied on the iPad "
+                                   "(that answer had already ended)")
+            done = rt["done"].get(event.get("trial_id")) or {}
+            if event["kind"] == "trial_terminal" and event.get("questions")                     and done.get("attempt_id") == event.get("attempt_id"):
                 rt.setdefault("questions", {})[event.get("trial_id")] = {
                     str(q.get("index")): {"route": q.get("end_route"), "status": q.get("status"),
                                           "no_speech": q.get("no_speech")} for q in event["questions"]
@@ -1067,6 +1080,12 @@ def check_stimuli(directory: Path) -> tuple[dict | None, list[str]]:
     except (OSError, ValueError) as e:                 # R38-F01: reported, not a dropped connection
         return None, [f"{directory.name}/manifest.json cannot be read: {e}"]
     problems = []
+    # The question-based study needs three question clips for every story (R61-F07): a set made
+    # before it is listed as needing attention, not offered and then refused.
+    stories = man.get("stories") if isinstance(man.get("stories"), dict) else {}
+    if not stories or any(question_keys(man, sid) is None for sid in stories):
+        problems.append(f"{directory.name}: no question clips for every story (rendered before the question-based "
+                        "study): render again with tools/render_voice_sets.py")
     for key, clip in man["clips"].items():
         # Study clips are phoneme-timed (voice_lab.render_study, LIPSYNC-001; R41-F05).
         if man.get("kind") != "development-synthetic" and clip.get("track")                 and clip.get("track_timing") not in ("engine-phoneme-timing", "reference-aligned"):

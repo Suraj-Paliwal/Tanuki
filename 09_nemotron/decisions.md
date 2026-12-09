@@ -573,6 +573,40 @@ experimental protocol.
 
 **What would overturn it.** No approval for video, which means the camera stays off. Reviewed wording that differs from the drafts means it replaces them, and the clips are rendered again.
 
+## D14 — Question-based study: method choices for the controller (2026-12-09)
+
+**Context.** `DEVELOPMENT_PLAN.md` (2026-12-09) follows the protocol and consent form revised 2026-12-08 (`Downloads/Ethics/Latest`). In the new design:
+- three fixed questions per story;
+- thresholds of 1.0, 1.5 and 2.0 s;
+- at most one encouragement per question;
+- an End answer button (回答を終える) beside the spoken 「以上です」;
+- the camera off.
+
+The plan left four choices open before the controller could be built. The researcher settled them on 2026-12-09.
+
+**Decided (researcher).**
+1. **All three questions are always asked.** The 180 s story limit is kept by holding back a minimum answer time for each question still to come. Each answer's cap is `min(90, story time left − 30 × questions still to ask)`. The answer period runs from the question's audible end and counts thinking pauses and the encouragement, not story or question playback, nor the between-question pause. The 30 s reserve is an engineering default, recorded with every story; the researcher must confirm it before the allocation is frozen.
+2. **The instruction plays in the practice story only.** Main stories go from the story to Q1. The instruction wording is the protocol's (研究計画書 6-1), without the earlier extra sentence 「どこから話しても大丈夫です。」.
+3. **A timed-out answer moves on by itself**, through the same between-question screen (「次の質問を聞いてください」) and fixed 2 s pause as End answer. The reason is logged.
+4. **Claude drafts the 30 questions**, marked as drafts for Japanese-speaking reviewers (`texts.json` `questions_design`). There are three open wordings, the same in every main story apart from the person's name: they follow the story's order and name no unit's answer.
+
+**Implemented.**
+- Controller: `src/experiment/questions.js` (QCTL-001).
+- Materials, server and pages: QUI-001.
+- Scoring, export and replay: QSCORE-001.
+
+**This supersedes D13 for new sessions.**
+- Camera and saved video: the server refuses any camera mode except off. The video routes and the iPad camera code are removed. Videos saved before stay readable.
+- The 0.5 s threshold and the free-recall flow.
+
+Sessions made before carry no `protocol` field. They are analysed with their own thresholds and reported apart, never pooled.
+
+**Not decided by this.**
+- How encouragements across the three questions add up into the secondary scores. Measures are stored per question; the story sums are marked provisional.
+- The End answer button against the protocol's spoken 「以上です」: the instructions and consent materials must be reconciled before collection.
+- The wording of the button and its helper text, and of the 30 questions: they need Japanese-speaking reviewers.
+- The frozen allocation.
+
 ---
 
 ## Open research decisions these choices depend on

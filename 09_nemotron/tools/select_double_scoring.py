@@ -2,9 +2,10 @@
 
     python tools/select_double_scoring.py --data-root <dir> [--dry-run]
 
-STORY_COMPLETION_AND_EVALUATION_DRAFT.md proposal: per participant, one of the two live
-trials at every threshold plus one reference trial (for 12 participants, 48 recordings),
-rotating which one across participants (scoring.double_scoring_subset). Reads only the
+Question-based study (DEVELOPMENT_PLAN.md, 2026-12-09: "a predefined approximately 20% of
+main-story material"): two of each participant's nine main stories (24 of 108, 22%), from a
+hash of the participant ID (scoring.double_scoring_subset). Sessions made before keep the
+earlier proposal: one live trial per threshold plus one reference trial. Reads only the
 session plans, never scores or recordings. Writes <data-root>/double_scoring_subset.json
 once per participant: a later run adds only participants not yet listed and never changes
 or redraws an earlier row, so nothing can be redrawn after seeing results. The choice for
@@ -35,7 +36,8 @@ def plans(data_root: Path) -> dict[str, list[dict]]:
         if s.get("plan_kind") not in scoring.STUDY_PLAN_KINDS:
             continue
         person = s.get("participant_id") or s.get("session_id") or f.parent.name
-        out.setdefault(person, []).extend({**t, "session_id": s.get("session_id", f.parent.name)} for t in s.get("plan", []))
+        out.setdefault(person, []).extend({**t, "session_id": s.get("session_id", f.parent.name), "protocol": s.get("protocol")}
+                                          for t in s.get("plan", []))
     return out
 
 
@@ -58,8 +60,8 @@ def main(argv=None) -> int:
     else:
         new = p
         doc = {"kind": "tanuki-double-scoring-subset", "created_at": now,
-               "rule": "per participant one live trial per threshold and one reference trial, rotating by a hash of "
-                       "the participant ID (proposal)",
+               "rule": "question-v1: per participant two of the nine main stories (about 20%), from a hash of the "
+                       "participant ID; earlier sessions: one live trial per threshold and one reference trial (proposal)",
                "code": hashlib.sha256(Path(scoring.__file__).read_bytes()).hexdigest()[:16],
                "participants": [], "trials": [],
                "substitutions": "an unavailable recording is replaced by the participant's other trial of the same "

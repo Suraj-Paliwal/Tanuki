@@ -16,6 +16,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import scoring
 from score_api import _record
 from session_store import SessionStore, StoreError
 
@@ -51,7 +52,7 @@ def replay_view(store: SessionStore, session: str, trial: str, attempt: str) -> 
             # Output stopped at this clock time; heard until then plus the output delay.
             stopped += _num(p.get("output_delay_estimate_s")) or 0
             end = stopped if end is None else min(end, stopped)
-        plays.append({"clip": p.get("clip"), "key": info.get("key"), "file": info.get("file"),
+        plays.append({"clip": p.get("clip"), "question": p.get("question"), "key": info.get("key"), "file": info.get("file"),
                       "sha256": info.get("sha256"), "track": info.get("track"),
                       "track_sha256": info.get("track_sha256"), "text": info.get("text"),
                       "start": start, "end": end, "stopped": stopped is not None})
@@ -86,6 +87,10 @@ def replay_view(store: SessionStore, session: str, trial: str, attempt: str) -> 
         "avatar": srec.get("avatar") or (t.get("avatar") or {}).get("id"),
         "voice": (srec.get("stimuli") or {}).get("voice"), "voice_set": srec.get("stimuli_set"),
         "mic": mic, "plays": plays, "speech": speech, "video": video,
+        # A question-based story: each answer's period as recorded live (scoring.answer_windows).
+        "protocol": t.get("protocol"),
+        "answers": [{k: w[k] for k in ("index", "question_id", "status", "route", "start", "end")}
+                    for w in scoring.answer_windows(t)] if t.get("protocol") == scoring.PROTOCOL else [],
         "markers": {"recall_zero": _num(t.get("recall_zero")), "prompt_committed": _num(prompt.get("committed_at")),
                     "completion_mark": _num(t.get("completion_mark_at")), "terminal": _num(term.get("t")),
                     "terminal_reason": term.get("reason"), "stop_reason": term.get("stop_reason")},

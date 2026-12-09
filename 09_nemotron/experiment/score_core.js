@@ -26,6 +26,8 @@ export function formFrom(sheet) {
     uncertain: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.boundary_uncertain)),
     unresolved: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.unresolved)),
     onset: sheet?.completion_onset ?? null,
+    // Question-based story: the spoken 「以上です」 onset of each answer, if heard ({"1": t, ...}).
+    answerOnsets: { ...(sheet?.answer_completion_onsets ?? {}) },
     note: sheet?.note ?? '',
     outcome: sheet?.outcome ?? '',
     deviations: [...(sheet?.deviations ?? [])],
@@ -37,6 +39,7 @@ export function hasEntries(form) {
   return form.credited.some(Boolean) || form.evidence.some((e) => e.length) || form.onset !== null
     || (form.wrong ?? []).some((e) => e.length) || (form.unscorable ?? []).some(Boolean) || (form.uncertain ?? []).some(Boolean)
     || (form.unresolved ?? []).some(Boolean)
+    || Object.values(form.answerOnsets ?? {}).some((t) => t !== null && t !== undefined)
     || Boolean(form.note) || Boolean(form.outcome) || form.deviations.length > 0;
 }
 
@@ -46,6 +49,18 @@ export function pageInterval(markers, onset) {
   const stopped = ['ABORTED', 'FAULT', 'TIMEOUT'].includes(markers?.terminal);
   const ends = [onset, markers?.cap_at, stopped ? markers?.terminal_at : null].filter((x) => typeof x === 'number');
   return { start: markers?.recall_zero ?? -Infinity, end: ends.length ? Math.min(...ends) : Infinity };
+}
+
+/** The answer windows of a question-based story as the page can know them (scoring.answer_windows):
+ *  each answer from its start to the earlier of its live end and its annotated spoken onset;
+ *  a free-recall attempt has one window, pageInterval's. */
+export function pageWindows(view, form) {
+  if (!view?.answers?.length) return [pageInterval(view?.markers, form?.onset ?? null)];
+  return view.answers.filter((w) => typeof w.start === 'number').map((w) => {
+    const o = form?.answerOnsets?.[String(w.index)];
+    const ends = [w.end, typeof o === 'number' ? o : null].filter((x) => typeof x === 'number');
+    return { start: w.start, end: ends.length ? Math.min(...ends) : Infinity, index: w.index };
+  });
 }
 
 /** The sheet to save. The adjudicated sheet is the one that is scored: it carries every unit
@@ -61,6 +76,8 @@ export function buildSheet(form, { scorer, adjudicate, storyId, timeBasis }) {
     })),
     completion_onset: form.onset, note: form.note,
   };
+  const ao = Object.fromEntries(Object.entries(form.answerOnsets ?? {}).filter(([, t]) => t !== undefined));
+  if (Object.keys(ao).length) sheet.answer_completion_onsets = ao;
   if (adjudicate) { sheet.outcome = form.outcome; sheet.deviations = form.deviations; }
   return sheet;
 }
@@ -71,7 +88,9 @@ export function buildSheet(form, { scorer, adjudicate, storyId, timeBasis }) {
 export function ruleFourProblems(form, interval = { start: -Infinity, end: Infinity }) {
   // Only versions inside the scored interval count, as in scoring.py (R56-F02); at the same
   // time a wrong version sorts first, as Python sorts (t, False) before (t, True) (R56-F03).
-  const inside = (t) => t >= interval.start && t <= interval.end;
+  // A question-based story passes its answer windows: inside any of them counts.
+  const wins = Array.isArray(interval) ? interval : [interval];
+  const inside = (t) => wins.some((w) => t >= w.start && t <= w.end);
   const out = [];
   for (let i = 0; i < UNITS; i++) {
     const seq = [...form.evidence[i].filter(inside).map((t) => [t, true]),

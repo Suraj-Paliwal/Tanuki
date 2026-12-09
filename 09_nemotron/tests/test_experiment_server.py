@@ -716,7 +716,7 @@ class StopAndEndTest(unittest.TestCase):
         self.assertEqual((s["active"]["answer"]["question"], s["answer_elapsed_s"]), (1, 12.0))
         st, act = self.act("completion_mark")
         self.assertEqual((st, act["question_id"], act["version"], act["attempt_id"]), (200, "question_1", 1, "a001"))
-        ev({"kind": "answer_closed", "attempt_id": "a001", "question": 1, "question_id": "question_1",
+        ev({"kind": "answer_closed", "attempt_id": "a001", "question": 1, "question_id": "question_1", "version": 1,
             "route": "researcher_mark", "no_speech": False, "budget_used_s": 12})
         self.assertEqual(self.act("completion_mark")[0], 409, "after the answer closed")
         s = self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]
@@ -725,6 +725,39 @@ class StopAndEndTest(unittest.TestCase):
         # A report from another attempt changes nothing.
         ev({"kind": "answer_open", "attempt_id": "a999", "question": 2, "question_id": "question_2", "version": 2})
         self.assertIsNone(self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]["active"]["answer"])
+
+    def test_retried_answer_reports_never_rebind_the_mark_to_an_older_answer_r61_f02(self):
+        cap = self.session("Z1")
+        self.claim(cap)
+        ev = lambda e: self.req("POST", "/api/ipad/event", {"instance": "pA", "event": e}, cap=cap)   # noqa: E731
+        self.act("start_trial", trial_id="t1")
+        ev({"kind": "trial_started", "action_id": 1})
+        q = lambda k, v: {"attempt_id": "a001", "question": k, "question_id": f"question_{k}", "version": v}   # noqa: E731
+        ev({"kind": "answer_open", **q(2, 2), "cap_s": 90})
+        ev({"kind": "answer_open", **q(1, 1), "cap_s": 90})                  # Q1's open, retried late
+        ev({"kind": "answer_closed", **q(1, 1), "route": "participant_button"})   # Q1's close, late
+        st = self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]
+        self.assertEqual(st["active"]["answer"]["question_id"], "question_2", "the newer answer stays open")
+        self.assertEqual(self.act("completion_mark")[1]["question_id"], "question_2")
+        ev({"kind": "answer_closed", **q(3, 3), "route": "answer_cap"})       # Q3 closed before its open arrived
+        ev({"kind": "answer_open", **q(3, 3), "cap_s": 60})
+        self.assertIsNone(self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]["active"]["answer"], "never reopened")
+        ev({"kind": "completion_applied", "action_id": 2, "attempt_id": "a001", "question_id": "question_2", "accepted": False})
+        self.assertIn("was not applied on the iPad", self.req("GET", "/api/op/state?session_id=Z1", op="OP")[1]["notes"][-1])
+
+    def test_question_keys_must_be_three_distinct_clips_r61_f06(self):
+        clips = {k: {} for k in ("a", "b", "c")}
+        self.assertEqual(es.question_keys({"clips": clips, "questions": {"S01": ["a", "b", "c"]}}, "S01"), ["a", "b", "c"])
+        for bad in (["a", "b"], ["a", "a", "b"], ["a", "b", "x"], "abc"):
+            self.assertIsNone(es.question_keys({"clips": clips, "questions": {"S01": bad}}, "S01"), bad)
+
+    def test_a_voice_set_without_question_clips_needs_attention_r61_f07(self):
+        stim = self.tmp / "stim"
+        man = json.loads((stim / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(es.check_stimuli(stim)[1], [])
+        man.pop("questions")
+        (stim / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
+        self.assertTrue(any("no question clips" in p for p in es.check_stimuli(stim)[1]))
 
     def test_stop_is_available_outside_a_trial(self):
         cap = self.session("Z1")

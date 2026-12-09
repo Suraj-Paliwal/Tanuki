@@ -178,7 +178,35 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
-**Current priority, 2026-12-09 — question-based study migration:** See `DEVELOPMENT_PLAN.md` and the current-design notice in `ui/ux.md`. User requested an iPad End answer button and simpler older-adult UX. Plan specifies question-bound, idempotent completion, distinct immediate Stop, spoken/researcher fallback and no camera for the latest study. This is documentation only; the runtime still uses the prior trial model. Timer accounting, timeout progression and multi-question secondary scoring remain pending decisions. Older next-action entries below describe historical work and do not authorize camera use in the revised study.
+000000000000. **Question-based study migration, 2026-12-09 (`DEVELOPMENT_PLAN.md`; decisions.md D14).**
+   - **A. Controller** (`src/experiment/questions.js`, runner changes; `reviews/QCTL-001`): R60 PASS_FOR_SCOPE, 6 Minor, all fixed. 34 controller and runner tests.
+   - **B. Materials:**
+     - 30 draft questions and the protocol instruction (`texts.json`);
+     - 42 clips per voice set;
+     - the materials check;
+     - development question tones;
+     - thresholds 1.0/1.5/2.0 and the regenerated `candidate-dev-2`.
+     - All 18 voice sets are being re-rendered with the question clips (engines started locally for it).
+   - **C. Server and pages** (`reviews/QUI-001`, R61 in progress):
+     - camera refused and the video routes removed;
+     - Japanese only, consent with the two secondary-use choices, protocol and retention recorded;
+     - the completion mark bound to the open answer;
+     - Stop available outside a story;
+     - the iPad page with 回答を終える, larger text and a fixed 実験をやめる;
+     - the researcher page with Q1/Q2/Q3 status and answer timers.
+     - Synthetic browser runs: `validation/question_flow_synthetic.md`.
+   - **D. Scoring, export and replay** (`reviews/QSCORE-001`, R62 in progress):
+     - answer windows;
+     - units counted once per story;
+     - spoken onsets per answer;
+     - per-answer live and reference cuts;
+     - per-protocol thresholds, with earlier sessions apart;
+     - ~20% double scoring;
+     - `answers.csv`;
+     - the scoring page's per-answer marks;
+     - answer periods in the replay.
+   - **Next:** the iPad run (readability, reach, the two buttons, audio), then native review of the questions and button wording.
+**Current priority, 2026-12-09 — question-based study migration:** See `DEVELOPMENT_PLAN.md` and the current-design notice in `ui/ux.md`. User requested an iPad End answer button and simpler older-adult UX. Plan specifies question-bound, idempotent completion, distinct immediate Stop, spoken/researcher fallback and no camera for the latest study. *Updated later on 2026-12-09:* the runtime now runs this design (entry below; decisions.md D14). Timer accounting, instruction frequency and timeout progression were decided by the researcher; multi-question secondary scoring remains open. Older next-action entries below describe historical work and do not authorize camera use in the revised study.
 
 00000000000. **Replay page, 2026-12-09 (`experiment/replay.html`, `replay_api.py`, `tests/test_replay_api.py`; not yet reviewed).**
    - **Built:** an operator-only page that rebuilds one attempt: the Tanuki speaking the session's own clips and lip-sync tracks (hash-checked against the session's manifest) at the logged audible-start estimates, beside the saved camera video and the microphone recording, with a timeline. A reconstruction, not a screen recording; the page says so. Writes nothing.

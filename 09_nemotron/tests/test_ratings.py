@@ -49,6 +49,13 @@ class RatingRulesTest(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(StoreError):
                 ratings.check_values(values, played)
 
+    def test_an_encouragement_stopped_before_its_sound_was_not_heard_r61_f03(self):
+        # Question-based story: End answer 4 ms after commitment, before the audible start.
+        unheard = {"clip": "encouragement", "question": 2, "audible_start_estimate": 55.02, "stopped_at": 55.016}
+        heard = {"clip": "encouragement", "question": 3, "audible_start_estimate": 80.0, "stopped_at": 81.0}
+        self.assertFalse(ratings.encouragement_played({"plays": [unheard], "terminal": {"t": 100.0}}))
+        self.assertTrue(ratings.encouragement_played({"plays": [unheard, heard], "terminal": {"t": 100.0}}))
+
     def test_whether_the_encouragement_played_is_read_carefully(self):
         play = {"clip": "encouragement", "audible_start_estimate": 130.0}
         self.assertTrue(ratings.encouragement_played({"plays": [play], "terminal": {"t": 150.0}}))

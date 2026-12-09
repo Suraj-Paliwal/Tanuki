@@ -339,7 +339,8 @@
   "to_review": [
    "Whether 着いてから suggests a destination more than the story's own order does.",
    "Whether elderly listeners understand どんなことがありましたか as asking for details, not opinions.",
-   "Whether Q3 帰りには is too close to the story's own 帰りに (it is a time cue, not a unit)."
+   "Whether Q3 帰りには is too close to the story's own 帰りに (it is a time cue, not a unit).",
+   "Practice (P00) wording differs from the main template, and its Q2 「お店では」 names the place's category (R61-F04). The practice is unscored, but it is where participants learn what the questions sound like: reviewers decide whether to use the main wording (着いてから… / 帰りには…) instead."
   ]
  }
 }
