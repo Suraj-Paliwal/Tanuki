@@ -1,0 +1,55 @@
+=== run 1 (Edge's default fake microphone: no speech) ===
+camera record setup refused: 400 the camera is off in this study (研究計画書 8-1: no face images or video)
+English setup refused: 400 the study is Japanese: language must be ja
+camera elements on the page: none
+ready UI: {"phase":"しばらくお待ちください","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"マイク オン"}
+practice, story playing: {"phase":"お話を聞いてください","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"● 録音中"}
+mark during the story: 409 no answer is open: the completion mark applies only while the participant is answering
+practice Q1 open: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+after double tap: {"phase":"次の質問を聞いてください","btn":"回答を受け付けました","shown":true,"disabled":true,"stop":"実験をやめる","mic":"● 録音中"}
+Q2 open: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+second mark after Q2 closed: 409 no answer is open: the completion mark applies only while the participant is answering
+practice end UI: {"phase":"ありがとうございました","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"マイク オン"}
+practice: COMPLETE | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"researcher_mark","status":"answered","no_speech":true},"3":{"route":"participant_button","status":"answered","no_speech":true}}
+d1 Q2 before Stop: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+d1: ABORTED | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"stopped","status":"interrupted","no_speech":true},"3":{"route":null,"status":"not_reached","no_speech":null}}
+after the participant Stop: {"phase":"ありがとうございました","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる (disabled)","mic":"マイク オン"} | mic_open false
+r1: COMPLETE | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"participant_button","status":"answered","no_speech":true},"3":{"route":"participant_button","status":"answered","no_speech":true}}
+researcher Stop outside a trial: mic_open false | iPad status: Stopped. The microphone is off. To continue, tap "Turn on microphone and sound" (this turns the microphone on).
+getUserMedia calls: 
+  d1/a002: files chunks,microphone.wav,trial.json; protocol question-v1; terminal ABORTED; upload complete true continuous true
+     Q1 question_1: answered route=participant_button no_speech=true cap=90 prompt=no
+     Q2 question_2: interrupted route=stopped no_speech=true cap=90 prompt=no
+     Q3 question_3: not_reached route=null no_speech=null cap=null prompt=no (stopped)
+     plays: story question1 question2; flags 0; faults []; camera {"mode":"off","note":"this study records no video (研究計画書 8-1)"}
+  practice/a001: files chunks,microphone.wav,trial.json; protocol question-v1; terminal COMPLETE; upload complete true continuous true
+     Q1 question_1: answered route=participant_button no_speech=true cap=90 prompt=no
+     Q2 question_2: answered route=researcher_mark no_speech=true cap=90 prompt=no
+     Q3 question_3: answered route=participant_button no_speech=true cap=90 prompt=no
+     plays: story instruction question1 question2 question3; flags 0; faults []; camera {"mode":"off","note":"this study records no video (研究計画書 8-1)"}
+  r1/a003: files chunks,microphone.wav,trial.json; protocol question-v1; terminal COMPLETE; upload complete true continuous true
+     Q1 question_1: answered route=participant_button no_speech=true cap=90 prompt=no
+     Q2 question_2: answered route=participant_button no_speech=true cap=90 prompt=no
+     Q3 question_3: answered route=participant_button no_speech=true cap=90 prompt=no
+     plays: story question1 question2 question3; flags 0; faults []; camera {"mode":"off","note":"this study records no video (研究計画書 8-1)"}
+page exceptions: none
+ipad log tail: 05:42:22.000 show_between 2 at 16.232 / 05:42:23.998 play question 3 at 18.232 / 05:42:25.596 answer_open 3 at 19.824 / 05:42:26.928 output stopped at 21.160 / 05:42:26.928 stop_output at 21.160 / 05:42:26.929 terminal COMPLETE / 05:42:27.744 upload: complete=true continuous=true  / 05:42:28.007 action 5 stop / 05:42:28.296 action 6 end_session / 
+=== run 2 (fake microphone fed from a looped synthesized speech-and-pause file) ===
+camera record setup refused: 400 the camera is off in this study (研究計画書 8-1: no face images or video)
+English setup refused: 400 the study is Japanese: language must be ja
+camera elements on the page: none
+ready UI: {"phase":"しばらくお待ちください","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"マイク オン"}
+Q1 after 9 s: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+Q2 after 9 s: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+Q3 after 9 s: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+d1: COMPLETE | questions {"1":{"route":"participant_button","status":"answered","no_speech":false},"2":{"route":"participant_button","status":"answered","no_speech":false},"3":{"route":"participant_button","status":"answered","no_speech":false}}
+getUserMedia calls: {"audio":{"echoCancellation":false,"noiseSuppression":false,"autoGainControl":false,"channelCount":1}}
+  d1/a001: files chunks,microphone.wav,trial.json; protocol question-v1; terminal COMPLETE; upload complete true continuous true
+     Q1 question_1: answered route=participant_button first_speech=10.86 answer_zero=10.86 candidates=1 prompt={"committed_at":13.392,"ended_at":14.413,"index":0,"stopped_at":null}
+     Q2 question_2: answered route=participant_button first_speech=26.02 answer_zero=23.73 candidates=1 prompt={"committed_at":28.976,"ended_at":30.003333333333334,"index":0,"stopped_at":null}
+     Q3 question_3: answered route=participant_button first_speech=36.75 answer_zero=36.75 candidates=1 prompt={"committed_at":39.408,"ended_at":40.43266666666666,"index":0,"stopped_at":null}
+     flags: early_speech, early_speech@Q1, speech_in_progress_at_answer_zero@Q1, early_speech@Q3, speech_in_progress_at_answer_zero@Q3
+     encouragement plays: question_1 stopped=null; question_2 stopped=null; question_3 stopped=null
+     plays: story question1 encouragement1 question2 encouragement2 question3 encouragement3; flags 7; faults []; camera {"mode":"off","note":"this study records no video (研究計画書 8-1)"}
+page exceptions: none
+ipad log tail: 05:43:44.167 show_between 2 at 32.992 / 05:43:46.160 play question 3 at 34.992 / 05:43:47.930 answer_open 3 at 36.754 / 05:43:50.580 commit_prompt encouragement 3 at 39.408 / 05:43:57.162 output stopped at 45.992 / 05:43:57.162 stop_output at 45.992 / 05:43:57.162 terminal COMPLETE / 05:43:58.391 upload: complete=true continuous=true  / 05:43:58.517 action 2 end_session / 
