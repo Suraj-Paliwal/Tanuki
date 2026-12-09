@@ -1,8 +1,10 @@
 # Development review index
 
+2026-12-09: `REPLAY-002` — replay robustness and keeping old clip sets (after P01-S01's clips were lost to a re-render). R64 NEEDS_FIXES (2 Major, 3 Minor), all addressed; R65 fix verification still to run. [Resolution](REPLAY-002/resolution.md).
+
 2026-12-09: `QUI-001` — question study materials, server, iPad and researcher pages (checkpoints B and C). R61 PASS_FOR_SCOPE, 7 Minor, all fixed without re-review; plus a server listen-backlog change found in the browser re-runs. [Resolution](QUI-001/resolution.md).
 
-2026-12-09: `QSCORE-001` — question study scoring, reference cuts, export, scoring page and replay (checkpoint D). R62 NEEDS_FIXES (2 Major, 3 Minor), all addressed; R63 fix verification of the Majors pending. [Resolution](QSCORE-001/resolution.md).
+2026-12-09: `QSCORE-001` — question study scoring, reference cuts, export, scoring page and replay (checkpoint D). R62 NEEDS_FIXES (2 Major, 3 Minor), all addressed; R63 fix verification: both Majors FIXED, PASS_FOR_SCOPE, 5 new Minor fixed without re-review. [Resolution](QSCORE-001/resolution.md).
 
 2026-12-09: `QCTL-001` — question-based story controller (`src/experiment/questions.js`, runner changes), checkpoint A of the question-study migration. R60 PASS_FOR_SCOPE, 6 Minor, all fixed without re-review. [Resolution](QCTL-001/resolution.md). Pages not yet switched.
 

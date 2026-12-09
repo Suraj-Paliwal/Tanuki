@@ -321,14 +321,23 @@ async function loadAttempt(ids) {
     setStatus('loading the Tanuki…');
     if (a.avatar) await ensureView(a.avatar);
     setStatus('loading the clips…');
-    const tracks = {}, buffers = {};
+    // A clip this server does not have never stops the replay: the microphone and video still
+    // play, and the page says which clips are missing (2026-12-09).
+    // Each file is fetched once; a play whose voice is missing gets no mouth either, so every
+    // play of the same clip behaves the same (R64-F04). Voice and mouth are reported apart.
+    const tracks = {}, buffers = {}, missingVoice = new Set(), missingMouth = new Set();
     for (const p of a.plays) {
-      if (!buffers[p.file]) buffers[p.file] = await decode(await (await api(`/api/op/replay/clip?${q({ session_id: a.session_id, name: p.file })}`)).arrayBuffer());
-      p.buffer = buffers[p.file];
-      if (p.track) {
-        tracks[p.track] ??= await (await api(`/api/op/replay/clip?${q({ session_id: a.session_id, name: p.track })}`)).json();
-        p.trackData = tracks[p.track];
+      if (!(p.file in buffers)) {
+        try { buffers[p.file] = await decode(await (await api(`/api/op/replay/clip?${q({ session_id: a.session_id, name: p.file })}`)).arrayBuffer()); }
+        catch (e) { buffers[p.file] = null; missingVoice.add(`${p.file}: ${e.message}`); }
       }
+      p.buffer = buffers[p.file];
+      if (!p.buffer || !p.track) continue;
+      if (!(p.track in tracks)) {
+        try { tracks[p.track] = await (await api(`/api/op/replay/clip?${q({ session_id: a.session_id, name: p.track })}`)).json(); }
+        catch (e) { tracks[p.track] = null; missingMouth.add(`${p.track}: ${e.message}`); }
+      }
+      p.trackData = tracks[p.track];
     }
     setStatus('loading the microphone recording…');
     for (const m of a.mic) m.buffer = await decode(await (await api(`/api/op/score/audio?${q({ ...ids, file: m.index })}`)).arrayBuffer());
@@ -344,7 +353,7 @@ async function loadAttempt(ids) {
       else $('camEmpty').textContent = 'The saved video could not be played in this browser.';
     }
     if (my !== loadSeq) return;
-    const ends = [...a.mic.map((m) => m.start + m.buffer.duration), ...a.plays.map((p) => p.end ?? p.start + p.buffer.duration)];
+    const ends = [...a.mic.map((m) => m.start + m.buffer.duration), ...a.plays.map((p) => p.end ?? p.start + (p.buffer?.duration ?? 0))];
     const starts = [...a.mic.map((m) => m.start), ...a.plays.map((p) => p.start)];
     if (a.video?.clock_start !== null && a.video?.clock_start !== undefined && Number.isFinite(v.duration)) {
       starts.push(a.video.clock_start); ends.push(a.video.clock_start + v.duration);
@@ -357,6 +366,11 @@ async function loadAttempt(ids) {
     syncVideo(true);
     $('playBtn').disabled = false;
     setStatus('');
+    const notes = [];
+    if (missingVoice.size) notes.push(`The Tanuki's voice (and its mouth) is missing for part of this replay; the microphone and video still play: ${[...missingVoice].join('; ')}`);
+    if (missingMouth.size) notes.push(`The Tanuki's mouth movement is missing for part of this replay (its voice plays): ${[...missingMouth].join('; ')}`);
+    setErr(notes.join('
+'));
   } catch (e) {
     if (my === loadSeq) { setStatus(''); setErr(`Could not load this attempt: ${e.message}`); }
   }
@@ -365,7 +379,7 @@ async function loadAttempt(ids) {
 async function init() {
   if (!OP) { setErr('Open this page with the replay link the server printed (…/replay.html#op=…).'); return; }
   try {
-    const list = (await (await api('/api/op/score/attempts')).json()).attempts;
+    const list = (await (await api('/api/op/replay/attempts')).json()).attempts;      // newest session first
     const pick = $('pick');
     pick.replaceChildren(...list.map((a) => Object.assign(document.createElement('option'), {
       value: JSON.stringify({ session_id: a.session_id, trial_id: a.trial_id, attempt_id: a.attempt_id }),

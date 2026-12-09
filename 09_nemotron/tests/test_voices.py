@@ -281,6 +281,30 @@ class RenderTest(unittest.TestCase):
         (self.tmp / "study" / "S03.wav").unlink()
         self.assertTrue(any("S03" in p and "missing" in p for p in es.check_stimuli(self.tmp / "study")[1]))
 
+    def test_rendering_again_archives_the_set_a_session_used_r64_f01(self):
+        """The Voice Preview's stimuli/study (the server default, used by sessions without a
+        voice set): a session made between two renders keeps its exact clips."""
+        import replay_api
+        import stimulus_archive
+        texts = self.texts()
+        eng = FakeEngine()
+        row = next(r for r in voices.catalog({"aivisspeech": eng.info()}) if r.get("style_id") == 2)
+        voices.REFERENCE_ENGINE = FakeNemo
+        try:
+            first = voice_lab.render_study(eng, row, 0.9, json.loads(texts.read_text(encoding="utf-8")), self.tmp / "study", texts)
+            frozen = {"stimuli": first}                       # what a session created now would record
+            clip = first["clips"]["S01"]
+            original = (self.tmp / "study" / clip["file"]).read_bytes()
+            for _ in range(2):
+                voice_lab.render_study(eng, row, 1.1, json.loads(texts.read_text(encoding="utf-8")), self.tmp / "study", texts)
+        finally:
+            voices.REFERENCE_ENGINE = None
+        self.assertFalse((self.tmp / "study.previous").exists(), "nothing is left aside unarchived")
+        self.assertGreaterEqual(len(stimulus_archive.archived_versions(self.tmp / "study")), 2)
+        dirs = replay_api.session_clip_dirs(frozen, {}, self.tmp / "study")
+        body, _ = stimulus_archive.find_clip(clip["file"], clip["sha256"], dirs)
+        self.assertEqual(body, original)
+
 
 if __name__ == "__main__":
     unittest.main()

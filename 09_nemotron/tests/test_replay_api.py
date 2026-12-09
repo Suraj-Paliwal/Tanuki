@@ -100,6 +100,64 @@ class ReplayApiTest(unittest.TestCase):
         with self.assertRaises(StoreError):
             replay_api.clip_bytes(self.store, "P1-S1", "S01.wav", {}, None)     # set not on this server
 
+    def test_development_tones_are_found_when_the_server_was_started_without_them(self):
+        import replay_api as ra
+        s = json.loads((self.store.root / "P1-S1" / "session.json").read_text(encoding="utf-8"))
+        s.pop("stimuli_set")
+        s["stimuli"]["kind"] = "development-synthetic"
+        (self.store.root / "P1-S1" / "session.json").write_text(json.dumps(s), encoding="utf-8")
+        real = ra.DEV_STIMULI
+        ra.DEV_STIMULI = self.tmp / "setA"
+        try:
+            self.assertEqual(ra.clip_bytes(self.store, "P1-S1", "S01.wav", {}, None)[0], CLIP)
+            with self.assertRaises(StoreError) as e:
+                ra.clip_bytes(self.store, "P1-S1", "ENC.wav", {}, None)
+            self.assertEqual(e.exception.status, 409, "a file that differs is never served")
+        finally:
+            ra.DEV_STIMULI = real
+
+    def test_a_set_rendered_again_still_replays_the_sessions_own_clips_from_the_archive(self):
+        import stimulus_archive as sa
+        (self.tmp / "setA" / "manifest.json").write_text('{"rendered_at": "2026-12-07T11:04:24+0900"}', encoding="utf-8")
+        kept = sa.archive_set(self.tmp / "setA")
+        self.assertEqual(kept.parent, self.tmp / "_archive" / "setA")
+        self.assertTrue(kept.name.startswith("2026-12-07T11_04_24_0900-"))
+        self.assertEqual(sa.archive_set(self.tmp / "setA"), kept, "the same version is kept once")
+        (self.tmp / "setA" / "S01.wav").write_bytes(b"rendered again: different audio")
+        self.assertEqual(replay_api.clip_bytes(self.store, "P1-S1", "S01.wav", self.sets, None)[0], CLIP)
+        # The set folder gone altogether: the archive still answers (R64-F03).
+        import shutil as sh
+        sh.rmtree(self.tmp / "setA")
+        self.assertEqual(replay_api.clip_bytes(self.store, "P1-S1", "S01.wav", self.sets, None)[0], CLIP)
+
+    def test_an_interrupted_or_foreign_archive_never_counts_as_kept_r64_f02(self):
+        import stimulus_archive as sa
+        d = self.tmp / "setA"
+        (d / "manifest.json").write_text('{"clips": {}}', encoding="utf-8")       # no rendered_at
+        first = sa.archive_set(d)
+        (d / "S01.wav").write_bytes(b"version two")
+        second = sa.archive_set(d)
+        self.assertNotEqual(first, second, "two undated versions never share a folder")
+        self.assertEqual((first / "S01.wav").read_bytes(), CLIP)
+        # A leftover partial copy is redone, and a folder holding something else is refused.
+        (d / "manifest.json").write_text('{"clips": {}, "v": 3}', encoding="utf-8")
+        name = sa.archive_set(d).name
+        (sa.archive_root(d) / (name + ".partial")).mkdir()
+        (d / "manifest.json").write_text('{"clips": {}, "v": 4}', encoding="utf-8")
+        four = sa.archive_set(d)
+        (four / "S01.wav").write_bytes(b"tampered")
+        with self.assertRaises(sa.ArchiveError):
+            sa.archive_set(d)
+        self.assertNotIn(sa.archive_root(d) / (name + ".partial"), sa.archived_versions(d))
+
+    def test_the_list_is_newest_session_first(self):
+        make_attempt(self.store, sid="P2-S1")
+        for sid, when in (("P1-S1", "2026-12-07T01:00:00"), ("P2-S1", "2026-12-09T01:00:00")):
+            f = self.store.root / sid / "session.json"
+            rec = json.loads(f.read_text(encoding="utf-8")); rec["created_at"] = when
+            f.write_text(json.dumps(rec), encoding="utf-8")
+        self.assertEqual([a["session_id"] for a in replay_api.list_attempts(self.store)["attempts"]], ["P2-S1", "P1-S1"])
+
     def test_video_bytes_and_type(self):
         body, ctype = replay_api.video_bytes(self.store, "P1-S1", "d1", "a001")
         self.assertEqual((body[4:8], ctype), (b"ftyp", "video/mp4"))
@@ -123,7 +181,8 @@ class ReplayRoutesTest(unittest.TestCase):
 
     def test_every_replay_route_needs_the_operator(self):
         q = "session_id=P1-S1&trial_id=d1&attempt_id=a001"
-        paths = (f"/api/op/replay/attempt?{q}", f"/api/op/replay/video?{q}", "/api/op/replay/clip?session_id=P1-S1&name=S01.wav")
+        paths = (f"/api/op/replay/attempt?{q}", f"/api/op/replay/video?{q}", "/api/op/replay/clip?session_id=P1-S1&name=S01.wav",
+                 "/api/op/replay/attempts")      # R64-F05
         cap = self.t.session("S9")
         for path in paths:
             with self.subTest(path=path):

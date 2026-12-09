@@ -43,3 +43,5 @@ stimuli/study.previous/
 # render_voice_sets.py swaps each set in whole and keeps the old one aside until the next render
 stimuli/voices/*.rendering/
 stimuli/voices/*.previous/
+stimuli/voices/_archive/
+stimuli/_archive/

@@ -17,7 +17,11 @@ import json
 from pathlib import Path
 
 import scoring
+import stimulus_archive
 from score_api import _record
+
+DEV_STIMULI = Path(__file__).resolve().parent / ".dev-stimuli"   # tools/make_dev_stimuli.py
+VOICE_SETS = Path(__file__).resolve().parent / "stimuli" / "voices"
 from session_store import SessionStore, StoreError
 
 RECONSTRUCTION_NOTE = (
@@ -100,6 +104,24 @@ def replay_view(store: SessionStore, session: str, trial: str, attempt: str) -> 
     }
 
 
+def session_clip_dirs(srec: dict, sets: dict, default_dir: Path | None, voice_sets: Path | None = None,
+                      dev_tones: bool = True) -> list[Path]:
+    """Where a session's clips can be (one list for the replay and the iPad route; R64-F03): its
+    voice set as it is now (or the default clips for a session without one) and that set's
+    archived versions (stimulus_archive); for a development session also the development tones
+    (.dev-stimuli), which the server may not have been started with. Only a file matching the
+    session's frozen manifest is ever served from any of them."""
+    key = srec.get("stimuli_set")
+    if key:
+        cur = (sets.get(key) or {}).get("dir") or (Path(voice_sets or VOICE_SETS) / key)
+    else:
+        cur = default_dir
+    dirs = stimulus_archive.clip_dirs(cur)
+    if dev_tones and ((srec.get("stimuli") or {}).get("kind")) == "development-synthetic":
+        dirs.append(DEV_STIMULI)
+    return dirs
+
+
 def clip_bytes(store: SessionStore, session: str, name: str, sets: dict, default_dir: Path | None) -> tuple[bytes, str]:
     """A clip's audio or lip-sync track from the session's own voice set, checked against the
     manifest frozen into the session when it was created."""
@@ -114,19 +136,32 @@ def clip_bytes(store: SessionStore, session: str, name: str, sets: dict, default
             break
     else:
         raise StoreError("this session's manifest does not name that file", 404)
-    key = srec.get("stimuli_set")
-    base = (sets.get(key) or {}).get("dir") if key else default_dir
-    if base is None:
-        raise StoreError("this session's voice set is not on this server", 404)
     if Path(name).name != name:
         raise StoreError("bad file name", 400)
-    try:
-        body = (Path(base) / name).read_bytes()
-    except OSError:
-        raise StoreError(f"{name} is missing from the voice set", 404) from None
-    if hashlib.sha256(body).hexdigest() != digest:
+    body, found_other = stimulus_archive.find_clip(name, digest, session_clip_dirs(srec, sets, default_dir))
+    if body is not None:
+        return body, ctype
+    if found_other:
         raise StoreError(f"{name} has changed since this session was created; the replay would not be the same", 409)
-    return body, ctype
+    raise StoreError(f"{name} is not on this server (the session's voice set or clips are missing)", 404)
+
+
+def list_attempts(store: SessionStore) -> dict:
+    """The scoring list (score_api.list_attempts), newest session first, so the page opens on the
+    latest recording rather than the oldest (2026-12-09)."""
+    import score_api
+    out = score_api.list_attempts(store)
+    created = {}
+    for a in out["attempts"]:
+        sid = a["session_id"]
+        if sid not in created:
+            try:
+                created[sid] = store.session(sid).get("created_at") or ""
+            except (StoreError, OSError, ValueError):
+                created[sid] = ""
+        a["session_created_at"] = created[sid]
+    out["attempts"].sort(key=lambda a: (a["session_created_at"], a["session_id"], a["trial_id"], a["attempt_id"]), reverse=True)
+    return out
 
 
 def video_bytes(store: SessionStore, session: str, trial: str, attempt: str) -> tuple[bytes, str]:

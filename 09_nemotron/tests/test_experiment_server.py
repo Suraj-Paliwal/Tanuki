@@ -633,6 +633,26 @@ class VoiceSetTest(unittest.TestCase):
 
     tearDown = ServerTest.tearDown
 
+    def test_a_set_rendered_again_during_a_session_serves_the_sessions_own_clips_from_the_archive(self):
+        import shutil as sh
+        import stimulus_archive
+        st, out = self.req("POST", "/api/op/session", {"session_id": "VS2", "plan": PLAN, "voice_set": "nemo-2"}, op="OP")
+        cap = out["ipad_capability"]
+        rec = json.loads((self.tmp / "data" / "VS2" / "session.json").read_text(encoding="utf-8"))
+        clip = next(iter(rec["stimuli"]["clips"].values()))["file"]
+        original = (self.sets / "nemo-2" / clip).read_bytes()
+        self.assertEqual(self.req("GET", f"/stimuli/{clip}", cap=cap)[0], 200)
+        kept = stimulus_archive.archive_set(self.sets / "nemo-2")
+        (self.sets / "nemo-2" / clip).write_bytes(b"rendered again")
+        st, body = self.req("GET", f"/stimuli/{clip}", cap=cap)
+        self.assertEqual((st, body), (200, original))
+        # The set missing from the server altogether (R64-F03): the archive still serves it.
+        self.httpd.RequestHandlerClass.cfg["stimulus_sets"].pop("nemo-2", None)
+        sh.rmtree(self.sets / "nemo-2")
+        self.assertEqual(self.req("GET", f"/stimuli/{clip}", cap=cap), (200, original))
+        sh.rmtree(kept)
+        self.assertEqual(self.req("GET", f"/stimuli/{clip}", cap=cap)[0], 404, "nothing kept: not found")
+
     def test_sets_are_listed_chosen_per_session_and_served_from_their_own_folder(self):
         info = self.req("GET", "/api/op/sessions", op="OP")[1]
         rows = {v["key"]: v for v in info["voice_sets"]}

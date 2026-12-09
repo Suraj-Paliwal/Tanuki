@@ -178,6 +178,23 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+0000000000000. **Replay fixes and the loss of P01-S01's clips, 2026-12-09 (`reviews/REPLAY-002`).**
+   - **Seen:** on the replay page nothing played. All DEV sessions used the development tones, but the server ran without `--dev-stimuli`, so every clip was a 404, and the first missing clip stopped the whole page.
+   - **Loss (caused by this session):**
+     - Re-rendering all voice sets (checkpoint B) replaced the clips of `aivisspeech-1310138976`, the set P01-S01 used on 2026-12-07. A new render is not byte-identical.
+     - The previous copies were in its `.previous` folder, and I deleted that during clean-up. The WAV files were not in Git.
+     - A search of the 1,032 WAV files on this PC found 0 of P01-S01's 12 clips.
+     - P01-S01 was the researcher's own iPad test, not a participant. Its microphone and video recordings are intact.
+     - Its replay now plays the microphone and video without the Tanuki's voice, and says so.
+   - **Fixed** (after R64: archiving is in `voice_lab.render_study` via `stimulus_archive.py`, so it covers the Voice Preview's default clips and every voice set; R65 fix verification still to run):
+     - `tools/render_voice_sets.py` copies a set into `stimuli/voices/_archive/<set>/<rendered_at>/` (outside Git) before replacing it, and never deletes an archived version.
+     - The replay (`replay_api.clip_bytes`) and the iPad clip route (`experiment_server._stimulus`) look there for a session's exact clips, by SHA-256.
+     - The replay also finds the development tones without `--dev-stimuli`, keeps playing when a clip is missing (with a note), and lists the newest session first (`/api/op/replay/attempts`).
+     - The server's start-up message names the ready voice sets instead of saying no session can be created.
+   - **iPad run, later the same day (P01-Q01, candidate allocation row P01, voice 阿井田 茂):**
+     - The practice and p1 (reference) were run. Both COMPLETE, uploads complete, no faults, and no encouragement (correct for reference stories).
+     - The questions ended by 回答を終える and by the researcher's mark.
+     - Not yet run: a dialogue story (p2 onwards), a break, End session.
 000000000000. **Question-based study migration, 2026-12-09 (`DEVELOPMENT_PLAN.md`; decisions.md D14).**
    - **A. Controller** (`src/experiment/questions.js`, runner changes; `reviews/QCTL-001`): R60 PASS_FOR_SCOPE, 6 Minor, all fixed. 34 controller and runner tests.
    - **B. Materials:**
@@ -186,7 +203,7 @@ files. Everything after it is uncommitted:
      - the materials check;
      - development question tones;
      - thresholds 1.0/1.5/2.0 and the regenerated `candidate-dev-2`.
-     - All 18 voice sets are being re-rendered with the question clips (engines started locally for it).
+     - All 18 voice sets were re-rendered with the question clips (42 clips each; every set passes the server's clip check; fumifumi still fails its lip-sync check and stays out). The engines were started locally for this and stopped afterwards.
    - **C. Server and pages** (`reviews/QUI-001`: R61 PASS_FOR_SCOPE, 7 Minor, all fixed; the server listen backlog was raised to 64 after intermittent headless failures):
      - camera refused and the video routes removed;
      - Japanese only, consent with the two secondary-use choices, protocol and retention recorded;
@@ -195,7 +212,7 @@ files. Everything after it is uncommitted:
      - the iPad page with 回答を終える, larger text and a fixed 実験をやめる;
      - the researcher page with Q1/Q2/Q3 status and answer timers.
      - Synthetic browser runs: `validation/question_flow_synthetic.md`.
-   - **D. Scoring, export and replay** (`reviews/QSCORE-001`: R62 NEEDS_FIXES, 2 Major and 3 Minor, all addressed; R63 fix verification in progress):
+   - **D. Scoring, export and replay** (`reviews/QSCORE-001`: R62 NEEDS_FIXES, 2 Major and 3 Minor; R63 found both Majors FIXED and passed, with 5 Minor fixed after):
      - answer windows;
      - units counted once per story;
      - spoken onsets per answer;

@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import shutil
 import ssl
 import sys
 import threading
@@ -38,6 +39,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import bench_server as bs  # noqa: E402
 import experiment_server as es  # noqa: E402
 import voices  # noqa: E402
+import stimulus_archive  # noqa: E402
 
 TEXTS = ROOT / "stimuli" / "source" / "texts.json"
 CACHE = ROOT / ".preparation" / "voice_lab"
@@ -160,7 +162,15 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
     """The study clips (10 stories, their 30 questions, instruction, encouragement), each with
     a verified track, and their manifest.
     Written to a new directory and swapped in whole, so a failed render never
-    leaves a half-new set."""
+    leaves a half-new set. The set it replaces is archived first and checked file by file
+    (stimulus_archive): sessions that used it keep their own clips (2026-12-09)."""
+    try:
+        stimulus_archive.archive_set(out)
+        old = out.with_name(out.name + ".previous")
+        if old.exists():
+            stimulus_archive.archive_set(old)          # left by a render before archiving existed
+    except stimulus_archive.ArchiveError as e:
+        raise LabError(str(e), 500) from None
     tmp = out.with_name(out.name + ".rendering")
     if tmp.exists():
         for p in tmp.iterdir():
@@ -209,14 +219,14 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
         "instruction": "instruction", "encouragement": "encouragement",
     }
     (tmp / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # Both the current set and any older ".previous" are archived above, so they can go.
     old = out.with_name(out.name + ".previous")
     if old.exists():
-        for p in old.iterdir():
-            p.unlink()
-        old.rmdir()
+        shutil.rmtree(old)
     if out.exists():
         out.rename(old)
     tmp.rename(out)
+    shutil.rmtree(old, ignore_errors=True)
     return manifest
 
 

@@ -603,6 +603,12 @@ Sessions made before carry no `protocol` field. They are analysed with their own
 
 **Not decided by this.**
 - How encouragements across the three questions add up into the secondary scores. Measures are stored per question; the story sums are marked provisional.
+- **No speech in a question-based story** (FIXED_RULES `question_no_speech`, a proposal):
+  - a story whose every answer reached its time limit with no speech is the "timeout with no speech" that `no_speech_timeout` governs: excluded by default, never a silent 0;
+  - an answer ended by End answer or the mark before any speech is "nothing to add" and is scored as given;
+  - a unit marked in an answer where the detector heard no speech needs review.
+
+  The research team decides whether these readings stand.
 - The End answer button against the protocol's spoken 「以上です」: the instructions and consent materials must be reconciled before collection.
 - The wording of the button and its helper text, and of the 30 questions: they need Japanese-speaking reviewers.
 - The frozen allocation.

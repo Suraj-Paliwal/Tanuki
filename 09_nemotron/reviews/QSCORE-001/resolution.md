@@ -11,3 +11,18 @@ R62 (fresh Goldfish, critic stage) returned **NEEDS_FIXES**: 2 Major, 3 Minor (`
 | F05 | `tools/make_question_parity.mjs` writes `tests/fixtures/question_parity.json`: five stories run through the live `QuestionTrialController`, one of them with speech already running at an answer's start. `test_f05_...` checks that the offline per-answer cut equals each live commit. A mutation check (setting the in-progress `armed` start to False) makes it fail. |
 
 Tests: `tests/test_question_scoring.py` 18; full suite 476 Python and 216 JavaScript, all passing.
+
+## Round 2 (R63 fix verification)
+
+R63 results:
+- **R62-F01 and R62-F02:** FIXED.
+- **Verdict:** PASS_FOR_SCOPE, with 5 new Minor findings, fixed without re-review.
+
+| Finding | Fix |
+|---|---|
+| R63-F01 | The rows set before scoring use the live answers only: an annotated onset shapes a window once the sheet is validated, so a rejected onset never exports an inverted window. A story with unscorable units (not scored) gets blank unit measures. |
+| R63-F02 | `load_attempts` gives a record without a protocol its session's protocol. A recovered record with no question data gets three rows with the status "unknown: recovered after a reload". |
+| R63-F03, F04 | Any version, correct or wrong, marked inside an answer where the detector heard no speech sends the story to review. The check runs before anything is counted. |
+| R63-F05 | The story-level `no_speech` comes from the live record for every question story, scored or not. decisions.md D14 now lists the no-speech readings as an open research decision. |
+
+Tests: `tests/test_question_scoring.py` 22.

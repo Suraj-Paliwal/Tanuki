@@ -54,6 +54,7 @@ import export_results  # noqa: E402
 from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES  # noqa: E402
 import score_api  # noqa: E402
 import replay_api  # noqa: E402
+import stimulus_archive  # noqa: E402
 import ratings  # noqa: E402
 
 MAX_JSON = 4 * 1024 * 1024
@@ -790,6 +791,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not self._operator():
                     return self._send(403, b"operator credential required")
                 store = self.cfg["store"]
+                if url.path == "/api/op/replay/attempts":
+                    return self._json(200, replay_api.list_attempts(store))
                 sid = safe_id(q.get("session_id"), "session id")
                 if url.path == "/api/op/replay/clip":
                     self._rescan_sets()
@@ -872,9 +875,6 @@ class Handler(BaseHTTPRequestHandler):
         stim = rec.get("stimuli") if sid else self.cfg.get("stimuli")
         # The session's own voice set, when it chose one.
         set_key = rec.get("stimuli_set")
-        base = self.cfg.get("stimulus_sets", {}).get(set_key, {}).get("dir") if set_key else self.cfg["stimuli_dir"]
-        if base is None:
-            return self._send(404, b"this session's voice set is not on this server")
         if not stim:
             return self._send(404, b"no stimuli configured")
         # A clip's audio, or its lip-sync track; each only if the manifest names it.
@@ -887,10 +887,18 @@ class Handler(BaseHTTPRequestHandler):
                 break
         else:
             return self._send(404, b"not found")
-        try:
-            body = (base / name).read_bytes()
-        except OSError:
+        # The session's set as it is now, then its archived versions (stimulus_archive), via the
+        # same list the replay uses (R64-F03): a set rendered again, or missing, still serves the
+        # session's own clips when an exact copy is kept.
+        srec_for_dirs = rec if sid else {"stimuli": stim}
+        dirs = replay_api.session_clip_dirs(srec_for_dirs, self.cfg.get("stimulus_sets", {}), self.cfg.get("stimuli_dir"),
+                                            self.cfg.get("voice_sets_dir"), dev_tones=False)
+        if not dirs:
+            return self._send(404, b"this session's voice set is not on this server")
+        found, other = stimulus_archive.find_clip(name, digest, dirs)
+        if found is None and not other:
             return self._send(404, f"stimulus file {name} is missing".encode())
+        body = found if found is not None else b""
         if hashlib.sha256(body).hexdigest() != digest:
             if sid:
                 return self._send(409, f"{name} has changed since this session was created; create a new session".encode())
@@ -1196,10 +1204,16 @@ def main(argv=None) -> int:
     for p in cfg["vendor_problems"]:
         print(f"not served: {p}")
     print(f"Tanuki models available: {', '.join(cfg['avatars']) or 'none'}")
-    for p in cfg["stimuli_problems"]:
-        print(f"STIMULUS NEEDS ATTENTION: {p}")
-    if cfg["stimuli_problems"]:
-        print("no session can be created until these are fixed (re-render in tools/voice_lab.py, or --dev-stimuli)")
+    usable = sorted(k for k, v in cfg.get("stimulus_sets", {}).items() if not v["problems"])
+    print(f"voice sets ready: {len(usable)} (choose one in Setup)" if usable else "voice sets ready: none")
+    if cfg["stimuli_problems"] and usable:
+        # The default clips matter only when no voice is chosen (R59-F04); say so plainly (2026-12-09).
+        print(f"default clips: not available ({'; '.join(cfg['stimuli_problems'])}); sessions use a chosen voice set")
+    elif cfg["stimuli_problems"]:
+        for p in cfg["stimuli_problems"]:
+            print(f"STIMULUS NEEDS ATTENTION: {p}")
+        print("no session can be created until these are fixed (render the voice sets, re-render in tools/voice_lab.py, "
+              "or --dev-stimuli)")
     elif cfg["stimuli"]:
         v = cfg["stimuli"].get("voice") or {}
         print(f"stimuli: {cfg['stimuli'].get('kind')}, {len(cfg['stimuli']['clips'])} clips"

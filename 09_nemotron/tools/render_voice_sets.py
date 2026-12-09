@@ -30,6 +30,8 @@ import voices  # noqa: E402
 import voice_lab  # noqa: E402
 
 OUT = ROOT / "stimuli" / "voices"
+# The set a render replaces is archived first by voice_lab.render_study (stimulus_archive):
+# stimuli/voices/_archive/<set>/, outside Git; never deleted.
 
 
 def slug(row: dict) -> str:
