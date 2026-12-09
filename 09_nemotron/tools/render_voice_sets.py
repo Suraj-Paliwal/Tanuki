@@ -1,4 +1,4 @@
-"""Render the 12 study clips for every installed voice at its rate-matched speed.
+"""Render the 42 study clips (10 stories, 30 questions, instruction, encouragement) for every installed voice at its rate-matched speed.
 
     python tools/render_voice_sets.py [--only <engine>-<style_id> ...] [--skip-existing]
 
@@ -6,7 +6,7 @@ The researcher wants every audition voice kept available as a session option (20
 each at its optimal speed: the default from config/voice_speeds.json (matched to morioki at
 0.9x, tools/match_speaking_rate.py). Each voice/style becomes one complete set:
 
-    stimuli/voices/<engine>-<style_id>/   manifest.json + 12 WAV + 12 lip-sync tracks
+    stimuli/voices/<engine>-<style_id>/   manifest.json + 42 WAV + 42 lip-sync tracks
 
 rendered exactly as the Voice Preview renders stimuli/study (voice_lab.render_study: phoneme-
 timed mouths, verified tracks, written to a new folder and swapped in whole). The experiment

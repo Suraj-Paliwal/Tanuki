@@ -35,6 +35,29 @@ class DraftStoriesTest(unittest.TestCase):
             self.assertEqual([e["unit"] for e in t["stories"][sid]["examples"]], list(range(1, 8)))
             self.assertEqual(check_materials.sentences(t["stories"][sid]["text"]), 4, "the four-sentence structure")
 
+    def test_three_draft_questions_per_story_that_never_name_a_unit(self):
+        """question-v1 (DEVELOPMENT_PLAN.md 2026-12-09): three questions, marked draft, the protocol
+        instruction; no question contains the answer word of any of its story's units."""
+        t = json.loads((ROOT / "stimuli" / "source" / "texts.json").read_text(encoding="utf-8"))
+        self.assertEqual(t["protocol"], "question-v1")
+        self.assertIn("draft", t["questions_design"]["status"])
+        self.assertEqual(t["scripts"]["instruction"],
+                         "お話の中で覚えていることを、できるだけご自分の言葉で教えてください。終わったら「以上です」とおっしゃってください。")
+        answers = {"火曜日", "水曜日", "木曜日", "金曜日", "月曜日", "土曜日", "日曜日", "午前", "午後", "バス", "電車", "徒歩",
+                   "歩いて", "友人", "姉", "弟", "妹", "兄", "近所", "本", "池", "絵", "野菜", "竹", "写真", "魚", "猿", "梅",
+                   "しおり", "お茶", "はがき", "封筒", "タオル", "麦茶", "ハンカチ", "帽子", "甘酒", "図書館", "公園", "美術館",
+                   "商店街", "植物園", "交流会館", "水族館", "動物園", "神社"}
+        for sid, st in t["stories"].items():
+            self.assertEqual(len(st["questions"]), 3, sid)
+            for q in st["questions"]:
+                if st["role"] == "main":
+                    self.assertFalse([w for w in answers if w in q], f"{sid}: {q}")
+        main = [st["questions"] for st in t["stories"].values() if st["role"] == "main"]
+        strip = lambda q: q.split("さん", 1)[-1]  # noqa: E731
+        self.assertEqual(len({tuple(map(strip, qs)) for qs in main}), 1, "the same wording in every main story")
+        res = check_materials.screen(t, None, None)
+        self.assertEqual(sum(r["role"] == "question" for r in res["rows"]), 30)
+        self.assertEqual(res["problems"], [])
 
 class ScreenTest(unittest.TestCase):
     def setUp(self):

@@ -1,5 +1,5 @@
 """Voice Preview for researcher setup (M2): audition voices on the study iPad,
-choose one, and render the study's 12 clips.
+choose one, and render the study clips (stories, questions, instruction, encouragement).
 
     python tools/voice_lab.py                 # HTTPS on the room network, port 8081
     python tools/voice_lab.py --http --ip 127.0.0.1   # this computer only (checks)
@@ -44,6 +44,12 @@ CACHE = ROOT / ".preparation" / "voice_lab"
 STUDY = ROOT / "stimuli" / "study"
 CLIPS = ("P00", "instruction", "encouragement")
 STORY_IDS = ("P00", "S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09")
+QUESTIONS_PER_STORY = 3                 # question-based study (DEVELOPMENT_PLAN.md, 2026-12-09)
+
+
+def question_ids(story_id: str) -> list[str]:
+    """Clip keys of a story's questions, in the order they are asked: S01_Q1, S01_Q2, S01_Q3."""
+    return [f"{story_id}_Q{k}" for k in range(1, QUESTIONS_PER_STORY + 1)]
 
 
 def load_texts(path: Path = TEXTS) -> dict:
@@ -53,11 +59,15 @@ def load_texts(path: Path = TEXTS) -> dict:
 def clip_text(texts: dict, clip: str) -> str | None:
     if clip in texts["scripts"]:
         return texts["scripts"][clip]
+    if "_Q" in clip:
+        story, k = clip.rsplit("_Q", 1)
+        qs = (texts["stories"].get(story) or {}).get("questions") or []
+        return qs[int(k) - 1] if k.isdigit() and 1 <= int(k) <= len(qs) else None
     return (texts["stories"].get(clip) or {}).get("text")
 
 
 def missing_texts(texts: dict) -> list[str]:
-    return [s for s in STORY_IDS if not clip_text(texts, s)]
+    return [c for s in STORY_IDS for c in [s, *question_ids(s)] if not clip_text(texts, c)]
 
 
 class Lab:
@@ -147,7 +157,8 @@ class LabError(Exception):
 
 
 def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_path: Path = TEXTS) -> dict:
-    """The 12 study clips, each with a verified track, and their manifest.
+    """The study clips (10 stories, their 30 questions, instruction, encouragement), each with
+    a verified track, and their manifest.
     Written to a new directory and swapped in whole, so a failed render never
     leaves a half-new set."""
     tmp = out.with_name(out.name + ".rendering")
@@ -156,7 +167,8 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
             p.unlink()
     tmp.mkdir(parents=True, exist_ok=True)
     clips, problems = {}, []
-    items = [(s, clip_text(texts, s)) for s in STORY_IDS] + [(c, texts["scripts"][c]) for c in ("instruction", "encouragement")]
+    items = ([(s, clip_text(texts, s)) for s in STORY_IDS] + [(q, clip_text(texts, q)) for s in STORY_IDS for q in question_ids(s)]
+             + [(c, texts["scripts"][c]) for c in ("instruction", "encouragement")])
     for key, text in items:
         r = voices.synthesize(engine, row["style_id"], text, float(speed))
         if not r["verify"]["ok"]:
@@ -191,7 +203,9 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
                                        "Nemo reference voices by MFCC alignment (lipsync_timing.py); per clip in track_timing"},
         "texts_sha256": hashlib.sha256(texts_path.read_bytes()).hexdigest(),
         "clips": clips,
+        "protocol": texts.get("protocol"),
         "stories": {s: s for s in STORY_IDS},
+        "questions": {s: question_ids(s) for s in STORY_IDS},
         "instruction": "instruction", "encouragement": "encouragement",
     }
     (tmp / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

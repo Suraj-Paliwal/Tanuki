@@ -7,7 +7,7 @@ each of the nine positions (goal.md sections 3 and 8).
      "reference_roles": "fixed" | "rotating",            # required when frozen (goal.md 8)
      "accepted_imbalance": {"by": "...", "at": "...", "note": "..."},   # required when frozen with warnings
      "participants": {"P01": [{"story_id": "S03", "type": "reference"},
-                               {"story_id": "S01", "type": "dialogue", "threshold_s": 0.5}, ... nine]}}
+                               {"story_id": "S01", "type": "dialogue", "threshold_s": 1.5}, ... nine]}}
 
 goal.md section 14: the full nine-trial schedule and the meaning of "six condition orders"
 belong to the research director; the controller must not invent a counterbalancing
@@ -27,7 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config" / "allocation.json"
 SCHEMA = "tanuki-allocation-1"
-THRESHOLDS = (0.5, 1.0, 2.0)
+# 研究計画書 6-1 (revised 2026-12-08; DEVELOPMENT_PLAN.md 2026-12-09): 1.0 s is the baseline.
+THRESHOLDS = (1.0, 1.5, 2.0)
 POSITIONS = 9
 MAIN_STORIES = tuple(f"S{i:02d}" for i in range(1, 10))
 PLANNED_PARTICIPANTS = 12

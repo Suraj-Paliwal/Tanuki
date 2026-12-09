@@ -9,9 +9,10 @@
   { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
 </script>
 <style>
-  /* Participant view (goal.md section 9): calm, large text, an obvious Stop,
-     no timer, no transcript, no condition label. Looks the same in every
-     condition; only the phase text changes. */
+  /* Participant view (DEVELOPMENT_PLAN.md "Clean participant layout", 2026-12-09): calm, large
+     plain Japanese, one prominent 回答を終える while answering, a distinct 実験をやめる in its
+     own fixed place; no timer, no question or story text, no condition label, no camera.
+     Sizes are design targets to test on the iPad, not an accessibility claim. */
   :root {
     --bg: #f3efe6; --bg2: #e9e2d3; --fg: #2a2723; --muted: #7a7266;
     --card: #fffdf8; --line: #e2dacb; --accent: #4f7a5c; --accent-soft: #dfe9df;
@@ -27,7 +28,7 @@
   body {
     margin: 0; color: var(--fg);
     background: radial-gradient(120% 80% at 50% 0%, var(--bg) 0%, var(--bg2) 100%) fixed;
-    font: 18px/1.6 -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+    font: 22px/1.6 -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   .app { min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; max-width: 900px; margin: 0 auto;
@@ -35,26 +36,13 @@
 
   /* top bar */
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-  .brand { font-weight: 600; letter-spacing: .02em; color: var(--muted); font-size: 16px; }
-  #mic { display: none; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
-    background: var(--warn-soft); color: var(--warn); font-size: 14px; font-weight: 600; }
+  .brand { font-weight: 600; letter-spacing: .02em; color: var(--muted); font-size: 20px; }
+  #mic { display: none; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+    background: var(--warn-soft); color: var(--warn); font-size: 20px; font-weight: 600; }
   #mic.on { display: inline-flex; }
   #mic.rec { background: var(--warn); color: #fff; }
-  .indicators { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  #cam { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; font-size: 14px;
-    font-weight: 600; background: var(--accent-soft); color: var(--fg); }
-  #cam.rec { background: var(--warn); color: #fff; }
-  #cam.bad { background: var(--warn-soft); color: var(--warn); }
-  #cam[hidden] { display: none; }
-  #preview { width: 100%; max-height: 240px; border-radius: 12px; background: #000; margin: 0 0 12px; object-fit: contain; }
-  #preview[hidden] { display: none; }
-  #cameraBtn { width: 100%; font: inherit; font-weight: 600; border: 2px solid var(--accent); border-radius: 14px;
-    padding: 14px; background: transparent; color: var(--fg); margin: 0 0 12px; }
-  #cameraBtn[hidden] { display: none; }
-  #cameraBtn:disabled { opacity: .45; }
-  #mic::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor;
-    animation: blink 1.6s ease-in-out infinite; }
-  @keyframes blink { 50% { opacity: .35; } }
+  /* A steady dot: no blinking (DEVELOPMENT_PLAN.md). */
+  #mic::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: currentColor; }
   #devbanner { display: none; margin-top: 10px; padding: 8px 14px; border-radius: 10px; font-size: 14px;
     background: #f5d76e; color: #3b3000; }
 
@@ -72,47 +60,58 @@
   body[data-avatar="failed"] .avatar .placeholder::after { content: "Tanuki could not load"; position: absolute;
     bottom: 14px; font-size: 13px; }
   /* A soft ring while the Tanuki listens; the same in every condition. */
-  body[data-phase="AWAITING_SPEECH"] .avatar, body[data-phase="RECALL"] .avatar {
+  body[data-phase="AWAITING_SPEECH"] .avatar, body[data-phase="ANSWERING"] .avatar {
     box-shadow: var(--shadow), inset 0 0 0 1px var(--line), 0 0 0 10px var(--accent-soft); }
-  #phase { font-size: clamp(26px, 4.6vw, 38px); font-weight: 600; letter-spacing: .04em; min-height: 1.6em; }
+  #phase { font-size: clamp(28px, 4.6vw, 36px); font-weight: 600; letter-spacing: .04em; min-height: 1.6em; }
+
+  /* 回答を終える: the one prominent action while answering. visibility (not display) keeps the
+     layout still, so nothing moves under a finger when it appears. */
+  #answerBox { visibility: hidden; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #answerBox.shown { visibility: visible; }
+  #endAnswer { font: inherit; font-size: 28px; font-weight: 700; min-height: 72px; min-width: min(80vw, 420px);
+    padding: 14px 36px; border-radius: 22px; border: 3px solid var(--accent); background: var(--accent); color: #fff;
+    box-shadow: var(--shadow); display: inline-flex; align-items: center; justify-content: center; gap: 12px; }
+  #endAnswer::before { content: "✓"; font-size: 30px; }
+  #endAnswer:disabled { background: var(--accent-soft); color: var(--fg); box-shadow: none; }
+  #answerHelp { font-size: 22px; color: var(--muted); margin: 0; }
+  #endAnswer:disabled + #answerHelp { visibility: hidden; }
 
   /* setup: the researcher's one tap; hidden once audio is ready */
   .setup { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px;
     box-shadow: var(--shadow); max-width: 620px; width: 100%; margin: 0 auto; text-align: left; }
   .setup h2 { margin: 0 0 6px; font-size: 18px; }
   #status { margin: 0 0 12px; font-weight: 500; }
-  .note { color: var(--muted); font-size: 15px; margin: 0 0 16px; }
+  .note { color: var(--muted); font-size: 17px; margin: 0 0 16px; }
   .note b { color: var(--fg); }
   #enable { width: 100%; font: inherit; font-weight: 600; border: 0; border-radius: 14px; padding: 16px;
-    background: var(--accent); color: #fff; }
+    min-height: 56px; background: var(--accent); color: #fff; }
   #enable:disabled { opacity: .45; }
   body[data-stage="ready"] .setup { display: none; }
-  .quiet-status { display: none; text-align: center; color: var(--muted); font-size: 14px; }
+  .quiet-status { display: none; text-align: center; color: var(--muted); font-size: 16px; }
   body[data-stage="ready"] .quiet-status { display: block; }
   /* During a trial the participant sees only the phase text. */
   body[data-phase="STORY"] .quiet-status, body[data-phase="INSTRUCTION"] .quiet-status,
-  body[data-phase="AWAITING_SPEECH"] .quiet-status, body[data-phase="RECALL"] .quiet-status { display: none; }
+  body[data-phase="QUESTION"] .quiet-status, body[data-phase="AWAITING_SPEECH"] .quiet-status,
+  body[data-phase="ANSWERING"] .quiet-status, body[data-phase="BETWEEN"] .quiet-status { display: none; }
 
-  /* footer: Stop always in the same place */
+  /* footer: 実験をやめる always in the same place, bottom left, away from 回答を終える; a different
+     colour AND a different shape and words, so colour is never the only difference */
   footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-  details { color: var(--muted); font-size: 13px; max-width: 60%; }
+  details { color: var(--muted); font-size: 13px; max-width: 50%; text-align: right; }
   details pre { white-space: pre-wrap; max-height: 220px; overflow: auto; background: var(--card);
     border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 11px; }
-  #stop { font: inherit; font-size: 20px; font-weight: 700; border: 0; border-radius: 18px;
-    padding: 18px 30px; min-width: 180px; background: var(--warn); color: #fff; box-shadow: var(--shadow); }
-  #stop:disabled { background: var(--line); color: var(--muted); box-shadow: none; }
-  @media (prefers-color-scheme: dark) { #stop:not(:disabled) { background: #b9472f; } }
-  #stop small { display: block; font-size: 13px; font-weight: 500; opacity: .85; }
+  #stop { font: inherit; font-size: 22px; font-weight: 700; border: 3px solid var(--warn); border-radius: 12px;
+    padding: 12px 24px; min-height: 60px; min-width: 200px; background: var(--card); color: var(--warn);
+    display: inline-flex; align-items: center; gap: 10px; }
+  #stop::before { content: "■"; font-size: 20px; }
+  #stop:disabled { border-color: var(--line); color: var(--muted); }
 </style>
 </head>
 <body data-stage="setup">
 <div class="app">
   <header>
     <span class="brand">Tanuki</span>
-    <span class="indicators">
-      <span id="mic">マイク オン · Microphone on</span>
-      <span id="cam" hidden>カメラ：オフ · Camera off</span>
-    </span>
+    <span id="mic">マイク オン</span>
   </header>
 
   <main class="stage">
@@ -129,26 +128,28 @@
       <canvas id="tanuki"></canvas>
     </div>
     <div id="phase" aria-live="polite"></div>
+    <!-- 回答を終える (End answer): finishes the current answer only. The helper wording is a
+         proposal for Japanese-speaking reviewers (DEVELOPMENT_PLAN.md). -->
+    <div id="answerBox">
+      <button id="endAnswer" disabled>回答を終える</button>
+      <p id="answerHelp">話し終わったら、このボタンを押してください。</p>
+    </div>
 
     <section class="setup">
       <h2>Session setup (researcher)</h2>
       <p id="status">Connecting…</p>
       <p class="note">Tap the button below once at the start of the session, on this iPad.
-        <b>Tapping it turns on this iPad's microphone.</b> It records continuously during each trial,
-        and the audio is sent only to the local server in this room.</p>
-      <!-- The camera has its own tap and its own label (ui/ux.md 3). Shown only when the
-           session setup chose a camera mode; the self-view is for framing and is hidden
-           during trials. -->
-      <video id="preview" muted playsinline autoplay hidden></video>
-      <button id="cameraBtn" hidden disabled>カメラをオンにする · Turn on camera</button>
+        <b>Tapping it turns on this iPad's microphone.</b> It records continuously during each story
+        and its three questions, and the audio is sent only to the local server in this room.
+        The camera is not used.</p>
       <button id="enable" disabled>Turn on microphone and sound</button>
     </section>
     <p class="quiet-status" id="quiet"></p>
   </main>
 
   <footer>
+    <button id="stop" disabled>実験をやめる</button>
     <details><summary>Technical log</summary><pre id="log"></pre></details>
-    <button id="stop" disabled>やめる<small>Stop</small></button>
   </footer>
 </div>
 <script type="module" src="./ipad.js"></script>

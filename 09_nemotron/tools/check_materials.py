@@ -10,6 +10,10 @@ flagged for review, as the draft says; the speech length is shown beside it. Tha
 draft's own screening proposal, not a validated cutoff: a flag means "listen and look at
 the wording", never "time-stretch the clip" and never "exclude".
 
+Each story's three question clips (question-based study, DEVELOPMENT_PLAN.md 2026-12-09) get
+the same per-clip checks as rows <story>_Q1..Q3 (role "question"); they are not part of the
+story-duration median.
+
 Also says when the clips were rendered from a different texts.json than the current one.
 Reads only; writes a CSV only where told to.
 """
@@ -64,9 +68,16 @@ def screen(texts: dict, manifest: dict | None, study: Path | None) -> dict:
     problems, rows = [], []
     stories = texts.get("stories", {})
     clips = (manifest or {}).get("clips", {})
+    items = []
     for sid, st in stories.items():
-        text = st.get("text") or ""
-        row = {"story_id": sid, "role": st.get("role"), "review": st.get("review", ""),
+        items.append((sid, st.get("role"), st.get("review", ""), st.get("text") or ""))
+        qs = st.get("questions")
+        if texts.get("protocol") == "question-v1" and (not isinstance(qs, list) or len(qs) != 3):
+            problems.append(f"{sid}: needs three questions (question-v1)")
+        for k, q in enumerate(qs or [], 1):
+            items.append((f"{sid}_Q{k}", "question", (texts.get("questions_design") or {}).get("status", ""), q or ""))
+    for sid, role, review, text in items:
+        row = {"story_id": sid, "role": role, "review": review,
                "characters": characters(text), "sentences": sentences(text)}
         c = clips.get(sid)
         if c is None:

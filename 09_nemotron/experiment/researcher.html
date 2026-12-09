@@ -119,7 +119,7 @@
         <label for="sid">Session ID</label>
         <input id="sid" placeholder="e.g. P01-S1" autocomplete="off">
         <label for="lang">Language</label>
-        <select id="lang"><option value="ja">Japanese</option><option value="en">English (not yet approved)</option></select>
+        <select id="lang"><option value="ja">Japanese (the study language)</option></select>
         <label for="voiceSet">Voice (fixed for the whole session; each at its matched speed)</label>
         <select id="voiceSet"><option value="">Server default clips</option></select>
         <label for="avatar">Tanuki model (fixed for the whole session)</label>
@@ -134,23 +134,15 @@
           <label class="check"><input type="checkbox" id="cDoc"> Signed consent is documented in the university system</label>
           <label for="cVer">Consent form version</label>
           <input id="cVer" placeholder="e.g. v1.2" autocomplete="off">
-          <label class="check"><input type="checkbox" id="cAudio"> Audio recording of trials and practice agreed</label>
-          <label class="check"><input type="checkbox" id="cVideo"> Video recording agreed (separate consent)</label>
+          <label class="check"><input type="checkbox" id="cAudio"> Audio recording of the task (stories and answers) agreed</label>
         </fieldset>
-        <label for="camMode">Camera</label>
-        <select id="camMode">
-          <option value="off">Off</option>
-          <option value="preview">Preview only, on the iPad, never saved (framing check)</option>
-          <option value="record">Video recording, saved (needs video consent)</option>
-        </select>
-        <div id="policyBox" hidden>
-          <label for="camPolicy">If the camera fails during a trial (chosen in advance)</label>
-          <select id="camPolicy">
-            <option value="">Choose…</option>
-            <option value="stop_trial">Stop the trial (fault)</option>
-            <option value="continue_audio_only">Continue with audio only, recorded as a video fault</option>
-          </select>
-        </div>
+        <fieldset>
+          <legend>Optional secondary use (as ticked on the consent form; not ticked = not permitted)</legend>
+          <label class="check"><input type="checkbox" id="suData"> Numbered analysis data (transcripts, scores, times, ratings): permitted</label>
+          <label class="check"><input type="checkbox" id="suAudio"> Recorded audio: permitted</label>
+        </fieldset>
+        <p class="muted">Camera: off for this study (研究計画書 8-1: no face images or video). Data are kept until the later of
+          5 years after the study ends and 3 years after the final publication (研究計画書 8-3); nothing is deleted automatically.</p>
       </div>
     </div>
     <label>Trial plan</label>
@@ -181,10 +173,11 @@
     <section class="card">
       <h2>Live controls</h2>
       <p id="ipadState" class="now"></p>
+      <p id="answerState" class="now" hidden></p>
       <div id="health" class="health" aria-label="Recording health"></div>
       <div class="controls">
         <button id="markBtn" disabled>Completion mark 「以上です」</button>
-        <button id="stopBtn" disabled>Stop trial</button>
+        <button id="stopBtn" disabled>Stop</button>
         <label for="stopReason" style="margin:0">Reason for a stop</label>
         <select id="stopReason">
           <option value="researcher">Researcher stop</option>
@@ -194,15 +187,15 @@
           <option value="other">Other</option>
         </select>
         <button id="breakBtn" class="secondary" disabled>Start break</button>
-        <button id="endBtn" class="secondary" disabled>End session (the iPad turns its microphone and camera off)</button>
+        <button id="endBtn" class="secondary" disabled>End session (the iPad turns its microphone off)</button>
       </div>
-      <p class="muted" style="margin:6px 0 0">A break is between trials only: the iPad shows a rest screen and nothing records. A rest request during a trial is a Stop; the trial is never paused.</p>
+      <p class="muted" style="margin:6px 0 0">The completion mark ends the current answer only (fallback for a spoken 「以上です」; the participant may also press 回答を終える). It is accepted only while the participant is answering. Stop ends the story at once; outside a story it closes the iPad microphone. A break is between stories only; a rest request during a story is a Stop.</p>
       <p id="actMsg" class="muted"></p>
     </section>
     <div class="stack">
       <section class="card">
         <h2>Trials</h2>
-        <div class="table-wrap"><table><thead><tr><th>Trial</th><th>Condition</th><th>Status</th><th>Recording</th><th></th></tr></thead>
+        <div class="table-wrap"><table><thead><tr><th>Trial</th><th>Condition</th><th>Status</th><th>Q1 · Q2 · Q3</th><th>Recording</th><th></th></tr></thead>
           <tbody id="trials"></tbody></table></div>
       </section>
       <section class="card" id="ratingsCard" hidden>

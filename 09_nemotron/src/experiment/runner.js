@@ -20,9 +20,15 @@
  * The audio port (the page implements it on the AudioContext):
  *   now() -> seconds on the AudioContext clock
  *   outputDelay() -> seconds, the browser's reported output latency (estimate)
- *   play(clip, when) -> { start, end }  scheduled on the context clock
+ *   play(clip, when, { question }) -> { start, end }  scheduled on the context clock
  *   stopAll(t)
- *   clipInfo(clip) -> { duration_s, sha256 } (recorded)
+ *   stopClip(clip, t)     question-based study: stop one clip (the encouragement) only
+ *   clipInfo(clip, { question }) -> { duration_s, sha256 } (recorded)
+ *
+ * The controller is TrialController (trial.js, one free-recall period: the legacy study)
+ * unless another is passed: QuestionTrialController (questions.js) runs the question-based
+ * study (DEVELOPMENT_PLAN.md 2026-12-09), with question clips, End answer and the
+ * between-question pause, on the same ticks.
  */
 
 import { TrialController } from './trial.js';
@@ -30,7 +36,12 @@ import { TrialController } from './trial.js';
 export const DEFAULT_COMMIT_LEAD_S = 0.010;
 export const DEFAULT_PLAY_LEAD_S = 0.050;
 
-const CLIP_ENDED = { story: 'story_ended', instruction: 'instruction_ended', encouragement: 'prompt_ended' };
+/** The fields a completion may carry: what it names, never its type or source (R60-F03). */
+const naming = (x = {}) => Object.fromEntries(['question_id', 'version', 'trial_id', 'attempt_id', 'event_id', 'action_id']
+  .filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
+
+const CLIP_ENDED = { story: 'story_ended', instruction: 'instruction_ended', encouragement: 'prompt_ended',
+  question: 'question_ended' };
 
 export class TrialRunner {
   /**
@@ -41,9 +52,9 @@ export class TrialRunner {
    *   playLeadS: margin before a story or instruction starts;
    *   onAction(action), onTerminal(terminal): hooks for the page.
    */
-  constructor({ trial, audio, commitLeadS = DEFAULT_COMMIT_LEAD_S, playLeadS = DEFAULT_PLAY_LEAD_S,
-    onAction = () => {}, onTerminal = () => {} }) {
-    this.ctl = new TrialController(trial);
+  constructor({ trial, audio, Controller = TrialController, commitLeadS = DEFAULT_COMMIT_LEAD_S,
+    playLeadS = DEFAULT_PLAY_LEAD_S, onAction = () => {}, onTerminal = () => {} }) {
+    this.ctl = new Controller(trial);
     this.audio = audio;
     this.commitLeadS = commitLeadS;
     this.playLeadS = playLeadS;
@@ -79,17 +90,22 @@ export class TrialRunner {
     this.queue.push({ type: 'speech', event, t: decidedAt });
   }
 
-  /** Stop, faults and the completion mark: applied immediately. */
+  /** Stop, faults and the completion mark: applied immediately, with every queued event and
+   *  every clip end already due (a clip that has ended is never treated as playing; R60-F02). */
   urgent(type, fields = {}) {
     const t = fields.t ?? this.audio.now();
-    const batch = [...this.queue, { type, ...fields, t }];
+    const due = [];
+    this.timed = this.timed.filter((x) => (x.at <= t ? (due.push(x.event), false) : true));
+    const batch = [...due, ...this.queue, { ...fields, type, t }];       // the type is never a caller's (R60-F03)
     this.queue = [];
     this.apply(batch);
   }
 
   stop(reason, t) { this.urgent('stop', { reason, t }); }
   fault(kind, detail = null, t) { this.urgent('fault', { kind, detail, t }); }
-  completion(t, extra = {}) { this.urgent('completion_mark', { t, ...extra }); }
+  completion(t, extra = {}) { this.urgent('completion_mark', { ...naming(extra), t }); }
+  /** The participant's End answer button (question-based study); names the open answer. */
+  endAnswer(t, extra = {}) { this.urgent('end_answer', { ...naming(extra), t }); }
 
   /** The page finished the recording for this attempt. */
   finalized(integrity, t = this.audio.now()) {
@@ -118,6 +134,12 @@ export class TrialRunner {
       this.schedule(a.clip, Math.max(a.t, this.audio.now()) + this.playLeadS, a);
     } else if (a.action === 'commit_prompt') {
       this.schedule(a.clip, Math.max(a.t, this.audio.now()) + this.commitLeadS, a);
+    } else if (a.action === 'stop_prompt') {
+      // The encouragement only: the answer closed while it played; capture goes on.
+      this.audio.stopClip('encouragement', a.t);
+      this.timed = this.timed.filter((x) => x.event.type !== 'prompt_ended');
+      // The same rule as the controller: stopped if it was still audible (estimate).
+      for (const p of this.plays) if (p.clip === 'encouragement' && p.stopped_at === null && p.audible_end_estimate > a.t) p.stopped_at = a.t;
     } else if (a.action === 'stop_output') {
       this.audio.stopAll(a.t);
       this.timed = [];
@@ -127,15 +149,17 @@ export class TrialRunner {
   }
 
   schedule(clip, when, action) {
-    const { start, end } = this.audio.play(clip, when);
+    const opts = action.question ? { question: action.question } : undefined;
+    const { start, end } = this.audio.play(clip, when, opts);
     const delay = this.audio.outputDelay();
     const p = {
       clip, decided_at: action.t, scheduled_start: start, scheduled_end: end,
       output_delay_estimate_s: delay,
       audible_start_estimate: start + delay, audible_end_estimate: end + delay,
       audible_method: 'scheduled time + reported output latency (estimate, not measured)',
-      stopped_at: null, info: this.audio.clipInfo?.(clip) ?? null,
+      stopped_at: null, info: this.audio.clipInfo?.(clip, opts) ?? null,
     };
+    if (action.question) { p.question = action.question; p.question_id = action.question_id ?? null; }
     if (action.action === 'commit_prompt') {
       p.candidate = action.candidate;
       p.deadline = action.deadline;
@@ -144,14 +168,18 @@ export class TrialRunner {
     }
     this.plays.push(p);
     const ended = CLIP_ENDED[clip];
-    if (ended) this.timed.push({ at: p.audible_end_estimate, event: { type: ended, t: p.audible_end_estimate, audible_end: p.audible_end_estimate } });
+    if (ended) {
+      const ev = { type: ended, t: p.audible_end_estimate, audible_end: p.audible_end_estimate };
+      if (action.question) ev.question = action.question;
+      this.timed.push({ at: p.audible_end_estimate, event: ev });
+    }
   }
 
   record() {
     return { ...this.ctl.record(), commit_lead_s: this.commitLeadS, play_lead_s: this.playLeadS,
       plays: this.plays,
-      // goal.md section 7: say how each time was obtained (R32-F12).
-      time_basis: {
+      // goal.md section 7: say how each time was obtained (R32-F12); per controller (R60-F06).
+      time_basis: this.ctl.timeBasis ? { ...this.ctl.timeBasis(), input_latency_reported_s: this.audio.inputLatency?.() ?? null } : {
         clock: 'AudioContext.currentTime',
         recall_zero: 'estimate: instruction scheduled end + reported output latency',
         cap_at: 'estimate: recall_zero + cap_s',

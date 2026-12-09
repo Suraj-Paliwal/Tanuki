@@ -12,9 +12,9 @@ const OP = sessionStorage.getItem('opToken') || '';
 
 const DEV_PLAN = [
   { trial_id: 'practice', story_id: 'dev-practice', type: 'reference' },
-  { trial_id: 't1', story_id: 'dev-a', type: 'dialogue', threshold_s: 0.5 },
+  { trial_id: 't1', story_id: 'dev-a', type: 'dialogue', threshold_s: 1.0 },
   { trial_id: 't2', story_id: 'dev-b', type: 'reference' },
-  { trial_id: 't3', story_id: 'dev-c', type: 'dialogue', threshold_s: 2.0 },
+  { trial_id: 't3', story_id: 'dev-c', type: 'dialogue', threshold_s: 1.5 },
 ];
 $('plan').value = JSON.stringify(DEV_PLAN, null, 1);
 
@@ -73,8 +73,13 @@ function render() {
   else setConn('ok', 'iPad ready');
   $('ipadState').textContent = active ? `Running ${active.trial_id} (${active.attempt_id}).`
     : state.claimed ? 'No trial running. Start the next trial from the list.' : 'Open the iPad link on the participant iPad.';
-  $('markBtn').disabled = busy || !active;
-  $('stopBtn').disabled = busy || !active;
+  renderAnswer();
+  // The completion mark only while an answer is open (the server and the iPad check it too).
+  $('markBtn').disabled = busy || !active?.answer;
+  $('markBtn').textContent = active?.answer ? `Completion mark 「以上です」 · Q${active.answer.question}` : 'Completion mark 「以上です」';
+  // Stop is available outside trials too: it closes the iPad microphone.
+  $('stopBtn').disabled = busy || !state.claimed || state.finished;
+  $('stopBtn').textContent = active ? 'Stop this story' : 'Stop (close the iPad microphone)';
   // Breaks are between trials only; Start is disabled during a break.
   $('breakBtn').disabled = busy || !!active || !state.claimed || (state.on_break && !state.break_confirmed) || state.finished;
   $('endBtn').disabled = busy || !!active || !state.claimed || state.finished;
@@ -87,7 +92,7 @@ function render() {
   } else if (!active && state.claimed && !state.ipad_ready && state.actions > 0) {
     $('ipadState').textContent = 'On the iPad, tap "Turn on microphone and sound" before the next trial (this turns the microphone on).';
   }
-  if (state.finished) $('ipadState').textContent = 'Session ended: the iPad has closed its microphone and camera.';
+  if (state.finished) $('ipadState').textContent = 'Session ended: the iPad has closed its microphone.';
   renderHealth();
   const tb = $('trials');
   tb.textContent = '';
@@ -104,6 +109,7 @@ function render() {
         : done ? badge(`${done.reason ?? 'ended'}${done.fault ? ` · ${done.fault}` : ''}`,
           done.reason === 'FAULT' ? 'fault' : 'done')
         : badge('not run'),
+      questionSummary(state.questions?.[t.trial_id]),
       !done ? '' : !up ? badge('uploading…', 'warn')
         : up.upload_complete ? (up.recording_continuous ? badge('saved', 'done') : badge('saved · gaps', 'warn'))
         : badge(`problem: ${up.problems.join('; ')}`, 'fault'),
@@ -136,12 +142,48 @@ function render() {
   for (const n of state.notes) { const li = document.createElement('li'); li.textContent = n; $('notes').append(li); }
 }
 
+const ROUTE = { participant_button: 'button', researcher_mark: 'mark', answer_cap: 'time', stopped: 'stopped', fault: 'fault' };
+/** "button · time · –" for Q1-Q3: how each answer ended, as the iPad reported. */
+function questionSummary(qs) {
+  if (!qs) return '';
+  return [1, 2, 3].map((k) => {
+    const q = qs[String(k)];
+    if (!q) return '–';
+    if (q.status === 'not_reached') return 'not reached';
+    return `${ROUTE[q.route] ?? q.route ?? '?'}${q.no_speech ? ' (no speech)' : ''}`;
+  }).join(' · ');
+}
+
+// The open answer's time, counted up here between polls (server clock; display only, never a measure).
+let answerSeenAt = null;
+function renderAnswer() {
+  const ans = state?.active?.answer;
+  const box = $('answerState');
+  box.hidden = !state?.active;
+  if (!state?.active) { answerSeenAt = null; return; }
+  if (!ans) {
+    const used = state.active.budget_used_s;
+    box.textContent = `No answer open (story or question playing, or between questions).${used != null ? ` Answer time used in this story: ${Math.round(used)} of 180 s.` : ''}`;
+    answerSeenAt = null;
+    return;
+  }
+  answerSeenAt ??= { at: performance.now(), elapsed: state.answer_elapsed_s ?? 0, key: `${ans.question_id}/${ans.version}` };
+  const secs = answerSeenAt.elapsed + (performance.now() - answerSeenAt.at) / 1000;
+  const used = (ans.budget_used_s ?? 0) + secs;
+  box.textContent = `Q${ans.question} of 3 answering: ${Math.floor(secs)} s of ${Math.round(ans.cap_s ?? 90)} s · `
+    + `story answer time ${Math.floor(used)} of 180 s (approximate; the iPad keeps the real time).`;
+}
+setInterval(() => { if (state?.active?.answer) renderAnswer(); }, 1000);
+
 async function watch() {
   let after = -1;
   for (;;) {
     try {
       state = await api(`/api/op/state?session_id=${encodeURIComponent(sid)}&after=${after}`);
       after = state.version;
+      const ans = state.active?.answer;
+      if (answerSeenAt && (!ans || answerSeenAt.key !== `${ans.question_id}/${ans.version}`)) answerSeenAt = null;
+      if (answerSeenAt && ans) answerSeenAt = { at: performance.now(), elapsed: state.answer_elapsed_s ?? 0, key: answerSeenAt.key };
       render();
     } catch (e) {
       setConn('bad', 'Server unreachable');
@@ -159,7 +201,7 @@ $('stopBtn').onclick = async () => {
 };
 $('breakBtn').onclick = () => act(state?.on_break ? 'break_end' : 'break_start');
 $('endBtn').onclick = () => {
-  if (confirm('End the session? The iPad closes its microphone and camera and shows the thank-you screen. No further trial can run in this session.')) act('end_session');
+  if (confirm('End the session? The iPad closes its microphone and shows the thank-you screen. No further trial can run in this session.')) act('end_session');
 };
 
 // --- ratings (goal.md 3: two five-point ratings after each trial) ----------------------------
@@ -235,23 +277,16 @@ function ratingForm(a, questions) {
 function renderHealth() {
   const h = $('health');
   h.replaceChildren();
-  const cam = state.camera ?? {};
-  const mode = state.setup?.camera?.mode ?? 'off';
   const ups = Object.values(state.uploads ?? {});
-  const vids = Object.values(state.videos ?? {});
   h.append(
     // As the iPad reports it, not "ready" (R57-F05).
     badge(state.mic_open ? 'Microphone: open' : 'Microphone: off', state.mic_open ? 'done' : ''),
-    badge(state.active ? 'Audio: recording this trial' : 'Audio: not recording', state.active ? 'running' : ''),
-    badge(mode === 'off' ? 'Camera: off (session setup)' : cam.fault ? `Camera: fault (${cam.fault})`
-      : `Camera: ${cam.on ? 'on' : 'off'} · ${mode === 'record' ? 'saves video' : 'preview only, not saved'}`,
-    cam.fault ? 'fault' : cam.on ? 'done' : ''),
-    ...(mode === 'record' ? [badge(cam.recording ? 'Video: recording' : 'Video: not recording', cam.recording ? 'running' : '')] : []),
+    badge(state.active ? 'Audio: recording this story' : 'Audio: not recording', state.active ? 'running' : ''),
+    badge('Camera: not used (this study)'),
     badge(`Audio uploads verified: ${ups.filter((u) => u.upload_complete).length}/${ups.length}`,
       ups.some((u) => !u.upload_complete) ? 'fault' : ''),
-    ...(mode === 'record' ? [badge(`Videos complete: ${vids.filter((v) => v.complete).length}/${vids.length}`,
-      vids.some((v) => !v.complete) ? 'warn' : '')] : []),
   );
+  if (state.protocol !== 'question-v1') h.append(badge('Earlier design (free recall): not this study', 'warn'));
   const pk = state.plan_kind;
   if (pk && pk !== 'allocation') h.append(badge(pk === 'development' ? 'Development plan: not study data' : 'Candidate allocation: not study data', 'warn'));
 }
@@ -273,7 +308,6 @@ $('exportBtn').onclick = async () => {
 };
 $('scoreLink').href = `./score.html#op=${encodeURIComponent(OP)}`;
 $('replayLink').href = `./replay.html#op=${encodeURIComponent(OP)}`;
-$('camMode').onchange = () => { $('policyBox').hidden = $('camMode').value !== 'record'; };
 for (const r of document.querySelectorAll('input[name="planSrc"]')) {
   r.onchange = () => { $('plan').hidden = planSource() !== 'dev'; };
 }
@@ -281,12 +315,11 @@ function planSource() { return document.querySelector('input[name="planSrc"]:che
 
 /** The setup as the server validates it (experiment_server.validate_setup). */
 function setupFromForm() {
-  const mode = $('camMode').value;
   return {
     participant_id: $('pid').value.trim(), language: $('lang').value,
-    consent: { confirmed: $('cDoc').checked, version: $('cVer').value.trim() || null,
-      audio: $('cAudio').checked, video: $('cVideo').checked },
-    camera: mode === 'record' ? { mode, failure_policy: $('camPolicy').value } : { mode },
+    consent: { confirmed: $('cDoc').checked, version: $('cVer').value.trim() || null, audio: $('cAudio').checked,
+      // Not ticked = not permitted (consent form, secondary use).
+      secondary_use: { analysis_data: $('suData').checked, audio: $('suAudio').checked } },
   };
 }
 

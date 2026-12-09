@@ -220,7 +220,11 @@ class TranscribeTest(unittest.TestCase):
         self.assertGreaterEqual(doc["segments"][0]["start"], 100.0)
         norm = lambda s: "".join(c for c in s if c not in "、。「」 　,.!?！？")             # noqa: E731
         script = json.loads((ROOT / "stimuli/source/texts.json").read_text(encoding="utf-8"))["scripts"]["instruction"]
-        sim = difflib.SequenceMatcher(None, norm(script), norm("".join(s["text"] for s in doc["segments"]))).ratio()
+        # The cached clip may predate the 2026-12-09 wording, which dropped one sentence; its
+        # metadata does not record its text, so it is checked against either wording.
+        legacy = "お話の中で覚えていることを、できるだけご自分の言葉で教えてください。どこから話しても大丈夫です。終わったら「以上です」とおっしゃってください。"
+        heard = norm("".join(s["text"] for s in doc["segments"]))
+        sim = max(difflib.SequenceMatcher(None, norm(w), heard).ratio() for w in (script, legacy))
         self.assertGreaterEqual(sim, 0.95)
 
     @unittest.skipUnless((tr.WHISPER / "models" / tr.MODEL_NAME).is_file(), "whisper.cpp not installed")

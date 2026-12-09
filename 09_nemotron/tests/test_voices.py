@@ -250,7 +250,7 @@ class RenderTest(unittest.TestCase):
                 lab.select("aivisspeech", 2, bad)
         self.assertFalse((self.tmp / "c" / "selection.json").exists(), "R36-F04")
 
-    def test_twelve_clips_with_tracks_and_a_manifest_the_server_accepts(self):
+    def test_all_study_clips_with_tracks_and_a_manifest_the_server_accepts(self):
         texts = self.texts()
         eng = FakeEngine()
         row = next(r for r in voices.catalog({"aivisspeech": eng.info()}) if r.get("style_id") == 2)
@@ -266,7 +266,11 @@ class RenderTest(unittest.TestCase):
         finally:
             voices.REFERENCE_ENGINE = None
         self.assertTrue(all(c["track_timing"] == "reference-aligned" for c in man["clips"].values()))
-        self.assertEqual(len(man["clips"]), 12)
+        # 10 stories, 30 questions (question-v1, DEVELOPMENT_PLAN.md 2026-12-09), instruction, encouragement.
+        self.assertEqual(len(man["clips"]), 42)
+        self.assertEqual(man["questions"]["S03"], ["S03_Q1", "S03_Q2", "S03_Q3"])
+        self.assertEqual(man["protocol"], "question-v1")
+        self.assertTrue(man["clips"]["S03_Q2"]["text"])
         self.assertEqual(man["voice"]["style_id"], 2)
         self.assertEqual(man["voice"]["speed"], 0.9)
         self.assertEqual(man["voice"]["engine_version"], "9.9")

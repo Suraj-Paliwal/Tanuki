@@ -7,7 +7,7 @@ Tanuki are played again at the times the iPad logged. Those times are estimates:
 - a clip's audible start is its scheduled time plus the reported output latency (not measured);
 - the video's start is the clock time at which recording was requested; when its first frame
   was captured is not exposed, so video-to-audio offset and drift are not measured
-  (session_store.VIDEO_ALIGNMENT_NOTE).
+  (as each video.json records).
 The page says so. Nothing here writes to the data folder.
 """
 from __future__ import annotations

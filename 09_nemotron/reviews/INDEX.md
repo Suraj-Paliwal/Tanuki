@@ -1,5 +1,7 @@
 # Development review index
 
+2026-12-09: `QCTL-001` — question-based story controller (`src/experiment/questions.js`, runner changes), checkpoint A of the question-study migration. R60 PASS_FOR_SCOPE, 6 Minor, all fixed without re-review. [Resolution](QCTL-001/resolution.md). Pages not yet switched.
+
 2026-12-09: `UI-PLAN-002` — End answer button and cleaner participant design in [development plan](../DEVELOPMENT_PLAN.md); fresh documentation review PASS_FOR_SCOPE, one Minor recording-boundary clarification incorporated without re-review. [Resolution](UI-PLAN-002/resolution.md). Runtime unchanged.
 
 2026-12-05: `UI-UX-001` — [web layout and recording design](../ui/ux.md); first documentation review NEEDS_FIXES (1 Major, 2 Minor); all three fixed and passed fresh fix verification. [Resolution](UI-UX-001/resolution.md). No hardware or implementation acceptance claimed.

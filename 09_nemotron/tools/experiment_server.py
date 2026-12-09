@@ -51,7 +51,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import bench_server as bs  # noqa: E402
 import allocation  # noqa: E402
 import export_results  # noqa: E402
-from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES, MAX_VIDEO_CHUNK_BYTES, video_ext  # noqa: E402
+from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES  # noqa: E402
 import score_api  # noqa: E402
 import replay_api  # noqa: E402
 import ratings  # noqa: E402
@@ -59,9 +59,17 @@ import ratings  # noqa: E402
 MAX_JSON = 4 * 1024 * 1024
 POLL_S = 15.0
 CLAIM_STALE_S = 5.0
-# iPad reports that set the microphone or camera state the researcher page shows.
+# iPad reports that set the microphone state the researcher page shows (applied in the iPad's order).
 STATE_REPORTS = ("audio_enabled", "break_shown", "capture_closed_after_stop", "session_finished", "enable_failed",
-                 "camera_on", "camera_off", "camera_failed", "participant_stop")
+                 "participant_stop")
+# The question-based study (DEVELOPMENT_PLAN.md, 2026-12-09): every new session runs it. Sessions
+# made before keep their records (no "protocol" field: the free-recall design) and stay readable.
+PROTOCOL = "question-v1"
+QUESTIONS_PER_STORY = 3
+# 研究計画書 8-3 (revised 2026-12-08): recorded with every session; nothing is deleted automatically.
+RETENTION = ("electronic data and backups: until the later of 5 years after the study ends and 3 years after "
+             "the final publication of its results (研究計画書 8-3); signed consent and withdrawal forms are kept "
+             "separately for 10 years after the study ends")
 ACTIONS = ("start_trial", "completion_mark", "stop", "break_start", "break_end", "end_session")
 # Why a trial was stopped (goal.md 6 priority 1; ui/ux.md 7). A rest request during recall stops
 # the attempt; it is never paused and resumed.
@@ -122,7 +130,7 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/src/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
     }
     out["/experiment/avatar_view.js"] = (exp / "avatar_view.js", js)
-    for name in ("pause", "trial", "runner", "capture", "upload", "avatar", "video"):
+    for name in ("pause", "trial", "questions", "runner", "capture", "upload", "avatar"):
         out[f"/src/experiment/{name}.js"] = (root / "src" / "experiment" / f"{name}.js", js)
     for name in ("tanuki-lipsync", "formants", "bands", "body", "quality"):
         out[f"/src/{name}.js"] = (root / "src" / f"{name}.js", js)
@@ -170,16 +178,15 @@ def available_avatars(served: dict) -> list[str]:
     return ok
 
 
-CAMERA_MODES = ("off", "preview", "record")
-VIDEO_FAILURE = ("stop_trial", "continue_audio_only")
-LANGUAGES = ("ja", "en")
+LANGUAGES = ("ja",)                 # the study is Japanese (研究計画書 5, 6-1)
 
 
 def validate_setup(setup, *, dev: bool) -> dict:
-    """The session setup (ui/ux.md 5 Setup; decisions.md D13): research ID, language,
-    the researcher's confirmation that consent is documented elsewhere (no scans, no
-    names here), and the camera mode. Saved video needs video consent confirmed and a
-    failure policy chosen in advance; a development session may omit the consent."""
+    """The session setup (ui/ux.md 5 Setup; DEVELOPMENT_PLAN.md 2026-12-09): research ID, language,
+    the researcher's confirmation that consent is documented elsewhere (no scans, no names here),
+    and the two optional secondary-use permissions. The camera is off in this study (研究計画書
+    8-1: no face images or video): any other camera mode is refused, not ignored. A development
+    session may omit the consent."""
     setup = {} if setup is None else setup
     if not isinstance(setup, dict):
         raise StoreError("setup must be an object")
@@ -189,33 +196,41 @@ def validate_setup(setup, *, dev: bool) -> dict:
         out["participant_id"] = safe_id(pid, "participant id")
     lang = setup.get("language", "ja")
     if lang not in LANGUAGES:
-        raise StoreError(f"language must be one of {', '.join(LANGUAGES)}")
+        raise StoreError("the study is Japanese: language must be ja")
     out["language"] = lang
     c = setup.get("consent") or {}
     if not isinstance(c, dict):
         raise StoreError("consent must be an object")
+    if c.get("video"):
+        raise StoreError("this study records no video (研究計画書 8-1)")
+    su = c.get("secondary_use") or {}
+    if not isinstance(su, dict):
+        raise StoreError("secondary_use must be an object")
+    # Two separate optional permissions; anything not chosen is "not permitted" (consent form).
     consent = {"confirmed": c.get("confirmed") is True, "version": c.get("version") or None,
-               "audio": c.get("audio") is True, "video": c.get("video") is True}
+               "audio": c.get("audio") is True,
+               "secondary_use": {"analysis_data": su.get("analysis_data") is True, "audio": su.get("audio") is True,
+                                 "rule": "not selected = not permitted"}}
     if consent["version"] is not None and (not isinstance(consent["version"], str) or len(consent["version"]) > 64):
         raise StoreError("consent version must be short text")
     if not dev and not (consent["confirmed"] and consent["audio"] and consent["version"]):
         raise StoreError("a study session needs the consent confirmation: documented, its version, audio agreed")
     out["consent"] = consent
-    cam = setup.get("camera") or {}
-    if not isinstance(cam, dict):
-        raise StoreError("camera must be an object")
-    mode = cam.get("mode", "off")
-    if mode not in CAMERA_MODES:
-        raise StoreError(f"camera mode must be one of {', '.join(CAMERA_MODES)}")
-    camera = {"mode": mode}
-    if mode == "record":
-        if not (consent["confirmed"] and consent["video"]):
-            raise StoreError("saved video needs video consent confirmed in the setup")
-        if cam.get("failure_policy") not in VIDEO_FAILURE:
-            raise StoreError(f"saved video needs a failure policy chosen in advance: {', '.join(VIDEO_FAILURE)}")
-        camera["failure_policy"] = cam["failure_policy"]
-    out["camera"] = camera
+    cam = setup.get("camera")
+    if cam not in (None, {}, {"mode": "off"}):
+        raise StoreError("the camera is off in this study (研究計画書 8-1: no face images or video)")
+    out["camera"] = {"mode": "off"}
     return out
+
+
+def question_keys(stimuli: dict | None, story_id: str) -> list[str] | None:
+    """The clip keys of a story's three questions in the manifest, or None."""
+    qs = ((stimuli or {}).get("questions") or {})
+    keys = qs.get(story_id) or qs.get("*")
+    clips = (stimuli or {}).get("clips") or {}
+    if not isinstance(keys, list) or len(keys) != QUESTIONS_PER_STORY or not all(k in clips for k in keys):
+        return None
+    return keys
 
 
 def validate_plan(plan) -> list[dict]:
@@ -271,6 +286,11 @@ class Relay:
                kind: str | None = None, allocation_info: dict | None = None, stimuli_set: str | None = None) -> dict:
         plan = validate_plan(plan)
         setup = validate_setup(setup, dev=dev)
+        if stimuli is not None:
+            missing = [t["story_id"] for t in plan if question_keys(stimuli, t["story_id"]) is None]
+            if missing:
+                raise StoreError(f"these clips have no three question clips for {', '.join(sorted(set(missing)))}: "
+                                 "render the voice set again (tools/render_voice_sets.py)", 409)
         if avatar not in AVATARS:
             raise StoreError(f"unknown avatar; one of {', '.join(AVATARS)}")
         if avatar not in avatars:
@@ -282,14 +302,14 @@ class Relay:
                 "plan": plan, "plan_kind": kind or ("development" if dev else "allocation"),
                 **({"allocation": allocation_info} if allocation_info else {}),
                 **({"stimuli_set": stimuli_set} if stimuli_set else {}),
+                "protocol": PROTOCOL, "retention": RETENTION,
                 "stimuli": stimuli, "avatar": avatar, "ipad_capability_sha256": digest, "setup": setup,
                 **({"participant_id": setup["participant_id"]} if "participant_id" in setup else {})})
             self.sessions[session_id] = {"actions": [], "claim": None, "last_seen": None,
                                          "polls": 0, "poll_started": None, "ipad_ready": False,
                                          "active": None, "done": {}, "attempts": 0,
                                          "uploads": {}, "notes": [], "on_break": None,
-                                         "camera": {"on": False, "fault": None, "recording": False},
-                                         "videos": {}, "operator_notes": []}
+                                         "questions": {}, "operator_notes": []}
             self.caps[digest] = session_id
             self._bump()
         return {"session_id": session_id, "ipad_capability": cap}
@@ -356,10 +376,22 @@ class Relay:
                 rt["active"] = {"trial_id": trial_id, "attempt_id": attempt_id, "started": False,
                                 "action_id": len(rt["actions"]) + 1}
                 payload = {"trial": plan[trial_id], "attempt_id": attempt_id}
+            elif kind == "stop" and rt["active"] is None:
+                # Stop is available outside trials too (DEVELOPMENT_PLAN.md): the iPad closes capture.
+                payload = {"reason": reason or "researcher"}
+                rt["ipad_ready"] = False
             else:
                 if rt["active"] is None:
                     raise StoreError("no active trial", 409)
                 payload = {"trial_id": rt["active"]["trial_id"], "attempt_id": rt["active"]["attempt_id"]}
+                if kind == "completion_mark":
+                    # Bound to the answer the iPad reports open: refused before an answer period and
+                    # after it closed (DEVELOPMENT_PLAN.md); the iPad checks the same binding again.
+                    ans = rt["active"].get("answer")
+                    if not ans:
+                        raise StoreError("no answer is open: the completion mark applies only while the "
+                                         "participant is answering", 409)
+                    payload.update(question_id=ans["question_id"], version=ans["version"])
                 if kind == "stop":
                     payload["reason"] = reason or "researcher"
                     # A Stop closes capture on the iPad; no trial starts until the labelled
@@ -381,6 +413,11 @@ class Relay:
             self._bump()
             return act
 
+    def _answer_elapsed(self, rt: dict) -> float | None:
+        """Seconds since the iPad reported the open answer, on the server clock (display only)."""
+        ans = (rt.get("active") or {}).get("answer")
+        return None if not ans else round(self.clock() - ans["received"], 1)
+
     def state(self, session_id: str) -> dict:
         rt = self.rt(session_id)
         last = rt["last_seen"]
@@ -388,8 +425,9 @@ class Relay:
         return {"session_id": session_id, "version": self.version,
                 "plan": rec["plan"], "plan_kind": rec.get("plan_kind"), "allocation": rec.get("allocation"),
                 "setup": rec.get("setup"), "participant_id": rec.get("participant_id"),
-                "camera": rt.setdefault("camera", {"on": False, "fault": None, "recording": False}),
-                "videos": rt.setdefault("videos", {}), "operator_notes": rt.setdefault("operator_notes", [])[-50:],
+                "protocol": rec.get("protocol"), "questions": rt.setdefault("questions", {}),
+                "answer_elapsed_s": self._answer_elapsed(rt),
+                "operator_notes": rt.setdefault("operator_notes", [])[-50:],
                 "mic_open": bool(rt.get("mic_open")), "finished": bool(rt.get("finished")),
                 "avatar": rec.get("avatar", DEFAULT_AVATAR),
                 "claimed": rt["claim"] is not None, "ipad_ready": rt["ipad_ready"],
@@ -517,30 +555,26 @@ class Relay:
                 rt["mic_open"] = False
             if event["kind"] == "session_finished":
                 rt["ipad_ready"] = False
-            # Camera and capture state as the iPad reports it (ui/ux.md 5: separate states).
-            cam = rt.setdefault("camera", {"on": False, "fault": None, "recording": False})
-            if event["kind"] == "camera_on" and not stale:
-                cam.update(on=True, fault=None)
-            if event["kind"] in ("camera_off", "session_finished") and not stale:
-                cam.update(on=False, recording=False)
-            if event["kind"] == "camera_failed":
-                cam.update(on=False, fault=str(event.get("error", "camera failed"))[:200])
-                rt["notes"].append(f"camera could not start: {cam['fault']}")
-            if event["kind"] == "video_fault":
-                cam.update(fault=str(event.get("fault"))[:200], recording=False)
-                rt["notes"].append(f"video fault during {event.get('attempt_id')}: {event.get('fault')} "
-                                   f"(policy {event.get('policy')})")
-            if event["kind"] == "trial_started" and not rec.get("unmatched"):
-                # As the iPad says: a recorder that failed at the start is not recording (R58-F03).
-                cam["recording"] = bool(event.get("video_recording"))
-            if event["kind"] in ("trial_terminal", "break_shown", "capture_closed_after_stop"):
-                cam["recording"] = False
-            if event["kind"] in ("break_shown", "capture_closed_after_stop") and not stale:
-                cam["on"] = False
+            # The question-based study: which answer is open, and how each ended (iPad reports).
+            if event["kind"] == "answer_open" and a and event.get("attempt_id") == a["attempt_id"]:
+                a["answer"] = {"question": event.get("question"), "question_id": event.get("question_id"),
+                               "version": event.get("version"), "cap_s": event.get("cap_s"),
+                               "budget_used_s": event.get("budget_used_s"), "received": self.clock()}
+            if event["kind"] == "answer_closed" and a and event.get("attempt_id") == a["attempt_id"]:
+                if (a.get("answer") or {}).get("question_id") == event.get("question_id"):
+                    a["answer"] = None
+                a["budget_used_s"] = event.get("budget_used_s")
+                rt.setdefault("questions", {}).setdefault(a["trial_id"], {})[str(event.get("question"))] = {
+                    "route": event.get("route"), "no_speech": event.get("no_speech")}
+            if event["kind"] == "trial_terminal" and event.get("questions"):
+                rt.setdefault("questions", {})[event.get("trial_id")] = {
+                    str(q.get("index")): {"route": q.get("end_route"), "status": q.get("status"),
+                                          "no_speech": q.get("no_speech")} for q in event["questions"]
+                    if isinstance(q, dict)}
             if event["kind"] == "capture_closed_after_stop" and not stale:
                 # A Stop closed every capture track; the next trial needs the labelled re-enable (ui/ux.md 2).
                 rt["ipad_ready"] = False
-                rt["notes"].append("after the Stop the iPad closed its microphone and camera; tap "
+                rt["notes"].append("after the Stop the iPad closed its microphone; tap "
                                    "\"Turn on microphone and sound\" on the iPad to continue")
             if not stale and isinstance(event.get("seq"), int) and event["kind"] in STATE_REPORTS:
                 rt.setdefault("state_seq", {})[instance] = event["seq"]
@@ -577,49 +611,6 @@ class Relay:
                                                         "trial_id": (rt["active"] or {}).get("trial_id")})
             self._bump()
             return {"ok": True, "server_seq": ev["server_seq"]}
-
-    def _camera(self, session_id: str) -> dict:
-        return (self.store.session(session_id).get("setup") or {}).get("camera") or {"mode": "off"}
-
-    def video_chunk(self, session_id: str, instance: str, q: dict, data: bytes, mime: str) -> dict:
-        """Saved video only when the session's setup chose it (D13): never stored otherwise."""
-        with self.cond:
-            self._check_claim(self.rt(session_id), instance)
-        if self._camera(session_id)["mode"] != "record":
-            raise StoreError("this session does not save video", 403)
-        self._issued(session_id, q.get("trial_id"), q.get("attempt_id"))
-        try:
-            seq = int(q["seq"])
-            t = float(q["t_clock"]) if q.get("t_clock") not in (None, "") else None
-        except (KeyError, ValueError):
-            raise StoreError("seq (integer) and t_clock (number) are required")
-        return self.store.put_video_chunk(session_id, q.get("trial_id", ""), q.get("attempt_id", ""),
-                                          seq=seq, mime=mime, t_clock=t, data=data)
-
-    def _issued(self, session_id: str, trial_id, attempt_id) -> None:
-        """Media is stored only for an attempt the server issued (a start_trial action in the
-        event log), never for an invented ID (R57-F15)."""
-        for ev in self.store.events(session_id):
-            act = ev.get("action") or {}
-            if ev.get("kind") == "operator_action" and act.get("kind") == "start_trial" \
-                    and act.get("trial", {}).get("trial_id") == trial_id and act.get("attempt_id") == attempt_id:
-                return
-        raise StoreError("no such attempt was started in this session", 404)
-
-    def video_finalize(self, session_id: str, instance: str, body: dict) -> dict:
-        with self.cond:
-            self._check_claim(self.rt(session_id), instance)
-        if self._camera(session_id)["mode"] != "record":
-            raise StoreError("this session does not save video", 403)
-        self._issued(session_id, body.get("trial_id"), body.get("attempt_id"))
-        out = self.store.finalize_video(session_id, body.get("trial_id", ""), body.get("attempt_id", ""),
-                                        body.get("declared") or {})
-        with self.cond:
-            rt = self.rt(session_id)
-            rt.setdefault("videos", {})[f"{body.get('trial_id')}/{body.get('attempt_id')}"] = {
-                k: out.get(k) for k in ("complete", "bytes", "chunks", "problems")}
-            self._bump()
-        return out
 
     def finalize(self, session_id: str, instance: str, body: dict) -> dict:
         # Only the controlling page may finalise (R32-F05). A reloaded page
@@ -810,7 +801,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "stimuli": rec.get("stimuli"),
                                         "avatar": rec.get("avatar", DEFAULT_AVATAR),
                                         "language": (rec.get("setup") or {}).get("language", "ja"),
-                                        "camera": (rec.get("setup") or {}).get("camera") or {"mode": "off"}})
+                                        "protocol": rec.get("protocol"),
+                                        "camera": {"mode": "off"}})
             if url.path == "/api/ipad/actions":
                 sid = self._ipad_session()
                 if sid is None:
@@ -976,8 +968,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, relay.report(sid, data.get("instance", ""), data.get("event")))
                 if url.path == "/api/ipad/finalize":
                     return self._json(200, relay.finalize(sid, data.get("instance", ""), data))
-                if url.path == "/api/ipad/video_finalize":
-                    return self._json(200, relay.video_finalize(sid, data.get("instance", ""), data))
                 return self._send(404, b"not found")
         except StoreError as e:
             return self._err(e)
@@ -1046,23 +1036,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_ok():
             return self._send(403, b"bad origin")
         url = urlsplit(self.path)
-        if url.path not in ("/api/ipad/chunk", "/api/ipad/video"):
+        if url.path != "/api/ipad/chunk":
             return self._send(404, b"not found")
         sid = self._ipad_session()
         if sid is None:
             return self._send(403, b"iPad capability required")
-        if url.path == "/api/ipad/video":
-            mime = self.headers.get("Content-Type", "")
-            if video_ext(mime) is None:
-                return self._send(415, b"video/mp4, video/webm or video/quicktime only")
-            raw = self._body(MAX_VIDEO_CHUNK_BYTES)
-            if raw is None:
-                return None
-            q = {k: v[0] for k, v in parse_qs(url.query).items()}
-            try:
-                return self._json(200, self.cfg["relay"].video_chunk(sid, q.get("instance", ""), q, raw, mime))
-            except StoreError as e:
-                return self._err(e)
         if self.headers.get("Content-Type", "") != "application/octet-stream":
             return self._send(415, b"octet-stream only")
         raw = self._body(MAX_CHUNK_BYTES)

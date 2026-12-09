@@ -1,9 +1,10 @@
 {
  "schema": "tanuki-allocation-1",
- "version": "candidate-dev-1",
+ "version": "candidate-dev-2",
+ "protocol": "question-v1",
  "status": "candidate",
  "frozen_at": null,
- "rationale": "DEVELOPMENT CANDIDATE written by tools/allocation_report.py so the flow can be tested. Not the research director's schedule (goal.md 14); never used for a study session.",
+ "rationale": "DEVELOPMENT CANDIDATE written by tools/allocation_report.py so the flow can be tested (thresholds 1.0/1.5/2.0 s, question-based study). Not the research director's schedule (goal.md 14); never used for a study session.",
  "practice": "P00",
  "participants": {
   "P01": [
@@ -14,12 +15,12 @@
    {
     "story_id": "S02",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S03",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S04",
@@ -33,7 +34,7 @@
    {
     "story_id": "S06",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S07",
@@ -42,7 +43,7 @@
    {
     "story_id": "S08",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S09",
@@ -58,12 +59,12 @@
    {
     "story_id": "S03",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S04",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S05",
@@ -77,7 +78,7 @@
    {
     "story_id": "S07",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S08",
@@ -86,7 +87,7 @@
    {
     "story_id": "S09",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S01",
@@ -102,7 +103,7 @@
    {
     "story_id": "S04",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S05",
@@ -116,12 +117,12 @@
    {
     "story_id": "S07",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S08",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S09",
@@ -135,7 +136,7 @@
    {
     "story_id": "S02",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    }
   ],
   "P04": [
@@ -146,7 +147,7 @@
    {
     "story_id": "S05",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S06",
@@ -160,12 +161,12 @@
    {
     "story_id": "S08",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S09",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S01",
@@ -179,7 +180,7 @@
    {
     "story_id": "S03",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    }
   ],
   "P05": [
@@ -190,12 +191,12 @@
    {
     "story_id": "S06",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S07",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S08",
@@ -209,7 +210,7 @@
    {
     "story_id": "S01",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S02",
@@ -218,7 +219,7 @@
    {
     "story_id": "S03",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S04",
@@ -234,12 +235,12 @@
    {
     "story_id": "S07",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S08",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S09",
@@ -253,7 +254,7 @@
    {
     "story_id": "S02",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S03",
@@ -262,7 +263,7 @@
    {
     "story_id": "S04",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S05",
@@ -278,7 +279,7 @@
    {
     "story_id": "S08",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S09",
@@ -292,12 +293,12 @@
    {
     "story_id": "S02",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S03",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S04",
@@ -311,7 +312,7 @@
    {
     "story_id": "S06",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    }
   ],
   "P08": [
@@ -322,7 +323,7 @@
    {
     "story_id": "S09",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S01",
@@ -336,12 +337,12 @@
    {
     "story_id": "S03",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S04",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S05",
@@ -355,7 +356,7 @@
    {
     "story_id": "S07",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    }
   ],
   "P09": [
@@ -371,7 +372,7 @@
    {
     "story_id": "S02",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S03",
@@ -380,7 +381,7 @@
    {
     "story_id": "S04",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S05",
@@ -394,12 +395,12 @@
    {
     "story_id": "S07",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S08",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    }
   ],
   "P10": [
@@ -415,7 +416,7 @@
    {
     "story_id": "S03",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S04",
@@ -424,7 +425,7 @@
    {
     "story_id": "S05",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S06",
@@ -438,12 +439,12 @@
    {
     "story_id": "S08",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S09",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    }
   ],
   "P11": [
@@ -459,7 +460,7 @@
    {
     "story_id": "S04",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S05",
@@ -468,7 +469,7 @@
    {
     "story_id": "S06",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S07",
@@ -482,12 +483,12 @@
    {
     "story_id": "S09",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S01",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    }
   ],
   "P12": [
@@ -503,7 +504,7 @@
    {
     "story_id": "S05",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S06",
@@ -512,7 +513,7 @@
    {
     "story_id": "S07",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    },
    {
     "story_id": "S08",
@@ -526,12 +527,12 @@
    {
     "story_id": "S01",
     "type": "dialogue",
-    "threshold_s": 1.0
+    "threshold_s": 1.5
    },
    {
     "story_id": "S02",
     "type": "dialogue",
-    "threshold_s": 0.5
+    "threshold_s": 1.0
    }
   ]
  }

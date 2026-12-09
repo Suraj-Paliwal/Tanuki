@@ -13,7 +13,7 @@ detector files, iPad certificate, voice engines and models).
 ### Everyday use
 
 ```text
-python tools/voice_lab.py                               # researcher setup: audition voices on the iPad, render the 12 study clips
+python tools/voice_lab.py                               # researcher setup: audition voices on the iPad, render the 42 study clips
 python tools/experiment_server.py --data-root <dir>     # run sessions from the rendered clips (no voice engine needed)
 ```
 
@@ -30,7 +30,7 @@ node --test tests/*.mjs                               # 183 tests: avatar clock,
 python tools/make_dev_stimuli.py                      # synthetic tones for development (never for participants)
 python tools/experiment_server.py --data-root <dir outside the repo> --dev-stimuli   # experiment pages (M3, M4)
 blender -b ../Boy/Suraj_Tanuki.blend --python tools/export_boy_model.py  # Boy's Tanuki -> model/boy/ (not in Git)
-python tools/voice_lab.py                             # Voice Preview: audition voices on the iPad, render the 12 study clips (M2)
+python tools/voice_lab.py                             # Voice Preview: audition voices on the iPad, render the 42 study clips (M2)
 python tools/check_lipsync_timing.py                  # how well the mouth finds the vowels, on Nemo clips with known timing (Nemo running)
 node tools/check_mouth_inside.mjs                     # Boy's mouth inside (tongue) stays within his lips: 54 poses, headless and muted
 python tools/match_speaking_rate.py --write           # default speeds matching every voice's speaking rate to morioki at 0.9x (engines running)
@@ -38,7 +38,7 @@ python tools/check_materials.py                       # screen the rendered stor
 python tools/allocation_report.py                     # check config/allocation.json against goal.md 8 (the repo copy is a development candidate)
 python tools/select_double_scoring.py --data-root <dir>   # choose the double-scored subset before scoring
 python tools/approve_stimuli.py --by <role>          # mark rendered clips as approved study materials (refuses drafts)
-python tools/render_voice_sets.py --skip-existing     # the 12 clips for every voice at its matched speed (engines running)
+python tools/render_voice_sets.py --skip-existing     # the 42 clips for every voice at its matched speed (engines running)
 python tools/retention_report.py --data-root <dir>    # saved videos and their 5-year keep-until dates (deletes nothing)
 # scoring page: .../experiment/score.html#op=... (printed by experiment_server.py); sheets checked by scoring.py
 # replay page:  .../experiment/replay.html#op=... rebuilds one attempt (Tanuki + clips + camera video + microphone); a reconstruction

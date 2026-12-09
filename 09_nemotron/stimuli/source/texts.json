@@ -1,7 +1,7 @@
 {
- "status": "draft: P00 and S07–S09 loaded from STORY_COMPLETION_AND_EVALUATION_DRAFT.md without native-speaker review; native-speaker listening review and difficulty comparison pending for all nine; not frozen",
+ "status": "draft: question-based study (DEVELOPMENT_PLAN.md, 2026-12-09). Stories unchanged; P00 and S07–S09 loaded without native-speaker review; the 30 questions are Claude's drafts (2026-12-09) awaiting Japanese-speaking reviewers; native-speaker listening review and difficulty comparison pending for all nine; not frozen",
  "scripts": {
-  "instruction": "お話の中で覚えていることを、できるだけご自分の言葉で教えてください。どこから話しても大丈夫です。終わったら「以上です」とおっしゃってください。",
+  "instruction": "お話の中で覚えていることを、できるだけご自分の言葉で教えてください。終わったら「以上です」とおっしゃってください。",
   "encouragement": "ゆっくりで大丈夫です。ほかに覚えていることはありますか。終わったら「以上です」とおっしゃってください。"
  },
  "scoring": "0/1 per unit; unambiguous paraphrase accepted; a compound unit needs all defining details; the participant's final clear self-correction counts; an unresolved contradiction is 0; each detail counted once across the whole retelling, including after encouragement.",
@@ -12,7 +12,12 @@
    "units": null,
    "role": "practice (unscored)",
    "source": "STORY_COMPLETION_AND_EVALUATION_DRAFT.md (2026-12-05); loaded as a draft on 2026-12-06 at the researcher's request",
-   "review": "draft: no native-speaker review yet"
+   "review": "draft: no native-speaker review yet",
+   "questions": [
+    "小林さんが出かけたときのことを教えてください。",
+    "お店では、どんなことがありましたか。",
+    "そのあとは、どうしましたか。"
+   ]
   },
   "S01": {
    "title": "図書館",
@@ -27,7 +32,12 @@
     "青いしおりを買った"
    ],
    "role": "main",
-   "source": "EXPERIMENT_STORIES_DRAFT.md D1 (original text preserved)"
+   "source": "EXPERIMENT_STORIES_DRAFT.md D1 (original text preserved)",
+   "questions": [
+    "田中さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
+   ]
   },
   "S02": {
    "title": "公園",
@@ -42,7 +52,12 @@
     "温かいお茶を買った"
    ],
    "role": "main",
-   "source": "EXPERIMENT_STORIES_DRAFT.md D2 (original text preserved)"
+   "source": "EXPERIMENT_STORIES_DRAFT.md D2 (original text preserved)",
+   "questions": [
+    "山田さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
+   ]
   },
   "S03": {
    "title": "美術館",
@@ -57,7 +72,12 @@
     "白いはがきを買った"
    ],
    "role": "main",
-   "source": "EXPERIMENT_STORIES_DRAFT.md D3 (original text preserved)"
+   "source": "EXPERIMENT_STORIES_DRAFT.md D3 (original text preserved)",
+   "questions": [
+    "佐藤さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
+   ]
   },
   "S04": {
    "title": "商店街",
@@ -72,7 +92,12 @@
     "赤い封筒を買った"
    ],
    "role": "main",
-   "source": "EXPERIMENT_STORIES_DRAFT.md D4 (original text preserved)"
+   "source": "EXPERIMENT_STORIES_DRAFT.md D4 (original text preserved)",
+   "questions": [
+    "鈴木さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
+   ]
   },
   "S05": {
    "title": "植物園",
@@ -87,7 +112,12 @@
     "黄色いタオルを買った"
    ],
    "role": "main",
-   "source": "EXPERIMENT_STORIES_DRAFT.md D5 (original text preserved)"
+   "source": "EXPERIMENT_STORIES_DRAFT.md D5 (original text preserved)",
+   "questions": [
+    "伊藤さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
+   ]
   },
   "S06": {
    "title": "交流会館",
@@ -102,7 +132,12 @@
     "冷たい麦茶を買った"
    ],
    "role": "main",
-   "source": "EXPERIMENT_STORIES_DRAFT.md D6 (original text preserved)"
+   "source": "EXPERIMENT_STORIES_DRAFT.md D6 (original text preserved)",
+   "questions": [
+    "中村さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
+   ]
   },
   "S07": {
    "title": "水族館",
@@ -155,6 +190,11 @@
      "accept": "青色のハンカチを購入した",
      "insufficient": "ハンカチを買った (colour missing)"
     }
+   ],
+   "questions": [
+    "高橋さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
    ]
   },
   "S08": {
@@ -208,6 +248,11 @@
      "accept": "白色の帽子を購入した",
      "insufficient": "赤い帽子を買った"
     }
+   ],
+   "questions": [
+    "加藤さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
    ]
   },
   "S09": {
@@ -261,6 +306,11 @@
      "accept": "あったかい甘酒を購入した",
      "insufficient": "甘酒を飲んだ (purchase and warmth missing)"
     }
+   ],
+   "questions": [
+    "吉田さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
    ]
   }
  },
@@ -268,5 +318,28 @@
   "Unit 5 in all nine stories (draft rule, to confirm): the arranged meeting with the correct companion; both 会う約束をしていた and 約束どおり会った count, an accidental encounter does not.",
   "To review across the whole set: 朝→午前, 昼過ぎ→午後, お宮→神社.",
   "Examples are draft coding decisions, not a complete synonym dictionary."
- ]
+ ],
+ "protocol": "question-v1",
+ "scripts_source": "instruction and encouragement: 研究計画書 6-1 (revised 2026-12-08), verbatim. The instruction plays in the practice story only (researcher, 2026-12-09).",
+ "questions_design": {
+  "status": "draft (Claude, 2026-12-09): needs review by Japanese-speaking reviewers before any participant use",
+  "rule": "Three fixed questions per story, asked one at a time in story order (研究計画書 6-1). The same three wordings, with only the person's name changed, are used for every main story, so the questions are the same across stories and conditions. They are open questions: none names or hints at a scoring unit's answer (day, time, transport, destination, companion, activity, purchase). Q1 covers the first sentence, Q2 the arrival and what happened there, Q3 the way home. A unit said in any answer counts once for the story.",
+  "templates": {
+   "main": [
+    "{name}さんが出かけたときのことを教えてください。",
+    "着いてから、どんなことがありましたか。",
+    "帰りには、どんなことがありましたか。"
+   ],
+   "practice": [
+    "{name}さんが出かけたときのことを教えてください。",
+    "お店では、どんなことがありましたか。",
+    "そのあとは、どうしましたか。"
+   ]
+  },
+  "to_review": [
+   "Whether 着いてから suggests a destination more than the story's own order does.",
+   "Whether elderly listeners understand どんなことがありましたか as asking for details, not opinions.",
+   "Whether Q3 帰りには is too close to the story's own 帰りに (it is a time cue, not a unit)."
+  ]
+ }
 }

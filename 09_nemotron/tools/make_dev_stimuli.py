@@ -67,6 +67,8 @@ CLIPS = {
     "story_dev": (8.0, [(0.5 + i, 0.3, 440.0 + 40 * i) for i in range(7)]),
     "instruction": (2.0, [(0.3, 0.4, 660.0), (1.0, 0.4, 660.0)]),
     "encouragement": (0.8, [(0.05, 0.6, 880.0)]),
+    # Question-based study (DEVELOPMENT_PLAN.md 2026-12-09): three question clips, k beeps for question k.
+    **{f"question_{k}": (1.5, [(0.2 + 0.4 * i, 0.25, 520.0) for i in range(k)]) for k in (1, 2, 3)},
 }
 
 
@@ -85,7 +87,9 @@ def build(out: Path = OUT) -> dict:
     man = {"kind": "development-synthetic",
            "note": "Tones and synthetic mouth tracks, from tools/make_dev_stimuli.py. "
                    "Not study stimuli; never for participants.",
+           "protocol": "question-v1",
            "clips": clips, "stories": {"*": "story_dev"},
+           "questions": {"*": ["question_1", "question_2", "question_3"]},
            "instruction": "instruction", "encouragement": "encouragement"}
     (out / "manifest.json").write_text(json.dumps(man, indent=1) + "\n", encoding="utf-8")
     return man

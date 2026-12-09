@@ -41,8 +41,9 @@ def candidate() -> dict:
                 trials.append({"story_id": story, "type": "dialogue", "threshold_s": dialogue[d]})
                 d += 1
         people[f"P{i + 1:02d}"] = trials
-    return {"schema": allocation.SCHEMA, "version": "candidate-dev-1", "status": "candidate", "frozen_at": None,
-            "rationale": ("DEVELOPMENT CANDIDATE written by tools/allocation_report.py so the flow can be tested. "
+    return {"schema": allocation.SCHEMA, "version": "candidate-dev-2", "protocol": "question-v1", "status": "candidate", "frozen_at": None,
+            "rationale": ("DEVELOPMENT CANDIDATE written by tools/allocation_report.py so the flow can be tested "
+                          "(thresholds 1.0/1.5/2.0 s, question-based study). "
                           "Not the research director's schedule (goal.md 14); never used for a study session."),
             "practice": "P00", "participants": people}
 

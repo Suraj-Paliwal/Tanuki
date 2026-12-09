@@ -1,6 +1,6 @@
 // Voice Preview (researcher setup, M2). Auditions each installed voice on the
 // three comparison clips with the Tanuki speaking, records the chosen voice,
-// and asks the server to render the 12 study clips. Clips come from
+// and asks the server to render the 42 study clips. Clips come from
 // tools/voice_lab.py already at a common loudness; they are played at one
 // fixed gain, so the comparison is at equal volume.
 import { createAvatarView } from './avatar_view.js';
@@ -84,7 +84,7 @@ async function choose(row) {
 
 async function renderStudy() {
   busy = true; render();
-  $('msg').textContent = 'Rendering the 12 study clips and checking each lip-sync track… this takes a minute or two.';
+  $('msg').textContent = 'Rendering the 42 study clips and checking each lip-sync track… this takes a minute or two.';
   try { await api('/api/render', {}); $('msg').textContent = 'Study recordings rendered and checked.'; await refresh(); }
   catch (e) { $('msg').textContent = e.message; }
   finally { busy = false; render(); }
@@ -143,7 +143,7 @@ function render() {
   p(sel ? `Chosen voice: ${sel.voice} · ${sel.style}, ${sel.speed.toFixed(2)}× (${sel.engine}).` : 'No voice chosen yet.');
   if (state.missing_texts.length) p(`Story text still needed before rendering: ${state.missing_texts.join(', ')}.`, 'warn');
   const b = document.createElement('button');
-  b.className = 'primary'; b.textContent = 'Render the 12 study clips';
+  b.className = 'primary'; b.textContent = 'Render the 42 study clips';
   b.disabled = busy || !sel || state.missing_texts.length > 0;
   b.onclick = renderStudy;
   st.append(b);
