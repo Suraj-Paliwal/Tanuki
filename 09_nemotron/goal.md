@@ -1,5 +1,7 @@
 # Tanuki experiment and local conversation — development goal
 
+**2026-12-09 migration notice:** The December 8 ethics documents and the user's participant End answer/clean-UI request supersede conflicting study requirements below. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for the current question-based design and unresolved decisions. Study profile: Japanese, three fixed questions per story, 1.0/1.5/2.0-second thresholds, maximum one encouragement per question, camera off. The body below is a legacy specification awaiting reconciliation; do not implement its free-recall, 0.5-second, bilingual-study or camera proposals as current study requirements. No new runtime behavior or ethics approval is asserted by this notice.
+
 Version: 0.5 development draft, 2026-12-02 (Japan time). Languages changed from 0.4 (see below); platform changed in 0.4, review record `reviews/M0-platform-004/`.
 Status: development specification; no experiment controller or Nemotron integration has been implemented or verified in this folder. Research approval is not asserted.
 

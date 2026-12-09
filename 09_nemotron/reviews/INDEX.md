@@ -1,5 +1,7 @@
 # Development review index
 
+2026-12-09: `UI-PLAN-002` — End answer button and cleaner participant design in [development plan](../DEVELOPMENT_PLAN.md); fresh documentation review PASS_FOR_SCOPE, one Minor recording-boundary clarification incorporated without re-review. [Resolution](UI-PLAN-002/resolution.md). Runtime unchanged.
+
 2026-12-05: `UI-UX-001` — [web layout and recording design](../ui/ux.md); first documentation review NEEDS_FIXES (1 Major, 2 Minor); all three fixed and passed fresh fix verification. [Resolution](UI-UX-001/resolution.md). No hardware or implementation acceptance claimed.
 
 2026-12-05: `STORY-DRAFT-001` — four story drafts and evaluation proposal; two fresh-context documentation reviews PASS_FOR_SCOPE on the draft snapshot; three Minor clarifications incorporated without re-review. See [resolution](STORY-DRAFT-001/resolution.md). No participant-use approval or active-stimulus change.

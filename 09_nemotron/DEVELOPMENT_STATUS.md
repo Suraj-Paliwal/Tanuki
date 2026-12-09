@@ -178,6 +178,8 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+**Current priority, 2026-12-09 — question-based study migration:** See `DEVELOPMENT_PLAN.md` and the current-design notice in `ui/ux.md`. User requested an iPad End answer button and simpler older-adult UX. Plan specifies question-bound, idempotent completion, distinct immediate Stop, spoken/researcher fallback and no camera for the latest study. This is documentation only; the runtime still uses the prior trial model. Timer accounting, timeout progression and multi-question secondary scoring remain pending decisions. Older next-action entries below describe historical work and do not authorize camera use in the revised study.
+
 00000000000. **Replay page, 2026-12-09 (`experiment/replay.html`, `replay_api.py`, `tests/test_replay_api.py`; not yet reviewed).**
    - **Built:** an operator-only page that rebuilds one attempt: the Tanuki speaking the session's own clips and lip-sync tracks (hash-checked against the session's manifest) at the logged audible-start estimates, beside the saved camera video and the microphone recording, with a timeline. A reconstruction, not a screen recording; the page says so. Writes nothing.
    - **Checked:** P01-S01 p3 loads and plays in headless Edge (muted, no devices). The mouth opens during clips and holds when paused. Software rendering gave only a few frames per second, so smoothness is unchecked.

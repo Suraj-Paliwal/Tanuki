@@ -1,5 +1,13 @@
 # Tanuki web UI/UX and interaction-recording specification
 
+## Current study design — updated 2026-12-09
+
+The current development direction is [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md): three questions per story; 1.0/1.5/2.0-second encouragement thresholds; one encouragement per question; a large participant **回答を終える / End answer** button, distinct from **実験をやめる / Stop study**; researcher-assisted spoken completion remains available. Use its clean layout, state restrictions, timing/recording rules and validation checklist for new work. The button addition must be reconciled with participant instructions before collection.
+
+**Everything below this notice is the superseded December 5 proposal, retained for history, not the current implementation plan.** In particular, its camera/video options, broad inter-trial recording and whole-trial completion behavior must not be implemented for the December 8 study. That study is Japanese, task-audio only, camera off. Current runtime still needs migration; this notice is not an implementation claim.
+
+---
+
 Date: 2026-12-05. Status: proposed design for researcher review and implementation planning. Requested: capture voice interactions, account for an open camera, and plan the complete web layout. This document does not enable devices, implement recording, collect data, or establish participant-use approval.
 
 ## 1. Product and scope
