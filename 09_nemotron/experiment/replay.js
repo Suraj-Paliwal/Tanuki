@@ -391,8 +391,7 @@ async function loadAttempt(ids) {
     const notes = [];
     if (missingVoice.size) notes.push(`The Tanuki's voice (and its mouth) is missing for part of this replay; the microphone and video still play: ${[...missingVoice].join('; ')}`);
     if (missingMouth.size) notes.push(`The Tanuki's mouth movement is missing for part of this replay (its voice plays): ${[...missingMouth].join('; ')}`);
-    setErr(notes.join('
-'));
+    setErr(notes.join(' '));
   } catch (e) {
     if (my === loadSeq) { setStatus(''); setErr(`Could not load this attempt: ${e.message}`); }
   }
