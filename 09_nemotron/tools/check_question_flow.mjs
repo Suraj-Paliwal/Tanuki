@@ -185,7 +185,11 @@ try {
     say(`     encouragement plays: ${tt.plays.filter((p) => p.clip === 'encouragement').map((p) => `${p.question_id} stopped=${p.stopped_at}`).join('; ')}`);
     say(`     plays: ${tt.plays.map((p) => p.clip + (p.question ? p.question : '')).join(' ')}; flags ${tt.flags.length}; faults ${JSON.stringify(tt.faults)}; camera ${JSON.stringify(tt.camera)}`);
   }
-} catch (e) { say('ERROR', e.message); failed = true; }
+} catch (e) {
+  say('ERROR', e.message); failed = true;
+  try { const x = await st(); say('server notes:', x.notes.slice(-5).join(' / '), '| active', JSON.stringify(x.active)); } catch { /* ignore */ }
+  say('iPad log tail:', (await ev(`document.getElementById('log').textContent.split('\n').slice(-14).join(' / ')`)) ?? '');
+}
 say('page exceptions:', logs.join(' | ').slice(0, 500) || 'none');
 if (logs.length) failed = true;
 b.kill();
