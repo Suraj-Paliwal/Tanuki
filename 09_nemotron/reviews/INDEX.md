@@ -1,6 +1,6 @@
 # Development review index
 
-2026-12-09: `REPLAY-002` — replay robustness and keeping old clip sets (after P01-S01's clips were lost to a re-render). R64 NEEDS_FIXES (2 Major, 3 Minor), all addressed; R65 fix verification still to run. [Resolution](REPLAY-002/resolution.md).
+2026-12-09: `REPLAY-002` — replay robustness and keeping old clip sets (after P01-S01's clips were lost to a re-render). R64 NEEDS_FIXES (2 Major, 3 Minor), all addressed; R65 fix verification: both Majors FIXED, PASS_FOR_SCOPE, 1 new Minor fixed without re-review. [Resolution](REPLAY-002/resolution.md).
 
 2026-12-09: `QUI-001` — question study materials, server, iPad and researcher pages (checkpoints B and C). R61 PASS_FOR_SCOPE, 7 Minor, all fixed without re-review; plus a server listen-backlog change found in the browser re-runs. [Resolution](QUI-001/resolution.md).
 

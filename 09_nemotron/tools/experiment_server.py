@@ -658,9 +658,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.cfg.get("quiet"):
             sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
-    def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8"):
+    def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8", extra: dict | None = None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -784,7 +786,11 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/op/score/attempt":
                     return self._json(200, score_api.attempt_view(store, *ids))
                 if url.path == "/api/op/score/audio":
-                    return self._send(200, score_api.audio_pcm16(store, *ids, int(q.get("file", "0"))), "audio/wav")
+                    # A listening copy, amplified when asked (gain=auto or dB); the recording is unchanged.
+                    g = q.get("gain")
+                    gain = "auto" if g == "auto" else (float(g) if g else None)
+                    body, used = score_api.listening_copy(store, *ids, int(q.get("file", "0")), gain)
+                    return self._send(200, body, "audio/wav", extra={"X-Listening-Gain-dB": f"{used:.1f}"})
                 return self._send(404, b"not found")
             if url.path.startswith("/api/op/replay/"):
                 # The replay page (replay_api.py): a reconstruction of one attempt, operator only.

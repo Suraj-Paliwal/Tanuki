@@ -49,8 +49,10 @@ def _same_tree(a: Path, b: Path) -> bool:
     return True
 
 
-def archive_set(set_dir: Path) -> Path | None:
+def archive_set(set_dir: Path, root: Path | None = None) -> Path | None:
     """Keep the current version of a clip set before it is replaced; None when there is no set.
+    root: the archive folder to use (default: the set's own, archive_root(set_dir)); a leftover
+    "<set>.previous" is archived under the live set's folder, where lookups search (R65-F01).
     Raises ArchiveError when the copy cannot be completed and checked: the caller must then not
     replace the set."""
     set_dir = Path(set_dir)
@@ -67,7 +69,7 @@ def archive_set(set_dir: Path) -> Path | None:
     tag = hashlib.sha256(b"".join(f.relative_to(set_dir).as_posix().encode() + b"/" + _digest(f).encode()
                                   for f in sorted(set_dir.rglob("*")) if f.is_file())).hexdigest()[:12]
     name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(stamp)) + "-" + tag
-    dest = archive_root(set_dir) / name
+    dest = (Path(root) if root is not None else archive_root(set_dir)) / name
     if dest.exists():
         if _same_tree(set_dir, dest):
             return dest

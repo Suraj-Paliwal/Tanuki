@@ -300,6 +300,20 @@ class RenderTest(unittest.TestCase):
         finally:
             voices.REFERENCE_ENGINE = None
         self.assertFalse((self.tmp / "study.previous").exists(), "nothing is left aside unarchived")
+        # A ".previous" left by a render before archiving existed is kept where lookups search (R65-F01).
+        import shutil as sh
+        sh.copytree(self.tmp / "study", self.tmp / "study.previous")
+        prev_clip = self.tmp / "study.previous" / clip["file"]
+        prev_clip.write_bytes(b"an older version only kept aside")
+        import hashlib
+        voices.REFERENCE_ENGINE = FakeNemo
+        try:
+            voice_lab.render_study(eng, row, 0.9, json.loads(texts.read_text(encoding="utf-8")), self.tmp / "study", texts)
+        finally:
+            voices.REFERENCE_ENGINE = None
+        older, _ = stimulus_archive.find_clip(clip["file"], hashlib.sha256(b"an older version only kept aside").hexdigest(),
+                                              stimulus_archive.clip_dirs(self.tmp / "study"))
+        self.assertEqual(older, b"an older version only kept aside")
         self.assertGreaterEqual(len(stimulus_archive.archived_versions(self.tmp / "study")), 2)
         dirs = replay_api.session_clip_dirs(frozen, {}, self.tmp / "study")
         body, _ = stimulus_archive.find_clip(clip["file"], clip["sha256"], dirs)

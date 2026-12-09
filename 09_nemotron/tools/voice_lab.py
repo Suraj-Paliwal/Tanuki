@@ -168,7 +168,7 @@ def render_study(engine, row: dict, speed: float, texts: dict, out: Path, texts_
         stimulus_archive.archive_set(out)
         old = out.with_name(out.name + ".previous")
         if old.exists():
-            stimulus_archive.archive_set(old)          # left by a render before archiving existed
+            stimulus_archive.archive_set(old, root=stimulus_archive.archive_root(out))   # left by an older render (R65-F01)
     except stimulus_archive.ArchiveError as e:
         raise LabError(str(e), 500) from None
     tmp = out.with_name(out.name + ".rendering")

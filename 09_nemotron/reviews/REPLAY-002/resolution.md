@@ -1,6 +1,6 @@
 # REPLAY-002 — resolution of R64 (round 1)
 
-R64 (fresh Goldfish, focused) returned **NEEDS_FIXES**: 2 Major, 3 Minor (`goldfish-review-R64-round-1.md`). The Majors need fix verification (R65, still to run); the Minors are fixed without re-review.
+R64 (fresh Goldfish, focused) returned **NEEDS_FIXES**: 2 Major, 3 Minor (`goldfish-review-R64-round-1.md`). The Majors went to fix verification (R65); the Minors are fixed without re-review.
 
 | Finding | Fix |
 |---|---|
@@ -11,3 +11,15 @@ R64 (fresh Goldfish, focused) returned **NEEDS_FIXES**: 2 Major, 3 Minor (`goldf
 | F05 | `/api/op/replay/attempts` is in the operator-only route test. |
 
 Tests: 486 Python pass.
+
+## Round 2 (R65 fix verification)
+
+R65 results:
+- **R64-F01 and F02:** FIXED.
+- **Verdict:** PASS_FOR_SCOPE, with 1 new Minor, fixed without re-review.
+
+| Finding | Fix |
+|---|---|
+| R65-F01 | `archive_set(..., root=...)`: `render_study` now archives a leftover `<set>.previous` under the live set's archive folder, where both lookups search. Test: a hand-made `study.previous` is rendered over, and its clip is still found. |
+
+Noted by R65, not a finding: a session without a voice set does not record which default clip folder it used. If the server is later started with a different `--stimuli`, its replay returns 404 or 409, never a wrong clip.

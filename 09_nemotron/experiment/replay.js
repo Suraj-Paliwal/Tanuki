@@ -194,6 +194,27 @@ function computePeaks() {
   });
 }
 
+/** Mic boost from the recording itself: the participant's speech (inside the answers, or the
+ *  recall) brought to about -12 dBFS, at most +36 dB. The iPad records with no automatic gain,
+ *  so a voice from a metre away can be 50-60 dB below full scale (2026-12-09). */
+function autoBoost() {
+  const wins = (A.answers ?? []).filter((w) => w.start !== null).map((w) => [w.start, w.end]);
+  if (!wins.length && A.markers.recall_zero !== null) wins.push([A.markers.recall_zero, A.markers.terminal ?? T1]);
+  let peak = 0;
+  for (const m of A.mic) {
+    if (!m.buffer) continue;
+    const x = m.buffer.getChannelData(0), sr = m.buffer.sampleRate;
+    const vals = [];
+    for (const [s0, e0] of wins.length ? wins : [[m.start, m.start + m.buffer.duration]]) {
+      for (let i = Math.max(0, Math.floor((s0 - m.start) * sr)); i < Math.min(x.length, Math.floor((e0 - m.start) * sr)); i += 4) vals.push(Math.abs(x[i]));
+    }
+    if (vals.length) { vals.sort((p, q) => p - q); peak = Math.max(peak, vals[Math.floor(vals.length * 0.999)] ?? 0); }
+  }
+  const db = peak > 0 ? Math.round(Math.min(36, Math.max(0, -12 - 20 * Math.log10(peak)))) : 24;
+  $('boost').value = String(db);
+  applyGains();
+}
+
 function drawTimeline() {
   const c = $('timeline');
   const dpr = devicePixelRatio || 1;
@@ -362,6 +383,7 @@ async function loadAttempt(ids) {
     T0 = Math.min(...starts); T1 = Math.max(...ends);
     A = a; pos = T0;
     computePeaks();
+    autoBoost();
     showInfo();
     syncVideo(true);
     $('playBtn').disabled = false;

@@ -108,15 +108,34 @@ async function open(a) {
   if (!view.files.length) players.append(el('p', { className: 'muted', textContent: 'This attempt has no recording file.' }));
   if (view.recording_continuous === false) players.append(el('p', { className: 'muted', textContent: 'The recording has gaps: one player per continuous part.' }));
   if (view.upload_complete === false) players.append(el('p', { className: 'muted', textContent: 'The upload is incomplete: some audio never reached the server.' }));
+  // The iPad records with no automatic gain, so a voice from a metre away can be 50-60 dB below
+  // full scale (2026-12-09). The players get an amplified listening copy; the saved recording
+  // and every time are unchanged.
+  const vol = el('select', {}, ...[['auto', 'Automatic'], ['0', 'As recorded (+0 dB)'], ['12', '+12 dB'], ['24', '+24 dB'], ['36', '+36 dB'], ['48', '+48 dB']]
+    .map(([v, t]) => el('option', { value: v, textContent: t, selected: v === (sessionStorage.getItem('listenGain') || 'auto') })));
+  vol.style.width = 'auto';
+  const volMsg = el('span', { className: 'muted' });
+  players.append(el('div', { className: 'row' }, el('span', { className: 'muted', textContent: 'Listening volume' }), vol, volMsg));
+  const loadAudio = (audio, f) => {
+    const pos = audio.currentTime || 0;
+    api(`/api/op/score/audio?${view.q}&file=${f.index}&gain=${vol.value}`).then(async (r) => {
+      const g = r.headers.get('X-Listening-Gain-dB');
+      const b = await r.blob();
+      const u = URL.createObjectURL(b); urls.push(u); audio.src = u;
+      if (pos) audio.addEventListener('loadedmetadata', () => { audio.currentTime = pos; }, { once: true });
+      if (g !== null) volMsg.textContent = Number(g) > 0 ? `amplified +${Number(g).toFixed(0)} dB for listening (the recording itself is unchanged)` : 'as recorded';
+    }).catch((e) => players.append(el('p', { className: 'muted', textContent: `Audio part ${f.index + 1}: ${e.message}` })));
+  };
+  const loaded = [];
   for (const f of view.files) {
     const audio = el('audio', { controls: true, preload: 'metadata' });
     audio.dataset.file = f.index;
     for (const ev of ['play', 'seeked', 'timeupdate']) audio.addEventListener(ev, () => { active = { audio, file: f }; showClock(); });
     players.append(el('div', { className: 'muted', textContent: `Part ${f.index + 1}: session clock ${fmt(f.start)} to ${fmt(f.start + f.duration)}` }), audio);
-    api(`/api/op/score/audio?${view.q}&file=${f.index}`).then((r) => r.blob()).then((b) => {
-      const u = URL.createObjectURL(b); urls.push(u); audio.src = u;
-    }).catch((e) => players.append(el('p', { className: 'muted', textContent: `Audio part ${f.index + 1}: ${e.message}` })));
+    loadAudio(audio, f);
+    loaded.push([audio, f]);
   }
+  vol.addEventListener('change', () => { sessionStorage.setItem('listenGain', vol.value); for (const [au, f] of loaded) loadAudio(au, f); });
   const m = view.markers;
   const markers = $('markers');
   markers.replaceChildren();

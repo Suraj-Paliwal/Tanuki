@@ -186,7 +186,7 @@ files. Everything after it is uncommitted:
      - A search of the 1,032 WAV files on this PC found 0 of P01-S01's 12 clips.
      - P01-S01 was the researcher's own iPad test, not a participant. Its microphone and video recordings are intact.
      - Its replay now plays the microphone and video without the Tanuki's voice, and says so.
-   - **Fixed** (after R64: archiving is in `voice_lab.render_study` via `stimulus_archive.py`, so it covers the Voice Preview's default clips and every voice set; R65 fix verification still to run):
+   - **Fixed** (after R64: archiving is in `voice_lab.render_study` via `stimulus_archive.py`, so it covers the Voice Preview's default clips and every voice set; R65 fix verification passed, 1 Minor fixed after):
      - `tools/render_voice_sets.py` copies a set into `stimuli/voices/_archive/<set>/<rendered_at>/` (outside Git) before replacing it, and never deletes an archived version.
      - The replay (`replay_api.clip_bytes`) and the iPad clip route (`experiment_server._stimulus`) look there for a session's exact clips, by SHA-256.
      - The replay also finds the development tones without `--dev-stimuli`, keeps playing when a clip is missing (with a note), and lists the newest session first (`/api/op/replay/attempts`).

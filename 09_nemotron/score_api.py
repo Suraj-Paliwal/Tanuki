@@ -163,8 +163,33 @@ def _transcript(d: Path) -> dict | None:
     return {"status": str(doc.get("status")), "engine": eng.get("model"), "segments": segs}
 
 
-def audio_pcm16(store: SessionStore, session: str, trial: str, attempt: str, index: int) -> bytes:
-    """One recording file of the attempt as 16-bit PCM WAV (the source file is unchanged)."""
+MAX_LISTENING_GAIN_DB = 48.0
+
+
+def listening_gain_db(x: np.ndarray, target_dbfs: float = -6.0) -> float:
+    """The gain that brings the recording's loud parts (99.9th percentile of |x|, so one click
+    does not decide it) to target_dbfs, between 0 and MAX_LISTENING_GAIN_DB. The iPad records
+    with no automatic gain, so a participant a metre away can be 50-60 dB below full scale
+    (P01-Q01, 2026-12-09): too quiet to hear unless amplified for listening."""
+    if not len(x):
+        return 0.0
+    level = float(np.percentile(np.abs(x), 99.9))
+    if level <= 0:
+        return 0.0
+    return float(np.clip(target_dbfs - 20 * np.log10(level), 0.0, MAX_LISTENING_GAIN_DB))
+
+
+def audio_pcm16(store: SessionStore, session: str, trial: str, attempt: str, index: int,
+                gain: str | float | None = None) -> bytes:
+    return listening_copy(store, session, trial, attempt, index, gain)[0]
+
+
+def listening_copy(store: SessionStore, session: str, trial: str, attempt: str, index: int,
+                   gain: str | float | None = None) -> tuple[bytes, float]:
+    """One recording file of the attempt as 16-bit PCM WAV (the source file is unchanged).
+    gain: None or 0 for the recording as it is; a number of dB; or "auto" (listening_gain_db).
+    A listening copy only: amplified samples are clipped at full scale, times are unchanged, and
+    the saved recording is never altered. Returns (WAV bytes, the gain used in dB)."""
     d, rec = _record(store, session, trial, attempt)
     files = (rec.get("upload") or {}).get("files") or []
     if not isinstance(index, int) or not 0 <= index < len(files):
@@ -188,12 +213,30 @@ def audio_pcm16(store: SessionStore, session: str, trial: str, attempt: str, ind
         raise StoreError("unexpected recording format", 500)
     channels, rate = fmt[1], fmt[2]
     x = np.frombuffer(data, dtype="<f4")
+    if gain == "auto":
+        # Measured on the participant's own speaking time (the answers, or the recall), not on
+        # the Tanuki's clips picked up from the loudspeaker, which are far louder (2026-12-09).
+        t = rec.get("trial", rec)
+        spans = [(w["start"], w["end"]) for w in scoring.answer_windows(t) if w["start"] is not None]
+        if not spans and scoring._finite(t.get("recall_zero")):
+            spans = [(t["recall_zero"], (t.get("terminal") or {}).get("t") or float("inf"))]
+        start = files[index]["start_frame"] / rate
+        parts = [x[max(0, int((a - start) * rate)):max(0, int((b - start) * rate)) if b != float("inf") else None]
+                 for a, b in spans]
+        parts = [q for q in parts if len(q)]
+        g = listening_gain_db(np.concatenate(parts) if parts else x)
+    else:
+        g = float(gain or 0.0)
+    if not 0.0 <= g <= MAX_LISTENING_GAIN_DB:
+        raise StoreError(f"gain must be 0-{MAX_LISTENING_GAIN_DB:.0f} dB or auto")
+    if g:
+        x = x * (10 ** (g / 20))
     pcm = (np.clip(x, -1, 1) * 32767).round().astype("<i2")
     b = io.BytesIO()
     with wave.open(b, "wb") as w:
         w.setnchannels(channels); w.setsampwidth(2); w.setframerate(rate)
         w.writeframes(pcm.tobytes())
-    return b.getvalue()
+    return b.getvalue(), g
 
 
 def save_sheet(store: SessionStore, session: str, trial: str, attempt: str, name: str, sheet: dict,

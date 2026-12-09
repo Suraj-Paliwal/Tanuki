@@ -233,6 +233,42 @@ class ReviewFindingsTest(unittest.TestCase):
             self.assertEqual(w.getnframes(), len(self.x) - half)
 
 
+class ListeningCopyTest(unittest.TestCase):
+    """A quiet recording (no automatic gain on the iPad) is amplified for listening only."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.store = SessionStore(self.tmp / "data")
+        d = self.store.attempt_dir("P1-S1", "d1", "a001")
+        d.mkdir(parents=True)
+        (self.store.root / "P1-S1" / "session.json").write_text('{"session_id": "P1-S1", "plan": []}', encoding="utf-8")
+        self.x = (10 ** (-50 / 20) * np.sin(np.arange(SR) * 0.05)).astype("<f4")          # peaks at -50 dBFS
+        (d / "microphone.wav").write_bytes(float_wav(self.x.tobytes(), SR))
+        (d / "trial.json").write_text(json.dumps({"trial": {}, "upload": {"sample_rate": SR, "files": [
+            {"file": "microphone.wav", "start_frame": 0, "samples": len(self.x)}]}}), encoding="utf-8")
+        self.raw = (d / "microphone.wav").read_bytes()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def peak(self, body):
+        with wave.open(io.BytesIO(body)) as w:
+            y = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+        return 20 * np.log10(np.max(np.abs(y)) / 32768)
+
+    def test_auto_brings_quiet_speech_up_and_leaves_the_recording_alone(self):
+        body, g = score_api.listening_copy(self.store, "P1-S1", "d1", "a001", 0, "auto")
+        self.assertAlmostEqual(g, 44.0, delta=0.2)
+        self.assertAlmostEqual(self.peak(body), -6.0, delta=0.3)
+        body0, g0 = score_api.listening_copy(self.store, "P1-S1", "d1", "a001", 0, None)
+        self.assertEqual(g0, 0.0)
+        self.assertAlmostEqual(self.peak(body0), -50.0, delta=0.3)
+        self.assertAlmostEqual(self.peak(score_api.listening_copy(self.store, "P1-S1", "d1", "a001", 0, 24)[0]), -26.0, delta=0.3)
+        with self.assertRaises(StoreError):
+            score_api.listening_copy(self.store, "P1-S1", "d1", "a001", 0, 60)
+        self.assertEqual((self.store.attempt_dir("P1-S1", "d1", "a001") / "microphone.wav").read_bytes(), self.raw)
+
+
 class ScoreRoutesTest(unittest.TestCase):
     def setUp(self):
         import test_experiment_server as tes
@@ -257,6 +293,8 @@ class ScoreRoutesTest(unittest.TestCase):
         st, out = self.t.req("POST", "/api/op/score/sheet", {**body, "name": "S9"}, op="OP")
         self.assertEqual(st, 400)
         self.assertEqual(self.t.req("GET", f"/api/op/score/audio?{q}&file=x", op="OP")[0], 400)
+        self.assertEqual(self.t.req("GET", f"/api/op/score/audio?{q}&file=0&gain=auto", op="OP")[0], 200)
+        self.assertEqual(self.t.req("GET", f"/api/op/score/audio?{q}&file=0&gain=99", op="OP")[0], 400)
         self.assertEqual(self.t.req("GET", "/api/op/score/attempt?session_id=..&trial_id=d1&attempt_id=a001", op="OP")[0], 400)
         # Not with the iPad capability, nor from a foreign origin (goal.md 9; R48-F07).
         cap = self.t.session("S9")
