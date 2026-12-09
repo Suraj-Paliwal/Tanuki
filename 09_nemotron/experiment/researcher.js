@@ -272,6 +272,7 @@ $('exportBtn').onclick = async () => {
   finally { $('exportBtn').disabled = false; }
 };
 $('scoreLink').href = `./score.html#op=${encodeURIComponent(OP)}`;
+$('replayLink').href = `./replay.html#op=${encodeURIComponent(OP)}`;
 $('camMode').onchange = () => { $('policyBox').hidden = $('camMode').value !== 'record'; };
 for (const r of document.querySelectorAll('input[name="planSrc"]')) {
   r.onchange = () => { $('plan').hidden = planSource() !== 'dev'; };
@@ -369,3 +370,7 @@ stimulusStatus();
 setInterval(stimulusStatus, 10000);
 if (!OP) $('createMsg').textContent = 'Open this page with the link the server printed.';
 if (sid) { $('create').hidden = true; watch(); }
+
+// A new link pasted into an open tab changes only the #fragment, which does not reload the
+// page: reload so the new operator credential is read (2026-12-07).
+addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).get('op')) location.reload(); });

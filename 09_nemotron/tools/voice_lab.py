@@ -329,7 +329,7 @@ def main(argv=None) -> int:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = ssl.TLSVersion.TLSv1_2
         tls.load_cert_chain(crt, key)
-    op = secrets.token_urlsafe(24)
+    op = secrets.token_hex(24)            # letters and digits only (a trailing "_" was lost when pasted, 2026-12-07)
     hosts = [f"{ip}:{args.port}"]
     httpd = make_server(bind=ip, port=args.port, hosts=hosts, op_token=op, tls=tls)
     scheme = "https" if tls else "http"

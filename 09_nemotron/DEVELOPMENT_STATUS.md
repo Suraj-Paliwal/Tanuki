@@ -178,6 +178,16 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+00000000000. **Replay page, 2026-12-09 (`experiment/replay.html`, `replay_api.py`, `tests/test_replay_api.py`; not yet reviewed).**
+   - **Built:** an operator-only page that rebuilds one attempt: the Tanuki speaking the session's own clips and lip-sync tracks (hash-checked against the session's manifest) at the logged audible-start estimates, beside the saved camera video and the microphone recording, with a timeline. A reconstruction, not a screen recording; the page says so. Writes nothing.
+   - **Checked:** P01-S01 p3 loads and plays in headless Edge (muted, no devices). The mouth opens during clips and holds when paused. Software rendering gave only a few frames per second, so smoothness is unchecked.
+   - **Finding (P01-S01 recordings):** the participant's speech after recall start is about 55–62 dBFS RMS, roughly 10 dB below the Tanuki leaking from the loudspeaker (about 46–48 dBFS). The camera shows the participant about 1 m from the device. The camera files have no audio track by design (`microphone.wav` is the only sound).
+   - **Finding (P01-S01 p4):** the completion mark was accepted during the INSTRUCTION phase (clock 139.71; instruction audible until 145.56), so the attempt ended `COMPLETION_CANDIDATE` with no recall period (`recall_zero` null). Whether a completion mark before recall should be refused is open.
+0000000000. **iPad run with saved video, 2026-12-07 (P01-S01; `validation/ipad_e2e_2026-12-07.md`).**
+   - **Ran:** Safari recorded MP4 (H.264, 1280×720, 30 fps). Five trials (practice, p1–p4); audio and video complete for all, no faults. Both kinds of Stop closed the microphone and camera within 1 s.
+   - **Finding:** the microphone hears the Tanuki's own voice. Every trial has 6–9 `early_speech` flags that follow the clip's sentences. Next: classify detections that overlap playback, and check whether leakage can arm the timer at recall zero.
+   - **Not covered:** break, reload during a break, End session.
+   - **Fixed after the run:** operator and iPad links use hex credentials. A trailing `_` was lost when the link was pasted from chat, so every request got 403. The pages also reload when a new link is pasted into an open tab.
 000000000. **Researcher decisions, 2026-12-07.**
    - **Voices:** keep every voice as a UI option, at its optimal speed. `tools/render_voice_sets.py` rendered a full set for **18 of 19** voice/styles into `stimuli/voices/`. All pass the clip screen. fumifumi repeatedly fails the lip-sync check and is not offered (`validation/mouth_live.md`). Setup has a Voice list; the session keeps the chosen set.
    - **Saved videos:** kept 5 years on the local PC (`video.json` `retention`, `tools/retention_report.py`).

@@ -279,3 +279,7 @@ window.addEventListener('beforeunload', (e) => { if (unsaved()) { e.preventDefau
 
 if (!OP) $('listMsg').textContent = 'Open this page from the link the server prints (it carries the operator credential).';
 else loadList();
+
+// A new link pasted into an open tab changes only the #fragment, which does not reload the
+// page: reload so the new operator credential is read (2026-12-07).
+addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).get('op')) location.reload(); });

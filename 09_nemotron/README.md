@@ -25,7 +25,7 @@ Python 3.13 with `pip install -r requirements.txt` (numpy, sounddevice, scipy, s
 Node 24. From this folder:
 
 ```text
-python -m unittest discover -s tests -p "test_*.py"   # 440 tests, no devices
+python -m unittest discover -s tests -p "test_*.py"   # 451 tests, no devices
 node --test tests/*.mjs                               # 183 tests: avatar clock, iPad bench, speech detector, trial controller, runner, Tanuki
 python tools/make_dev_stimuli.py                      # synthetic tones for development (never for participants)
 python tools/experiment_server.py --data-root <dir outside the repo> --dev-stimuli   # experiment pages (M3, M4)
@@ -41,6 +41,7 @@ python tools/approve_stimuli.py --by <role>          # mark rendered clips as ap
 python tools/render_voice_sets.py --skip-existing     # the 12 clips for every voice at its matched speed (engines running)
 python tools/retention_report.py --data-root <dir>    # saved videos and their 5-year keep-until dates (deletes nothing)
 # scoring page: .../experiment/score.html#op=... (printed by experiment_server.py); sheets checked by scoring.py
+# replay page:  .../experiment/replay.html#op=... rebuilds one attempt (Tanuki + clips + camera video + microphone); a reconstruction
 python tools/install_whisper.py                      # whisper.cpp b5454 + large-v3-turbo q8_0 into runtime/whisper/ (SHA-256 checked)
 python transcribe.py --data-root <dir>               # draft transcripts on the audio clock, for the scoring page (never a score)
 python tools/export_results.py --data-root <dir>      # scores -> attempts, planned trials, participant means, paired differences (M5)

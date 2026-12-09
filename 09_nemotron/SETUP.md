@@ -116,6 +116,16 @@ A rest request *during* a trial is a **Stop**: choose its reason first (rest, wi
 
 For development without the study clips: `python tools/make_dev_stimuli.py`, then add `--dev-stimuli` to the server command (synthetic tones; never for participants).
 
+## 5a. Replay
+
+The printed **replay page** link (`…/experiment/replay.html#op=…`, also the **Replay** tab on the researcher page) rebuilds one attempt from the saved data. It shows the Tanuki speaking the same clips with the same lip-sync tracks at the times the iPad logged, beside the saved camera video, with the microphone recording and a timeline (clips, recall period, microphone level, live speech detections).
+
+It is a **reconstruction, not a screen recording**:
+- clip times are the scheduled time plus the reported output latency;
+- the video is placed at the time recording was requested, so its offset from the audio is not measured.
+
+The camera video has no sound by design; the participant's voice is in `microphone.wav`, which the page plays (with an adjustable boost). The microphone also picked up the Tanuki from the loudspeaker. Operator only; the page shows the participant's face and voice. It writes nothing.
+
 ## 5b. Scoring and results
 
 While the experiment server runs, open the printed **scoring page** link (`…/experiment/score.html#op=…`) on the researcher's device. It plays each attempt's recording and does not show the pause condition.

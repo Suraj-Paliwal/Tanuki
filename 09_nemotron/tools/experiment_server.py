@@ -53,6 +53,7 @@ import allocation  # noqa: E402
 import export_results  # noqa: E402
 from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES, MAX_VIDEO_CHUNK_BYTES, video_ext  # noqa: E402
 import score_api  # noqa: E402
+import replay_api  # noqa: E402
 import ratings  # noqa: E402
 
 MAX_JSON = 4 * 1024 * 1024
@@ -114,6 +115,8 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/experiment/score.html": (exp / "score.html", html),
         "/experiment/score.js": (exp / "score.js", js),
         "/experiment/score_core.js": (exp / "score_core.js", js),
+        "/experiment/replay.html": (exp / "replay.html", html),
+        "/experiment/replay.js": (exp / "replay.js", js),
         "/experiment/capture-processor.js": (root / "tools" / "ipad_bench" / "capture-processor.js", js),
         "/src/bench/vad_core.js": (root / "src" / "bench" / "vad_core.js", js),
         "/src/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
@@ -272,7 +275,7 @@ class Relay:
             raise StoreError(f"unknown avatar; one of {', '.join(AVATARS)}")
         if avatar not in avatars:
             raise StoreError(f"the {avatar} model is not available on this server", 409)
-        cap = secrets.token_urlsafe(24)
+        cap = secrets.token_hex(24)       # letters and digits only: a link survives chat formatting
         digest = hashlib.sha256(cap.encode()).hexdigest()
         with self.cond:
             self.store.create_session(session_id, {
@@ -778,6 +781,24 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/op/score/audio":
                     return self._send(200, score_api.audio_pcm16(store, *ids, int(q.get("file", "0"))), "audio/wav")
                 return self._send(404, b"not found")
+            if url.path.startswith("/api/op/replay/"):
+                # The replay page (replay_api.py): a reconstruction of one attempt, operator only.
+                if not self._operator():
+                    return self._send(403, b"operator credential required")
+                store = self.cfg["store"]
+                sid = safe_id(q.get("session_id"), "session id")
+                if url.path == "/api/op/replay/clip":
+                    self._rescan_sets()
+                    body, ctype = replay_api.clip_bytes(store, sid, q.get("name", ""), self.cfg.get("stimulus_sets", {}),
+                                                        self.cfg.get("stimuli_dir"))
+                    return self._send(200, body, ctype)
+                ids = (sid, safe_id(q.get("trial_id"), "trial id"), safe_id(q.get("attempt_id"), "attempt id"))
+                if url.path == "/api/op/replay/attempt":
+                    return self._json(200, replay_api.replay_view(store, *ids))
+                if url.path == "/api/op/replay/video":
+                    body, ctype = replay_api.video_bytes(store, *ids)
+                    return self._send(200, body, ctype)
+                return self._send(404, b"not found")
             if url.path == "/api/ipad/session":
                 sid = self._ipad_session()
                 if sid is None:
@@ -1160,7 +1181,7 @@ def main(argv=None) -> int:
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(crt, key)
-    op = secrets.token_urlsafe(24)
+    op = secrets.token_hex(24)            # letters and digits only (a trailing "_" was lost when pasted, 2026-12-07)
     name = __import__("socket").gethostname().lower()
     hosts = [f"{ip}:{args.port}", f"{name}:{args.port}"]
     try:
@@ -1174,6 +1195,7 @@ def main(argv=None) -> int:
     print(f"researcher page: https://{ip}:{args.port}/experiment/researcher.html#op={op}")
     print("  (the #op part is the operator credential: do not show it to the participant)")
     print(f"scoring page:    https://{ip}:{args.port}/experiment/score.html#op={op}")
+    print(f"replay page:     https://{ip}:{args.port}/experiment/replay.html#op={op}")
     for p in cfg["vendor_problems"]:
         print(f"not served: {p}")
     print(f"Tanuki models available: {', '.join(cfg['avatars']) or 'none'}")
