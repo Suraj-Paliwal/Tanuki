@@ -329,5 +329,53 @@ class R62Test(unittest.TestCase):
                         "the fixture holds speech already running at an answer's start")
 
 
+class R63Test(unittest.TestCase):
+    """QSCORE-001 R63 (fix verification) Minors."""
+
+    def test_f01_unscored_stories_have_no_unit_measures_and_a_rejected_onset_shapes_no_row(self):
+        sh = qsheet({1: [12.0]})
+        sh["units"][2].update(unscorable=True)
+        a = score(qtrial(), sh)
+        self.assertFalse(a.scored)
+        self.assertTrue(all(r["units_first"] is None for r in a.answers))
+        bad = score(qtrial(), qsheet({1: [12.0]}, onsets={"1": 55.0}))          # outside Q1: rejected
+        self.assertTrue(bad.needs_review)
+        self.assertEqual([(r["start"], r["end"]) for r in bad.answers][0], (10.0, 30.0), "the live window, not inverted")
+
+    def test_f02_a_recovered_record_takes_the_sessions_protocol_and_reports_three_rows(self):
+        root = Root()
+        try:
+            root.session("Q1-S1", [{"trial_id": "d1", "story_id": "S01", "type": "dialogue", "threshold_s": 1.0}], "Q1")
+            f = root.dir / "Q1-S1" / "session.json"
+            rec = json.loads(f.read_text(encoding="utf-8")); rec["protocol"] = "question-v1"
+            f.write_text(json.dumps(rec), encoding="utf-8")
+            d = root.dir / "Q1-S1" / "trials" / "d1" / "a001"
+            d.mkdir(parents=True)
+            (d / "trial.json").write_text(json.dumps({"trial": {"recovered_after_reload": True, "chunks_held": 3},
+                                                      "upload": {"sample_rate": SR, "files": []}}), encoding="utf-8")
+            attempts, *_ = scoring.load_attempts(root.dir)
+            a = attempts[0]
+            self.assertEqual(a.protocol, "question-v1")
+            self.assertEqual([r["status"] for r in a.answers], ["unknown: recovered after a reload"] * 3)
+        finally:
+            shutil.rmtree(root.dir, ignore_errors=True)
+
+    def test_f03_f04_any_version_in_a_silent_answer_needs_review_before_counting(self):
+        rec = qtrial()
+        rec["trial"]["questions"][2]["no_speech"] = True
+        a = score(rec, qsheet({1: [12.0, 85.0]}))           # first said in Q1, said again in silent Q3
+        self.assertTrue(a.needs_review)
+        self.assertEqual(a.unit_detail, [], "nothing counted for a story that needs review")
+        b = score(rec, qsheet({2: [45.0]}, wrong={2: [90.0]}))
+        self.assertTrue(b.needs_review, "a wrong version in a silent answer too")
+
+    def test_f05_no_speech_is_known_before_scoring(self):
+        rec = qtrial()
+        for q in rec["trial"]["questions"]:
+            q.update(no_speech=True, end_route="answer_cap")
+        a = scoring.score_attempt("Q1-S1", rec["trial"], {}, rec["upload"])         # not adjudicated
+        self.assertTrue(a.no_speech)
+
+
 if __name__ == "__main__":
     unittest.main()
