@@ -1,4 +1,8 @@
-"""List saved videos and the date each may be deleted from (5-year retention; decisions.md D13).
+"""List saved videos and when each may be deleted.
+
+Videos saved on 2026-12-06/07 carry a keep-until date (5 years; decisions.md D13). Videos saved
+since 2026-12-09 (optional, by separate consent; D15) carry the research-data rule instead (the
+later of 5 years after the study ends and 3 years after the final publication), shown here.
 
     python tools/retention_report.py --data-root <dir> [--today 2031-12-08]
 
@@ -32,7 +36,8 @@ def report(root: Path, today: dt.date) -> list[dict]:
             continue
         rows.append({"path": f.parent.relative_to(root).as_posix(), "file": v.get("file"), "bytes": v.get("bytes"),
                      "keep_until": until, "due": due,
-                     "note": "" if until else "no retention date recorded (made before 2026-12-07): decide by hand"})
+                     "note": "" if until else (f"by rule: {(v.get('retention') or {}).get('rule')}" if (v.get("retention") or {}).get("rule")
+                                               else "no retention date recorded (made before 2026-12-07): decide by hand")})
     return rows
 
 

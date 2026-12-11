@@ -41,6 +41,20 @@
     background: var(--warn-soft); color: var(--warn); font-size: 20px; font-weight: 600; }
   #mic.on { display: inline-flex; }
   #mic.rec { background: var(--warn); color: #fff; }
+  .indicators { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  /* The camera: only when this session saves video (optional, separate consent; D15). */
+  #cam { display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 999px; font-size: 20px;
+    font-weight: 600; background: var(--accent-soft); color: var(--fg); }
+  #cam.rec { background: var(--warn); color: #fff; }
+  #cam.bad { background: var(--warn-soft); color: var(--warn); }
+  #cam[hidden] { display: none; }
+  /* The self-view is for framing during setup only; the setup card is hidden during stories. */
+  #preview { width: 100%; max-height: 260px; border-radius: 12px; background: #000; margin: 0 0 12px; object-fit: contain; }
+  #preview[hidden] { display: none; }
+  #cameraBtn { width: 100%; font: inherit; font-weight: 600; border: 2px solid var(--accent); border-radius: 14px;
+    padding: 14px; min-height: 56px; background: transparent; color: var(--fg); margin: 0 0 12px; }
+  #cameraBtn[hidden] { display: none; }
+  #cameraBtn:disabled { opacity: .45; }
   /* A steady dot: no blinking (DEVELOPMENT_PLAN.md). */
   #mic::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: currentColor; }
   #devbanner { display: none; margin-top: 10px; padding: 8px 14px; border-radius: 10px; font-size: 14px;
@@ -87,6 +101,18 @@
     min-height: 56px; background: var(--accent); color: #fff; }
   #enable:disabled { opacity: .45; }
   body[data-stage="ready"] .setup { display: none; }
+  body[data-stage="check"] #enable { display: none; }
+  /* During the check the panel speaks to the participant; the phase line would contradict it (R66-F03). */
+  body[data-stage="check"] #phase { visibility: hidden; }
+  .checkmsg { font-size: 26px; font-weight: 600; margin: 16px 0; color: var(--fg); }
+  #micCheckBox[data-verdict="good"] .checkmsg { color: var(--accent); }
+  #micCheckBox[data-verdict="quiet"] .checkmsg, #micCheckBox[data-verdict="too_quiet"] .checkmsg,
+  #micCheckBox[data-verdict="no_input"] .checkmsg { color: var(--warn); }
+  .checkrow { display: flex; gap: 12px; flex-wrap: wrap; }
+  .checkrow button { font: inherit; font-weight: 600; min-height: 56px; padding: 12px 22px; border-radius: 14px;
+    border: 0; background: var(--accent); color: #fff; }
+  .checkrow button.secondary { background: var(--card); color: var(--fg); border: 2px solid var(--line); }
+  .checkrow button:disabled { opacity: .45; }
   .quiet-status { display: none; text-align: center; color: var(--muted); font-size: 16px; }
   body[data-stage="ready"] .quiet-status { display: block; }
   /* During a trial the participant sees only the phase text. */
@@ -111,7 +137,10 @@
 <div class="app">
   <header>
     <span class="brand">Tanuki</span>
-    <span id="mic">マイク オン</span>
+    <span class="indicators">
+      <span id="mic">マイク オン</span>
+      <span id="cam" hidden>カメラ：オフ</span>
+    </span>
   </header>
 
   <main class="stage">
@@ -141,8 +170,20 @@
       <p class="note">Tap the button below once at the start of the session, on this iPad.
         <b>Tapping it turns on this iPad's microphone.</b> It records continuously during each story
         and its three questions, and the audio is sent only to the local server in this room.
-        The camera is not used.</p>
+        The camera is used only if this participant agreed to video (separate consent); it then has its own
+        button, and its picture is shown here only for framing.</p>
+      <video id="preview" muted playsinline autoplay hidden></video>
+      <button id="cameraBtn" hidden disabled>カメラをオンにする</button>
       <button id="enable" disabled>Turn on microphone and sound</button>
+      <!-- Microphone check (2026-12-09): the room noise, then the participant's voice; only the
+           levels are reported. Optional: Continue skips it, and a Start from the researcher ends it. -->
+      <div id="micCheckBox" hidden>
+        <p id="micCheckMsg" class="checkmsg"></p>
+        <div class="checkrow">
+          <button id="micCheckBtn">マイクのチェック</button>
+          <button id="micCheckDone" class="secondary">Continue</button>
+        </div>
+      </div>
     </section>
     <p class="quiet-status" id="quiet"></p>
   </main>

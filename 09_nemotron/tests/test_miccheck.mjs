@@ -50,21 +50,33 @@ test('a close, normal voice is good', () => {
   assert.deepEqual(r.limits, LIMITS, 'the thresholds are recorded with the result');
 });
 
-test('the first iPad runs (voice about -56 dBFS over -66 dBFS of room noise) are too quiet or quiet, never good', () => {
-  const r = run(-66, -56);
-  assert.notEqual(r.verdict, 'good');
-  assert.ok(['quiet', 'too_quiet'].includes(r.verdict));
+test('the first iPad runs (voice about -56 dBFS over -66 dBFS of room noise) are too quiet', () => {
+  assert.equal(run(-66, -56).verdict, 'too_quiet', 'under the loudspeaker echo of the Tanuki (R66-F04)');
   assert.equal(run(-66, -62).verdict, 'too_quiet', 'a voice 4 dB over the noise');
+  assert.equal(run(-85, -72).verdict, 'too_quiet', 'well above a very quiet room, but far too quiet');
 });
 
 test('a voice well above the noise but under -40 dBFS is quiet, not good', () => {
   assert.equal(run(-75, -48).verdict, 'quiet');
 });
 
+test('a word spoken during the quiet part does not count as room noise', () => {
+  const c = new MicCheck(RATE);
+  const feed = (x) => { for (let i = 0; i < x.length; i += 128) c.push(x.subarray(i, i + 128)); };
+  const quiet = noise(2, -66);
+  const word = voice(0.6, -30, -66);
+  quiet.set(word, Math.round(0.7 * RATE));                  // 0.6 s of voice inside the 2 s of quiet
+  feed(quiet);
+  feed(voice(5, -30, -66));
+  const r = c.result();
+  assert.ok(Math.abs(r.noise_dbfs - -66) < 2, r.noise_dbfs);
+  assert.equal(r.verdict, 'good');
+});
+
 test('no input at all is reported as such', () => {
   const c = new MicCheck(RATE);
   for (let i = 0; i < 7 * RATE; i += 128) c.push(new Float32Array(128));
-  assert.equal(c.result().verdict, 'no_input');
+  assert.deepEqual([c.result().verdict, c.result().speech_dbfs, c.result().snr_db], ['no_input', null, null]);
   assert.equal(assessMicCheck([], []).verdict, 'no_input');
 });
 

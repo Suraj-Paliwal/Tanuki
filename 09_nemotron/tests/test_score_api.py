@@ -269,6 +269,56 @@ class ListeningCopyTest(unittest.TestCase):
         self.assertEqual((self.store.attempt_dir("P1-S1", "d1", "a001") / "microphone.wav").read_bytes(), self.raw)
 
 
+class ListeningWindowTest(unittest.TestCase):
+    """R66-F05, F06: the automatic level is set by the voice inside the answer, not by the Tanuki's
+    clips (an encouragement inside the answer, a question outside it), and those louder clips are
+    softly limited, never hard-clipped; samples and times are unchanged."""
+
+    def test_the_voice_sets_the_level_and_the_tanuki_is_limited(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            store = SessionStore(tmp / "data")
+            d = store.attempt_dir("P1-S1", "d1", "a001")
+            d.mkdir(parents=True)
+            (store.root / "P1-S1" / "session.json").write_text('{"session_id": "P1-S1", "plan": []}', encoding="utf-8")
+            start = 100.0                                    # the file starts at clock 100 s
+            n = int(10 * SR)
+            t = np.arange(n) / SR
+            x = np.zeros(n, dtype="<f4")
+            tone = lambda db, a, b: np.where((t >= a) & (t < b), 10 ** (db / 20) * np.sqrt(2) * np.sin(2 * np.pi * 300 * t), 0)  # noqa: E731
+            x += tone(-30, 0.0, 2.0)                         # the question, outside the answer: loud
+            x += tone(-56, 3.0, 5.0)                         # the voice, inside the answer: quiet
+            x += tone(-46, 6.0, 7.0)                         # an encouragement inside the answer: loud
+            x = x.astype("<f4")
+            (d / "microphone.wav").write_bytes(float_wav(x.tobytes(), SR))
+            rec = {"trial": {"protocol": "question-v1", "questions": [
+                       {"index": 1, "status": "answered", "answer_zero": start + 2.5, "ended_at": start + 9.0}],
+                   "plays": [{"clip": "question", "audible_start_estimate": start, "audible_end_estimate": start + 2.0},
+                             {"clip": "encouragement", "audible_start_estimate": start + 6.0, "audible_end_estimate": start + 7.0}]},
+                   "upload": {"sample_rate": SR, "files": [{"file": "microphone.wav", "start_frame": int(start * SR), "samples": n}]}}
+            (d / "trial.json").write_text(json.dumps(rec), encoding="utf-8")
+            raw = (d / "microphone.wav").read_bytes()
+            body, g = score_api.listening_copy(store, "P1-S1", "d1", "a001", 0, "auto")
+            # The encouragement with no recorded end (the story stopped during it): still left out (R67-F02).
+            rec2 = json.loads(json.dumps(rec))
+            rec2["trial"]["plays"][1].pop("audible_end_estimate")
+            rec2["trial"]["terminal"] = {"reason": "ABORTED", "t": start + 7.0}
+            (d / "trial.json").write_text(json.dumps(rec2), encoding="utf-8")
+            self.assertAlmostEqual(score_api.listening_copy(store, "P1-S1", "d1", "a001", 0, "auto")[1], g, delta=0.3)
+            (d / "trial.json").write_text(json.dumps(rec), encoding="utf-8")
+            self.assertAlmostEqual(g, -6.0 - (-56.0 + 3.0103), delta=0.3,
+                                   msg="set by the voice's peak, not by the encouragement or the question")
+            with wave.open(io.BytesIO(body)) as w:
+                y = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
+            self.assertEqual(len(y), n, "every sample kept: times unchanged")
+            self.assertLess(np.mean(np.abs(y) >= 32767), 0.001, "the louder clips are not driven to full scale")
+            voice = y[int(3.5 * SR):int(4.5 * SR)].astype(float) / 32768
+            self.assertAlmostEqual(20 * np.log10(np.max(np.abs(voice))), -6.0, delta=0.5, msg="the voice is lifted to the target")
+            self.assertEqual((d / "microphone.wav").read_bytes(), raw)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class ScoreRoutesTest(unittest.TestCase):
     def setUp(self):
         import test_experiment_server as tes

@@ -1,0 +1,7 @@
+{
+ "approved": false,
+ "consent_versions": [],
+ "note": "Saved video is optional for each participant, by a separate consent (decisions.md D15). Study sessions may record video only when the amended protocol (研究計画書 8-1) and consent form are approved: then set approved to true, add who approved it and when, and list the consent form versions that include the optional video consent. Development sessions (never study data) may use the camera without this.",
+ "approved_by": null,
+ "approved_at": null
+}

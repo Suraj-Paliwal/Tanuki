@@ -116,6 +116,22 @@ A rest request *during* a trial is a **Stop**: choose its reason first (rest, wi
 
 For development without the study clips: `python tools/make_dev_stimuli.py`, then add `--dev-stimuli` to the server command (synthetic tones; never for participants).
 
+## 4b. Video (optional for each participant; decisions.md D15)
+
+Tick **Video of the face agreed** only if this participant gave the separate video consent. Then set **Camera** to *Record* and choose in advance what happens if the camera fails during a story.
+
+In study sessions this is allowed only after the amended protocol and consent form are approved. Record that in `config/video_approval.json`: set `approved` to true, fill in `approved_by` and `approved_at`, and list the consent form versions that include the video item in `consent_versions`. Until then only a development plan can record video, and those sessions are never study data.
+
+On the iPad, tap **カメラをオンにする** first, then **Turn on microphone and sound**. The picture shows only during setup, for framing. During each story the indicator reads ● 録画中, and one video file per story is saved next to the audio. Review it on the replay page.
+
+## 5. Microphone check (each time the microphone is turned on)
+
+After **Turn on microphone and sound**, the iPad shows **マイクのチェック**. Tap it:
+1. 2 s of quiet (the room noise);
+2. then the participant says 「今日は、よろしくお願いします」 in their normal voice (5 s).
+
+The iPad says 「よく聞こえています」 (good), 「少し小さいです…」 (move closer) or 「声が小さすぎます…」 (too quiet). The researcher page shows the levels under Recording health. Only these levels are kept: the check records no audio. Repeat it until it says good (the iPad about 40–50 cm from the participant, or a close microphone), then tap **Continue**. A Start from the researcher page also ends the check. The thresholds are engineering defaults (`src/experiment/miccheck.js`): voice at least −40 dBFS and 15 dB above the room for "good"; under 8 dB above the room is "too quiet".
+
 ## 5a. Replay
 
 The printed **replay page** link (`…/experiment/replay.html#op=…`, also the **Replay** tab on the researcher page) rebuilds one attempt from the saved data. It shows the Tanuki speaking the same clips with the same lip-sync tracks at the times the iPad logged, beside the saved camera video, with the microphone recording and a timeline (clips, recall period, microphone level, live speech detections).

@@ -10,6 +10,8 @@ This plan supersedes conflicting older free-recall, 0.5-second, bilingual-study 
 
 Confirmed design:
 
+*Amended 2026-12-09 (researcher; decisions.md D15): video is optional for each participant, by a separate consent. A session records video only when that consent is ticked and the camera set to Record; in study sessions also only after the amended protocol is approved (config/video_approval.json). Sessions without it stay camera-off as below: no camera request, preview or saved video.* The camera-off statements below apply to sessions without video consent.
+
 - Japanese study; one practice and nine main stories, each with three fixed questions in a fixed order. Main stories remain seven scored units each across all answers, not seven per question.
 - Three reference stories; six dialogue stories, two at each threshold: 1.0, 1.5 and 2.0 seconds. Allocate conditions before recruitment.
 - A qualifying silence triggers encouragement, never automatic answer termination. At most one encouragement per question; reset its allowance at the next question. References receive none.

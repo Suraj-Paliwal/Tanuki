@@ -51,7 +51,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import bench_server as bs  # noqa: E402
 import allocation  # noqa: E402
 import export_results  # noqa: E402
-from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES  # noqa: E402
+from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES, MAX_VIDEO_CHUNK_BYTES, video_ext  # noqa: E402
 import score_api  # noqa: E402
 import replay_api  # noqa: E402
 import stimulus_archive  # noqa: E402
@@ -62,7 +62,12 @@ POLL_S = 15.0
 CLAIM_STALE_S = 5.0
 # iPad reports that set the microphone state the researcher page shows (applied in the iPad's order).
 STATE_REPORTS = ("audio_enabled", "break_shown", "capture_closed_after_stop", "session_finished", "enable_failed",
-                 "participant_stop")
+                 "camera_on", "camera_off", "camera_failed", "participant_stop")
+# Saved video: optional for each participant, by a separate consent; in study sessions only once the
+# amended protocol and consent form are approved (config/video_approval.json; decisions.md D15).
+VIDEO_APPROVAL = ROOT / "config" / "video_approval.json"
+CAMERA_MODES = ("off", "record")
+VIDEO_FAILURE = ("stop_trial", "continue_audio_only")
 # The question-based study (DEVELOPMENT_PLAN.md, 2026-12-09): every new session runs it. Sessions
 # made before keep their records (no "protocol" field: the free-recall design) and stay readable.
 PROTOCOL = "question-v1"
@@ -131,7 +136,7 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/src/bench/onset.js": (root / "src" / "bench" / "onset.js", js),
     }
     out["/experiment/avatar_view.js"] = (exp / "avatar_view.js", js)
-    for name in ("pause", "trial", "questions", "runner", "capture", "upload", "avatar"):
+    for name in ("pause", "trial", "questions", "runner", "capture", "upload", "avatar", "miccheck", "video"):
         out[f"/src/experiment/{name}.js"] = (root / "src" / "experiment" / f"{name}.js", js)
     for name in ("tanuki-lipsync", "formants", "bands", "body", "quality"):
         out[f"/src/{name}.js"] = (root / "src" / f"{name}.js", js)
@@ -182,12 +187,34 @@ def available_avatars(served: dict) -> list[str]:
 LANGUAGES = ("ja",)                 # the study is Japanese (研究計画書 5, 6-1)
 
 
-def validate_setup(setup, *, dev: bool) -> dict:
+def video_approval(path: Path = None) -> dict:
+    """The video approval record (config/video_approval.json). Not approved when missing, unreadable or
+    incomplete: approved must be true, approved_by and approved_at filled in, and consent_versions a
+    list of version names (a single string would turn the check into a substring test; R68-F03)."""
+    try:
+        doc = json.loads(Path(path or VIDEO_APPROVAL).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"approved": False, "problem": "config/video_approval.json cannot be read"}
+    if not isinstance(doc, dict):
+        return {"approved": False, "problem": "config/video_approval.json is not an object"}
+    if doc.get("approved") is not True:
+        return {**doc, "approved": False}
+    versions = doc.get("consent_versions")
+    if not (isinstance(versions, list) and versions and all(isinstance(v, str) and v.strip() for v in versions)):
+        return {**doc, "approved": False, "problem": "consent_versions must be a list of consent form versions"}
+    if not all(isinstance(doc.get(k), str) and doc[k].strip() for k in ("approved_by", "approved_at")):
+        return {**doc, "approved": False, "problem": "approved_by and approved_at must be filled in"}
+    return doc
+
+
+def validate_setup(setup, *, dev: bool, approval: dict | None = None) -> dict:
     """The session setup (ui/ux.md 5 Setup; DEVELOPMENT_PLAN.md 2026-12-09): research ID, language,
     the researcher's confirmation that consent is documented elsewhere (no scans, no names here),
-    and the two optional secondary-use permissions. The camera is off in this study (研究計画書
-    8-1: no face images or video): any other camera mode is refused, not ignored. A development
-    session may omit the consent."""
+    and the two optional secondary-use permissions, and the camera. Saved video is optional for
+    each participant, by a separate consent (decisions.md D15): mode "record" needs that consent
+    ticked and a failure policy chosen in advance, and, in a study session, the amended protocol
+    approved for the session's consent version (config/video_approval.json). A development session
+    may omit the consent and may use the camera before that approval (never study data)."""
     setup = {} if setup is None else setup
     if not isinstance(setup, dict):
         raise StoreError("setup must be an object")
@@ -202,14 +229,12 @@ def validate_setup(setup, *, dev: bool) -> dict:
     c = setup.get("consent") or {}
     if not isinstance(c, dict):
         raise StoreError("consent must be an object")
-    if c.get("video"):
-        raise StoreError("this study records no video (研究計画書 8-1)")
     su = c.get("secondary_use") or {}
     if not isinstance(su, dict):
         raise StoreError("secondary_use must be an object")
     # Two separate optional permissions; anything not chosen is "not permitted" (consent form).
     consent = {"confirmed": c.get("confirmed") is True, "version": c.get("version") or None,
-               "audio": c.get("audio") is True,
+               "audio": c.get("audio") is True, "video": c.get("video") is True,
                "secondary_use": {"analysis_data": su.get("analysis_data") is True, "audio": su.get("audio") is True,
                                  "rule": "not selected = not permitted"}}
     if consent["version"] is not None and (not isinstance(consent["version"], str) or len(consent["version"]) > 64):
@@ -217,10 +242,28 @@ def validate_setup(setup, *, dev: bool) -> dict:
     if not dev and not (consent["confirmed"] and consent["audio"] and consent["version"]):
         raise StoreError("a study session needs the consent confirmation: documented, its version, audio agreed")
     out["consent"] = consent
-    cam = setup.get("camera")
-    if cam not in (None, {}, {"mode": "off"}):
-        raise StoreError("the camera is off in this study (研究計画書 8-1: no face images or video)")
-    out["camera"] = {"mode": "off"}
+    cam = setup.get("camera") or {}
+    if not isinstance(cam, dict):
+        raise StoreError("camera must be an object")
+    mode = cam.get("mode", "off")
+    if mode not in CAMERA_MODES:
+        raise StoreError(f"camera mode must be one of {', '.join(CAMERA_MODES)}")
+    camera = {"mode": mode}
+    if mode == "record":
+        if not consent["video"]:
+            raise StoreError("saved video needs the participant's separate video consent ticked in the setup")
+        if cam.get("failure_policy") not in VIDEO_FAILURE:
+            raise StoreError(f"saved video needs a failure policy chosen in advance: {', '.join(VIDEO_FAILURE)}")
+        camera["failure_policy"] = cam["failure_policy"]
+        if not dev:
+            ap = approval if approval is not None else video_approval()
+            versions = ap.get("consent_versions") if isinstance(ap.get("consent_versions"), list) else []
+            if not (ap.get("approved") is True and consent["version"] in versions
+                    and all(isinstance(ap.get(k), str) and ap[k].strip() for k in ("approved_by", "approved_at"))):
+                raise StoreError("saved video in a study session needs the amended protocol approved for this consent "
+                                 "form version (config/video_approval.json); use a development session until then")
+            camera["approval"] = {k: ap.get(k) for k in ("approved_by", "approved_at")}
+    out["camera"] = camera
     return out
 
 
@@ -310,7 +353,8 @@ class Relay:
                                          "polls": 0, "poll_started": None, "ipad_ready": False,
                                          "active": None, "done": {}, "attempts": 0,
                                          "uploads": {}, "notes": [], "on_break": None,
-                                         "questions": {}, "operator_notes": []}
+                                         "questions": {}, "operator_notes": [],
+                                         "camera": {"on": False, "fault": None, "recording": False}, "videos": {}}
             self.caps[digest] = session_id
             self._bump()
         return {"session_id": session_id, "ipad_capability": cap}
@@ -427,6 +471,9 @@ class Relay:
                 "plan": rec["plan"], "plan_kind": rec.get("plan_kind"), "allocation": rec.get("allocation"),
                 "setup": rec.get("setup"), "participant_id": rec.get("participant_id"),
                 "protocol": rec.get("protocol"), "questions": rt.setdefault("questions", {}),
+                "mic_check": rt.get("mic_check"),
+                "camera": rt.setdefault("camera", {"on": False, "fault": None, "recording": False}),
+                "videos": rt.setdefault("videos", {}),
                 "answer_elapsed_s": self._answer_elapsed(rt),
                 "operator_notes": rt.setdefault("operator_notes", [])[-50:],
                 "mic_open": bool(rt.get("mic_open")), "finished": bool(rt.get("finished")),
@@ -556,6 +603,28 @@ class Relay:
                 rt["mic_open"] = False
             if event["kind"] == "session_finished":
                 rt["ipad_ready"] = False
+            # Camera and capture state as the iPad reports it (ui/ux.md 5: separate states).
+            cam = rt.setdefault("camera", {"on": False, "fault": None, "recording": False})
+            if event["kind"] == "camera_on" and not stale:
+                cam.update(on=True, fault=None)
+            if event["kind"] in ("camera_off", "session_finished") and not stale:
+                cam.update(on=False, recording=False)
+            if event["kind"] == "camera_failed":
+                cam.update(on=False, fault=str(event.get("error", "camera failed"))[:200])
+                rt["notes"].append(f"camera could not start: {cam['fault']}")
+            if event["kind"] == "video_fault":
+                cam.update(fault=str(event.get("fault"))[:200], recording=False)
+                rt["notes"].append(f"video fault during {event.get('attempt_id')}: {event.get('fault')} "
+                                   f"(policy {event.get('policy')})")
+            if event["kind"] == "trial_started" and not rec.get("unmatched"):
+                # As the iPad says: a recorder that failed at the start is not recording (R58-F03).
+                cam["recording"] = bool(event.get("video_recording"))
+                if cam["recording"]:
+                    cam["fault"] = None          # recording again: the earlier fault is over (R68-F02)
+            if event["kind"] in ("trial_terminal", "break_shown", "capture_closed_after_stop"):
+                cam["recording"] = False
+            if event["kind"] in ("break_shown", "capture_closed_after_stop") and not stale:
+                cam["on"] = False
             # The question-based study: which answer is open, and how each ended (iPad reports).
             # These reports are retried by the iPad, so they can arrive late or twice: an answer opens
             # only when newer than the last one opened, and closes only the answer it names (R61-F02).
@@ -576,6 +645,22 @@ class Relay:
                 a["budget_used_s"] = event.get("budget_used_s")
                 rt.setdefault("questions", {}).setdefault(a["trial_id"], {})[str(event.get("question"))] = {
                     "route": event.get("route"), "no_speech": event.get("no_speech")}
+            seq = event.get("seq") if isinstance(event.get("seq"), int) and not isinstance(event.get("seq"), bool) else None
+            if event["kind"] == "audio_enabled" and not stale                     and (seq is None or seq > (rt.get("mic_check") or {}).get("seq", 0)):
+                # A new microphone opening: an earlier check no longer applies (R66-F02); a retried,
+                # older opening never wipes a check made after it (R67-F01).
+                rt["mic_check"] = None
+                rt["mic_check_floor"] = seq or 0
+            if event["kind"] == "mic_check" and (seq is None or seq > rt.get("mic_check_floor", 0))                     and (seq is None or seq > (rt.get("mic_check") or {}).get("seq", 0)):
+                # Levels only (src/experiment/miccheck.js); the latest check of this opening, in the
+                # iPad's own order (a retried older report never replaces a newer one).
+                rt["mic_check"] = {**{k: event.get(k) for k in ("verdict", "speech_dbfs", "noise_dbfs", "snr_db")},
+                                   "seq": seq or 0}
+                if event.get("verdict") == "no_input":
+                    rt["notes"].append("microphone check: no sound from the microphone: check the microphone and try again")
+                elif event.get("verdict") != "good":
+                    rt["notes"].append(f"microphone check: {event.get('verdict')} (voice {event.get('speech_dbfs')} dBFS, "
+                                       f"room {event.get('noise_dbfs')} dBFS): move the iPad closer and check again")
             if event["kind"] == "completion_applied" and event.get("accepted") is False:
                 rt["notes"].append(f"the completion mark for {event.get('question_id')} was not applied on the iPad "
                                    "(that answer had already ended)")
@@ -588,7 +673,7 @@ class Relay:
             if event["kind"] == "capture_closed_after_stop" and not stale:
                 # A Stop closed every capture track; the next trial needs the labelled re-enable (ui/ux.md 2).
                 rt["ipad_ready"] = False
-                rt["notes"].append("after the Stop the iPad closed its microphone; tap "
+                rt["notes"].append("after the Stop the iPad closed its microphone and camera; tap "
                                    "\"Turn on microphone and sound\" on the iPad to continue")
             if not stale and isinstance(event.get("seq"), int) and event["kind"] in STATE_REPORTS:
                 rt.setdefault("state_seq", {})[instance] = event["seq"]
@@ -625,6 +710,49 @@ class Relay:
                                                         "trial_id": (rt["active"] or {}).get("trial_id")})
             self._bump()
             return {"ok": True, "server_seq": ev["server_seq"]}
+
+    def _camera(self, session_id: str) -> dict:
+        return (self.store.session(session_id).get("setup") or {}).get("camera") or {"mode": "off"}
+
+    def video_chunk(self, session_id: str, instance: str, q: dict, data: bytes, mime: str) -> dict:
+        """Saved video only when the session's setup chose it (D13): never stored otherwise."""
+        with self.cond:
+            self._check_claim(self.rt(session_id), instance)
+        if self._camera(session_id)["mode"] != "record":
+            raise StoreError("this session does not save video", 403)
+        self._issued(session_id, q.get("trial_id"), q.get("attempt_id"))
+        try:
+            seq = int(q["seq"])
+            t = float(q["t_clock"]) if q.get("t_clock") not in (None, "") else None
+        except (KeyError, ValueError):
+            raise StoreError("seq (integer) and t_clock (number) are required")
+        return self.store.put_video_chunk(session_id, q.get("trial_id", ""), q.get("attempt_id", ""),
+                                          seq=seq, mime=mime, t_clock=t, data=data)
+
+    def _issued(self, session_id: str, trial_id, attempt_id) -> None:
+        """Media is stored only for an attempt the server issued (a start_trial action in the
+        event log), never for an invented ID (R57-F15)."""
+        for ev in self.store.events(session_id):
+            act = ev.get("action") or {}
+            if ev.get("kind") == "operator_action" and act.get("kind") == "start_trial" \
+                    and act.get("trial", {}).get("trial_id") == trial_id and act.get("attempt_id") == attempt_id:
+                return
+        raise StoreError("no such attempt was started in this session", 404)
+
+    def video_finalize(self, session_id: str, instance: str, body: dict) -> dict:
+        with self.cond:
+            self._check_claim(self.rt(session_id), instance)
+        if self._camera(session_id)["mode"] != "record":
+            raise StoreError("this session does not save video", 403)
+        self._issued(session_id, body.get("trial_id"), body.get("attempt_id"))
+        out = self.store.finalize_video(session_id, body.get("trial_id", ""), body.get("attempt_id", ""),
+                                        body.get("declared") or {})
+        with self.cond:
+            rt = self.rt(session_id)
+            rt.setdefault("videos", {})[f"{body.get('trial_id')}/{body.get('attempt_id')}"] = {
+                k: out.get(k) for k in ("complete", "bytes", "chunks", "problems")}
+            self._bump()
+        return out
 
     def finalize(self, session_id: str, instance: str, body: dict) -> dict:
         # Only the controlling page may finalise (R32-F05). A reloaded page
@@ -767,6 +895,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"sessions": sorted(relay.sessions), "avatars": self.cfg["avatars"],
                                         "voice_sets": voice_set_summary(self.cfg.get("stimulus_sets", {})),
                                         "allocation": alloc, "texts_status": texts_status,
+                                        "video_approval": {k: video_approval().get(k) for k in ("approved", "consent_versions", "problem")},
                                         "ratings": {k: ratings.questions()[k] for k in ("version", "status")},
                                         "stimuli": {"kind": stim.get("kind"), "voice": stim.get("voice"),
                                                     "clips": len(stim.get("clips", {})),
@@ -824,7 +953,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "avatar": rec.get("avatar", DEFAULT_AVATAR),
                                         "language": (rec.get("setup") or {}).get("language", "ja"),
                                         "protocol": rec.get("protocol"),
-                                        "camera": {"mode": "off"}})
+                                        "camera": (rec.get("setup") or {}).get("camera") or {"mode": "off"}})
             if url.path == "/api/ipad/actions":
                 sid = self._ipad_session()
                 if sid is None:
@@ -993,6 +1122,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, relay.heartbeat(sid, data.get("instance", "")))
                 if url.path == "/api/ipad/event":
                     return self._json(200, relay.report(sid, data.get("instance", ""), data.get("event")))
+                if url.path == "/api/ipad/video_finalize":
+                    return self._json(200, relay.video_finalize(sid, data.get("instance", ""), data))
                 if url.path == "/api/ipad/finalize":
                     return self._json(200, relay.finalize(sid, data.get("instance", ""), data))
                 return self._send(404, b"not found")
@@ -1063,11 +1194,23 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_ok():
             return self._send(403, b"bad origin")
         url = urlsplit(self.path)
-        if url.path != "/api/ipad/chunk":
+        if url.path not in ("/api/ipad/chunk", "/api/ipad/video"):
             return self._send(404, b"not found")
         sid = self._ipad_session()
         if sid is None:
             return self._send(403, b"iPad capability required")
+        if url.path == "/api/ipad/video":
+            mime = self.headers.get("Content-Type", "")
+            if video_ext(mime) is None:
+                return self._send(415, b"video/mp4, video/webm or video/quicktime only")
+            raw = self._body(MAX_VIDEO_CHUNK_BYTES)
+            if raw is None:
+                return None
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            try:
+                return self._json(200, self.cfg["relay"].video_chunk(sid, q.get("instance", ""), q, raw, mime))
+            except StoreError as e:
+                return self._err(e)
         if self.headers.get("Content-Type", "") != "application/octet-stream":
             return self._send(415, b"octet-stream only")
         raw = self._body(MAX_CHUNK_BYTES)

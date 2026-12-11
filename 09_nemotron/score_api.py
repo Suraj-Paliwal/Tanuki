@@ -221,16 +221,44 @@ def listening_copy(store: SessionStore, session: str, trial: str, attempt: str, 
         if not spans and scoring._finite(t.get("recall_zero")):
             spans = [(t["recall_zero"], (t.get("terminal") or {}).get("t") or float("inf"))]
         start = files[index]["start_frame"] / rate
-        parts = [x[max(0, int((a - start) * rate)):max(0, int((b - start) * rate)) if b != float("inf") else None]
-                 for a, b in spans]
-        parts = [q for q in parts if len(q)]
-        g = listening_gain_db(np.concatenate(parts) if parts else x)
+        keep = np.zeros(len(x), dtype=bool)
+        for a, b in spans:
+            keep[max(0, int((a - start) * rate)):(max(0, int((b - start) * rate)) if b != float("inf") else None)] = True
+        # The Tanuki's own clips inside that time (the encouragement), picked up from the loudspeaker,
+        # are louder than the voice and must not set the level (R66-F05): left out, with a 0.3 s tail.
+        term_t = (t.get("terminal") or {}).get("t")
+        for p in t.get("plays") or []:
+            a, b = p.get("audible_start_estimate"), p.get("stopped_at") or p.get("audible_end_estimate")
+            if not scoring._finite(b):
+                # No recorded end (the attempt ended during the clip): to the end of the attempt (R67-F02).
+                b = term_t if scoring._finite(term_t) else float("inf")
+            if scoring._finite(a):
+                b = min(b, start + len(x) / rate)
+                keep[max(0, int((a - start) * rate)):max(0, int((b + 0.3 - start) * rate))] = False
+        g = listening_gain_db(x[keep] if keep.any() else x)
+        # The rest (the story and questions, the encouragement) gets at most the gain that keeps
+        # its own loud parts under -6 dBFS, with 50 ms fades between, so the voice is lifted and the
+        # louder Tanuki parts are not driven into the limiter (R66-F06).
+        if keep.any() and (~keep).any():
+            g_rest = min(g, listening_gain_db(x[~keep]))
+            ramp = max(1, int(0.05 * rate))
+            mask = np.convolve(keep.astype(float), np.ones(ramp) / ramp, mode="same")
+            gain_curve = 10 ** ((g_rest + (g - g_rest) * mask) / 20)
+        else:
+            gain_curve = None
     else:
         g = float(gain or 0.0)
+        gain_curve = None
     if not 0.0 <= g <= MAX_LISTENING_GAIN_DB:
         raise StoreError(f"gain must be 0-{MAX_LISTENING_GAIN_DB:.0f} dB or auto")
     if g:
-        x = x * (10 ** (g / 20))
+        x = x * (gain_curve if gain == "auto" and gain_curve is not None else 10 ** (g / 20))
+        # A soft limiter above -3 dBFS: the Tanuki's clips outside the answers are louder than the voice
+        # and would otherwise be hard-clipped in the listener's ears (R66-F06). Never above full scale.
+        knee = 10 ** (-3 / 20)
+        over = np.abs(x) > knee
+        x = x.copy()
+        x[over] = np.sign(x[over]) * (knee + (1 - knee) * np.tanh((np.abs(x[over]) - knee) / (1 - knee)))
     pcm = (np.clip(x, -1, 1) * 32767).round().astype("<i2")
     b = io.BytesIO()
     with wave.open(b, "wb") as w:

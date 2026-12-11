@@ -178,6 +178,18 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+000000000000000. **Saved video returns as optional, 2026-12-09 (decisions.md D15; `reviews/VIDEO-002`).**
+   - The researcher will amend the protocol so that video is optional, by a separate consent.
+   - The camera code is restored and gated. "Record" needs the video consent; in a study session it also needs `config/video_approval.json` approved for that consent version (currently not approved), so for now only development sessions can record.
+   - Retention follows the research-data rule (recorded as a rule, not a date).
+   - Checked: 490 Python and all JavaScript tests; `tools/check_question_flow.mjs --video` with Edge's fake camera (camera tap, ● 録画中, one complete MP4 per story, Stop closes the camera). Not yet run on the iPad.
+00000000000000. **Microphone check and listening level, 2026-12-09.**
+   - **Why:** in P01-S01 and P01-Q01 the answers were 50–60 dB below full scale and only a few dB over the room noise. Little speech can be heard even amplified (for example 0.3 s of clear sound in P01-S01 p1), and the detector missed the practice Q1 answer.
+   - **Built:**
+     - `src/experiment/miccheck.js` and the iPad setup step: room noise, then a spoken sentence; good / quiet / too quiet / no input. Only the levels are reported, shown in the researcher page's health.
+     - The scoring page's Listening volume (an automatic gain from the answer periods, or fixed); the replay's automatic mic boost. Listening copies only; recordings unchanged.
+   - **Also found:** `node --check` passes a `.js` file with `import` even when it has a syntax error. A broken string in `experiment/replay.js` stopped the replay page. Fixed, and `tests/test_page_syntax.mjs` now checks every script as a module.
+   - **Checked:** unit tests; headless runs (fake microphone silent → no input; looped TTS speech → good). On the iPad, not yet.
 0000000000000. **Replay fixes and the loss of P01-S01's clips, 2026-12-09 (`reviews/REPLAY-002`).**
    - **Seen:** on the replay page nothing played. All DEV sessions used the development tones, but the server ran without `--dev-stimuli`, so every clip was a 404, and the first missing clip stopped the whole page.
    - **Loss (caused by this session):**

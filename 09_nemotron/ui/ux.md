@@ -6,6 +6,8 @@ The current development direction is [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.m
 
 **Everything below this notice is the superseded December 5 proposal, retained for history, not the current implementation plan.** In particular, its camera/video options, broad inter-trial recording and whole-trial completion behavior must not be implemented for the December 8 study. That study is Japanese, task-audio only, camera off. Current runtime still needs migration; this notice is not an implementation claim.
 
+*Amended 2026-12-09 (researcher; decisions.md D15): video is optional for each participant, by a separate consent. A session records video only when that consent is ticked and the camera set to Record; in study sessions also only after the amended protocol is approved (config/video_approval.json). Sessions without it stay camera-off as below: no camera request, preview or saved video.* Its camera/video section (§3) describes the restored saved-video mode; its preview-only mode is not used.
+
 ---
 
 Date: 2026-12-05. Status: proposed design for researcher review and implementation planning. Requested: capture voice interactions, account for an open camera, and plan the complete web layout. This document does not enable devices, implement recording, collect data, or establish participant-use approval.

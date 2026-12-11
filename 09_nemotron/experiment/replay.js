@@ -205,8 +205,14 @@ function autoBoost() {
     if (!m.buffer) continue;
     const x = m.buffer.getChannelData(0), sr = m.buffer.sampleRate;
     const vals = [];
+    // The Tanuki's clips inside the answers (the encouragement) are louder than the voice: left out (R66-F05).
+    // A clip with no recorded end lasts to its own length, or to the end of the replay (R67-F02).
+    const tanuki = A.plays.map((p) => [p.start, (p.end ?? (p.buffer ? p.start + p.buffer.duration : T1)) + 0.3]);
     for (const [s0, e0] of wins.length ? wins : [[m.start, m.start + m.buffer.duration]]) {
-      for (let i = Math.max(0, Math.floor((s0 - m.start) * sr)); i < Math.min(x.length, Math.floor((e0 - m.start) * sr)); i += 4) vals.push(Math.abs(x[i]));
+      for (let i = Math.max(0, Math.floor((s0 - m.start) * sr)); i < Math.min(x.length, Math.floor((e0 - m.start) * sr)); i += 4) {
+        const t = m.start + i / sr;
+        if (!tanuki.some(([a, b]) => t >= a && t <= b)) vals.push(Math.abs(x[i]));
+      }
     }
     if (vals.length) { vals.sort((p, q) => p - q); peak = Math.max(peak, vals[Math.floor(vals.length * 0.999)] ?? 0); }
   }

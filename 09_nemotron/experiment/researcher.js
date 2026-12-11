@@ -92,7 +92,7 @@ function render() {
   } else if (!active && state.claimed && !state.ipad_ready && state.actions > 0) {
     $('ipadState').textContent = 'On the iPad, tap "Turn on microphone and sound" before the next trial (this turns the microphone on).';
   }
-  if (state.finished) $('ipadState').textContent = 'Session ended: the iPad has closed its microphone.';
+  if (state.finished) $('ipadState').textContent = 'Session ended: the iPad has closed its microphone and camera.';
   renderHealth();
   const tb = $('trials');
   tb.textContent = '';
@@ -273,6 +273,19 @@ function ratingForm(a, questions) {
   wrap.append(el('div', { style: 'display:flex; gap:8px; align-items:center; margin-top:6px' }, note, save, msg));
   return wrap;
 }
+/** Camera and video, only when the session saves video (optional, separate consent; D15). */
+function cameraBadges() {
+  const mode = state.setup?.camera?.mode ?? 'off';
+  if (mode !== 'record') return [badge('Camera: off (no video consent or not chosen)')];
+  const cam = state.camera ?? {};
+  const vids = Object.values(state.videos ?? {});
+  return [
+    badge(cam.fault ? `Camera: fault (${cam.fault})` : `Camera: ${cam.on ? 'on' : 'off'} · saves video`, cam.fault ? 'fault' : cam.on ? 'done' : 'warn'),
+    badge(cam.recording ? 'Video: recording this story' : 'Video: not recording', cam.recording ? 'running' : ''),
+    badge(`Videos complete: ${vids.filter((v) => v.complete).length}/${vids.length}`, vids.some((v) => !v.complete) ? 'warn' : ''),
+  ];
+}
+
 /** Separate states, never one green badge for everything (ui/ux.md 5 Session). */
 function renderHealth() {
   const h = $('health');
@@ -282,7 +295,13 @@ function renderHealth() {
     // As the iPad reports it, not "ready" (R57-F05).
     badge(state.mic_open ? 'Microphone: open' : 'Microphone: off', state.mic_open ? 'done' : ''),
     badge(state.active ? 'Audio: recording this story' : 'Audio: not recording', state.active ? 'running' : ''),
-    badge('Camera: not used (this study)'),
+    ...cameraBadges(),
+    // The iPad's microphone check (levels only): a voice too close to the room noise is hard to
+    // hear and to detect (2026-12-09).
+    state.mic_check ? badge(`Mic check: ${{ good: 'good', quiet: 'quiet: move closer', too_quiet: 'too quiet', no_input: 'no sound from the microphone' }[state.mic_check.verdict] ?? state.mic_check.verdict}`
+      + (state.mic_check.speech_dbfs != null && state.mic_check.snr_db != null ? ` (voice ${state.mic_check.speech_dbfs} dBFS, ${state.mic_check.snr_db} dB above the room)` : ''),
+    state.mic_check.verdict === 'good' ? 'done' : 'warn')
+      : badge(state.mic_open ? 'Mic check: not done since the microphone was turned on' : 'Mic check: not done', 'warn'),
     badge(`Audio uploads verified: ${ups.filter((u) => u.upload_complete).length}/${ups.length}`,
       ups.some((u) => !u.upload_complete) ? 'fault' : ''),
   );
@@ -315,13 +334,17 @@ function planSource() { return document.querySelector('input[name="planSrc"]:che
 
 /** The setup as the server validates it (experiment_server.validate_setup). */
 function setupFromForm() {
+  const mode = $('camMode').value;
   return {
     participant_id: $('pid').value.trim(), language: $('lang').value,
     consent: { confirmed: $('cDoc').checked, version: $('cVer').value.trim() || null, audio: $('cAudio').checked,
+      video: $('cVideo').checked,
       // Not ticked = not permitted (consent form, secondary use).
       secondary_use: { analysis_data: $('suData').checked, audio: $('suAudio').checked } },
+    camera: mode === 'record' ? { mode, failure_policy: $('camPolicy').value } : { mode: 'off' },
   };
 }
+$('camMode').onchange = () => { $('policyBox').hidden = $('camMode').value !== 'record'; };
 
 $('createBtn').onclick = async () => {
   $('createBtn').disabled = true;
@@ -364,6 +387,10 @@ async function stimulusStatus() {
     const st = r.stimuli || {};
     // Materials and allocation status, as the files say (draft materials say so; R55-F12).
     $('materials').textContent = `Story texts: ${r.texts_status ?? 'unknown'}. Rating questions: ${r.ratings?.version} (${r.ratings?.status}).`;
+    const va = r.video_approval || {};
+    $('videoGate').textContent = va.approved
+      ? `Video approved for study sessions with consent version(s): ${(va.consent_versions || []).join(', ') || 'none listed'}.`
+      : `Video is not yet approved for study sessions${va.problem ? ` (${va.problem})` : ' (amended protocol pending)'}: only a development plan can record video.`;
     // Every rendered voice is an option, at its rate-matched speed (researcher, 2026-12-07).
     const sel = $('voiceSet');
     const have = new Set([...sel.options].map((o) => o.value));

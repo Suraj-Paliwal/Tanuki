@@ -1,0 +1,114 @@
+tools/check_question_flow.mjs sha256 ac0b63bd628bd284 (run 2026-12-09, muted headless Edge, fake devices, throwaway data root)
+
+== --video
+PASS camera record in a development session is allowed before approval (200)
+English setup refused: 400 the study is Japanese: language must be ja
+camera elements on the page: cam,preview,cameraBtn
+camera before the tap: {"pill":"カメラ：オフ","btnEnabled":true}
+PASS Stop is available while only the camera is being turned on (R68-F04)
+PASS a camera that arrives after a Stop is closed at once, never shown (R68-F01): {"live":0,"preview":false}
+camera after the tap: {"pill":"カメラ オン（お話の間だけ録画）","preview":true}
+setup after enable: {"stage":"check","box":true,"msg":"マイクのチェックをします。ボタンを押してください。"}
+mic check: {"verdict":"no_input","speech_dbfs":null,"noise_dbfs":null,"snr_db":null,"seq":9} | iPad says: マイクの音が届いていません。
+ready UI: {"phase":"しばらくお待ちください","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"マイク オン"}
+practice, story playing: {"phase":"お話を聞いてください","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"● 録音中"}
+PASS the camera indicator reads ● 録画中 during a story
+mark during the story: 409 no answer is open: the completion mark applies only while the participant is answering
+practice Q1 open: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+after double tap: {"phase":"次の質問を聞いてください","btn":"回答を受け付けました","shown":true,"disabled":true,"stop":"実験をやめる","mic":"● 録音中"}
+Q2 open: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+second mark after Q2 closed: 409 no answer is open: the completion mark applies only while the participant is answering
+practice end UI: {"phase":"ありがとうございました","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"マイク オン"}
+practice: COMPLETE | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"researcher_mark","status":"answered","no_speech":true},"3":{"route":"participant_button","status":"answered","no_speech":true}}
+practice video: {"complete":true,"bytes":848899,"chunks":5,"problems":[]}
+d1 Q2 before Stop: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+d1: ABORTED | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"stopped","status":"interrupted","no_speech":true},"3":{"route":null,"status":"not_reached","no_speech":null}}
+PASS the participant Stop closes the camera (no live video track, no self-view)
+after the participant Stop: {"phase":"ありがとうございました","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる (disabled)","mic":"マイク オン"} | mic_open false
+after re-enable, the check: {"stage":"check","btnEnabled":true,"label":"マイクのチェック","msg":"マイクのチェックをします。ボタンを押してください。","phaseHidden":"hidden"}
+second mic check: {"verdict":"no_input","speech_dbfs":null,"noise_dbfs":null,"snr_db":null,"seq":37}
+r1: COMPLETE | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"participant_button","status":"answered","no_speech":true},"3":{"route":"participant_button","status":"answered","no_speech":true}}
+researcher Stop outside a trial: mic_open false | iPad status: Stopped. The microphone and camera are off. To continue, tap "Turn on microphone and sound" (this turns the microphone on).
+getUserMedia calls: {"audio":false,"video":{"facingMode":"user","width":{"ideal":1280},"height":{"ideal":720},"frameRate":{"ideal":30}}} | {"audio":false,"video":{"facingMode":"user","width":{"ideal":1280},"height":{"ideal":720},"frameRate":{"ideal":30}}} | {"audio":{"echoCancellation":false,"noiseSuppression":false,"autoGainControl":false,"channelCount":1}} | {"audio":false,"video":{"facingMode":"user","width":{"ideal":1280},"height":{"ideal":720},"frameRate":{"ideal":30}}} | {"audio":{"echoCancellation":false,"noiseSuppression":false,"autoGainControl":false,"channelCount":1}}
+PASS after End session no microphone or camera track is live
+  d1/a002: files chunks,microphone.wav,trial.json,video.json,video.mp4; protocol question-v1; terminal ABORTED; upload complete true continuous true
+PASS d1/a002: one complete saved video (681763 bytes, 4 pieces)
+     Q1 question_1: answered route=participant_button first_speech=undefined answer_zero=39.89 candidates=0 prompt=no
+     Q2 question_2: interrupted route=stopped first_speech=undefined answer_zero=46.10 candidates=0 prompt=no
+     Q3 question_3: not_reached route=null first_speech=undefined answer_zero=undefined candidates=0 prompt=no
+     flags: 
+     encouragement plays: 
+     plays: story question1 question2; flags 0; faults []; camera {"mode":"record","policy":"continue_audio_only","video":{"chunks":4,"clock_start":30.2,"clock_stop":47.74133333333333,"fault":null,"mime":"video/mp4;codecs=avc1","requested_bits_per_second":1500000,"settings":{"aspectRatio":1.7777777777777777,"deviceId":"7d5cdaa1d42499d4a4f363b0526cea47e2c656ea48e75a061d3bbc59756ff75c","exposureMode":"manual","exposureTime":50,"focusDistance":50,"focusMode":"manual","frameRate":20,"groupId":"b0d306f95c47d76bc0c9e47efddd50c023c4b49fbbbd766c39eedbe5aa615818","height":720,"resizeMode":"none","width":1280},"timeslice_ms":1000}}
+  practice/a001: files chunks,microphone.wav,trial.json,video.json,video.mp4; protocol question-v1; terminal COMPLETE; upload complete true continuous true
+PASS practice/a001: one complete saved video (848899 bytes, 5 pieces)
+     Q1 question_1: answered route=participant_button first_speech=undefined answer_zero=19.96 candidates=0 prompt=no
+     Q2 question_2: answered route=researcher_mark first_speech=undefined answer_zero=23.89 candidates=0 prompt=no
+     Q3 question_3: answered route=participant_button first_speech=undefined answer_zero=27.56 candidates=0 prompt=no
+     flags: 
+     encouragement plays: 
+     plays: story instruction question1 question2 question3; flags 0; faults []; camera {"mode":"record","policy":"continue_audio_only","video":{"chunks":5,"clock_start":8.170666666666667,"clock_stop":29.850666666666665,"fault":null,"mime":"video/mp4;codecs=avc1","requested_bits_per_second":1500000,"settings":{"aspectRatio":1.7777777777777777,"deviceId":"7d5cdaa1d42499d4a4f363b0526cea47e2c656ea48e75a061d3bbc59756ff75c","exposureMode":"manual","exposureTime":50,"focusDistance":50,"focusMode":"manual","frameRate":20,"groupId":"b0d306f95c47d76bc0c9e47efddd50c023c4b49fbbbd766c39eedbe5aa615818","height":720,"resizeMode":"none","width":1280},"timeslice_ms":1000}}
+  r1/a003: files chunks,microphone.wav,trial.json,video.json,video.mp4; protocol question-v1; terminal COMPLETE; upload complete true continuous true
+PASS r1/a003: one complete saved video (834550 bytes, 5 pieces)
+     Q1 question_1: answered route=participant_button first_speech=undefined answer_zero=17.15 candidates=0 prompt=no
+     Q2 question_2: answered route=participant_button first_speech=undefined answer_zero=22.08 candidates=0 prompt=no
+     Q3 question_3: answered route=participant_button first_speech=undefined answer_zero=27.00 candidates=0 prompt=no
+     flags: 
+     encouragement plays: 
+     plays: story question1 question2 question3; flags 0; faults []; camera {"mode":"record","policy":"continue_audio_only","video":{"chunks":5,"clock_start":7.461333333333333,"clock_stop":28.84,"fault":null,"mime":"video/mp4;codecs=avc1","requested_bits_per_second":1500000,"settings":{"aspectRatio":1.7777777777777777,"deviceId":"7d5cdaa1d42499d4a4f363b0526cea47e2c656ea48e75a061d3bbc59756ff75c","exposureMode":"manual","exposureTime":50,"focusDistance":50,"focusMode":"manual","frameRate":20,"groupId":"b0d306f95c47d76bc0c9e47efddd50c023c4b49fbbbd766c39eedbe5aa615818","height":720,"resizeMode":"none","width":1280},"timeslice_ms":1000}}
+page exceptions: none
+
+== camera off
+PASS camera record without the video consent is refused (400 saved video needs the participant's separate video consent ticked in the setup)
+English setup refused: 400 the study is Japanese: language must be ja
+camera elements on the page: cam,preview,cameraBtn
+setup after enable: {"stage":"check","box":true,"msg":"マイクのチェックをします。ボタンを押してください。"}
+mic check: {"verdict":"good","speech_dbfs":-10.8,"noise_dbfs":-120,"snr_db":109.2,"seq":4} | iPad says: よく聞こえています。
+ready UI: {"phase":"しばらくお待ちください","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"マイク オン"}
+practice, story playing: {"phase":"お話を聞いてください","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"● 録音中"}
+mark during the story: 409 no answer is open: the completion mark applies only while the participant is answering
+practice Q1 open: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+after double tap: {"phase":"次の質問を聞いてください","btn":"回答を受け付けました","shown":true,"disabled":true,"stop":"実験をやめる","mic":"● 録音中"}
+Q2 open: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+second mark after Q2 closed: 409 no answer is open: the completion mark applies only while the participant is answering
+practice end UI: {"phase":"ありがとうございました","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる","mic":"マイク オン"}
+practice: COMPLETE | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"researcher_mark","status":"answered","no_speech":true},"3":{"route":"participant_button","status":"answered","no_speech":true}}
+d1 Q2 before Stop: {"phase":"覚えていることをお話しください","btn":"回答を終える","shown":true,"disabled":false,"stop":"実験をやめる","mic":"● 録音中"}
+d1: ABORTED | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"stopped","status":"interrupted","no_speech":true},"3":{"route":null,"status":"not_reached","no_speech":null}}
+after the participant Stop: {"phase":"ありがとうございました","btn":"回答を受け付けました","shown":false,"disabled":true,"stop":"実験をやめる (disabled)","mic":"マイク オン"} | mic_open false
+after re-enable, the check: {"stage":"check","btnEnabled":true,"label":"マイクのチェック","msg":"マイクのチェックをします。ボタンを押してください。","phaseHidden":"hidden"}
+second mic check: {"verdict":"no_input","speech_dbfs":null,"noise_dbfs":null,"snr_db":null,"seq":29}
+r1: COMPLETE | questions {"1":{"route":"participant_button","status":"answered","no_speech":true},"2":{"route":"participant_button","status":"answered","no_speech":true},"3":{"route":"participant_button","status":"answered","no_speech":true}}
+researcher Stop outside a trial: mic_open false | iPad status: Stopped. The microphone is off. To continue, tap "Turn on microphone and sound" (this turns the microphone on).
+getUserMedia calls: {"audio":{"echoCancellation":false,"noiseSuppression":false,"autoGainControl":false,"channelCount":1}} | {"audio":{"echoCancellation":false,"noiseSuppression":false,"autoGainControl":false,"channelCount":1}}
+PASS after End session no microphone or camera track is live
+PASS a camera-off session never asks for the camera
+  d1/a002: files chunks,microphone.wav,trial.json; protocol question-v1; terminal ABORTED; upload complete true continuous true
+PASS d1/a002: no video file in a camera-off session
+     Q1 question_1: answered route=participant_button first_speech=undefined answer_zero=39.95 candidates=0 prompt=no
+     Q2 question_2: interrupted route=stopped first_speech=undefined answer_zero=46.16 candidates=0 prompt=no
+     Q3 question_3: not_reached route=null first_speech=undefined answer_zero=undefined candidates=0 prompt=no
+     flags: 
+     encouragement plays: 
+     plays: story question1 question2; flags 0; faults []; camera {"mode":"off","policy":null,"video":null}
+  practice/a001: files chunks,microphone.wav,trial.json; protocol question-v1; terminal COMPLETE; upload complete true continuous true
+PASS practice/a001: no video file in a camera-off session
+     Q1 question_1: answered route=participant_button first_speech=undefined answer_zero=19.99 candidates=0 prompt=no
+     Q2 question_2: answered route=researcher_mark first_speech=undefined answer_zero=23.95 candidates=0 prompt=no
+     Q3 question_3: answered route=participant_button first_speech=undefined answer_zero=27.63 candidates=0 prompt=no
+     flags: 
+     encouragement plays: 
+     plays: story instruction question1 question2 question3; flags 0; faults []; camera {"mode":"off","policy":null,"video":null}
+  r1/a003: files chunks,microphone.wav,trial.json; protocol question-v1; terminal COMPLETE; upload complete true continuous true
+PASS r1/a003: no video file in a camera-off session
+     Q1 question_1: answered route=participant_button first_speech=undefined answer_zero=17.13 candidates=0 prompt=no
+     Q2 question_2: answered route=participant_button first_speech=undefined answer_zero=22.07 candidates=0 prompt=no
+     Q3 question_3: answered route=participant_button first_speech=undefined answer_zero=27.00 candidates=0 prompt=no
+     flags: 
+     encouragement plays: 
+     plays: story question1 question2 question3; flags 0; faults []; camera {"mode":"off","policy":null,"video":null}
+page exceptions: none
+
+== mutation check: the R68-F01 cancellation disabled (code restored afterwards)
+PASS camera record in a development session is allowed before approval (200)
+PASS Stop is available while only the camera is being turned on (R68-F04)
+FAIL a camera that arrives after a Stop is closed at once, never shown (R68-F01): {"live":1,"preview":true}

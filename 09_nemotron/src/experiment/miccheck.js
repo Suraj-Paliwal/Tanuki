@@ -7,7 +7,8 @@
  * back from the loudspeaker; on replay little could be heard, and the speech detector missed an
  * answer. This check measures, before the first story:
  *
- *   1. the room for NOISE_S seconds of quiet (median level of 50 ms frames);
+ *   1. the room for NOISE_S seconds of quiet (20th percentile of 50 ms frames: the steady room
+ *      level, so a cough or a word in that time does not count as room noise);
  *   2. the participant saying a sentence for SPEECH_S seconds (90th percentile of the frames:
  *      the voiced part, not the gaps between words);
  *
@@ -23,6 +24,9 @@ export const LIMITS = Object.freeze({
   // Speech level of the voiced frames, dBFS. The Tanuki's clips came back from the loudspeaker at
   // about -47 dBFS RMS in the first runs; a voice that reaches -40 dBFS stands above them.
   good_speech_dbfs: -40,
+  // Below the loudspeaker echo of the Tanuki (about -47 dBFS) a voice is never usable, whatever
+  // the room noise (R66-F04): 'quiet' needs at least this level, otherwise 'too_quiet'.
+  quiet_speech_dbfs: -50,
   // Speech above the room noise, dB: 15 dB is clearly audible and detectable; under 8 dB the
   // detector misses words.
   good_snr_db: 15,
@@ -52,15 +56,15 @@ function percentile(values, p) {
  * verdict: 'good' | 'quiet' (usable, but move closer) | 'too_quiet' | 'no_input'.
  */
 export function assessMicCheck(noiseLevels, speechLevels, limits = LIMITS) {
-  const noise = percentile(noiseLevels, 50);
+  const noise = percentile(noiseLevels, 20);
   const speech = percentile(speechLevels, 90);
   if (noise === null || speech === null || speech < -100) {
-    return { verdict: 'no_input', noise_dbfs: noise, speech_dbfs: speech, snr_db: null, limits };
+    return { verdict: 'no_input', noise_dbfs: null, speech_dbfs: null, snr_db: null, limits };
   }
   const snr = speech - noise;
   let verdict = 'too_quiet';
   if (speech >= limits.good_speech_dbfs && snr >= limits.good_snr_db) verdict = 'good';
-  else if (snr >= limits.min_snr_db) verdict = 'quiet';
+  else if (snr >= limits.min_snr_db && speech >= limits.quiet_speech_dbfs) verdict = 'quiet';
   const r = (x) => Math.round(x * 10) / 10;
   return { verdict, noise_dbfs: r(noise), speech_dbfs: r(speech), snr_db: r(snr), limits };
 }
@@ -69,7 +73,7 @@ export function assessMicCheck(noiseLevels, speechLevels, limits = LIMITS) {
 export const MESSAGES = Object.freeze({
   good: { ja: 'よく聞こえています。', en: 'Good: the voice is clearly above the room noise.' },
   quiet: { ja: '少し小さいです。もう少しタブレットに近づいて、お話しください。',
-    en: 'Quiet: usable, but move the iPad closer (about 40-50 cm) or speak a little louder, and check again.' },
+    en: 'Quiet: move the iPad closer (about 40-50 cm) or speak a little louder, and check again.' },
   too_quiet: { ja: '声が小さすぎます。タブレットに近づいて、もう一度お願いします。',
     en: 'Too quiet: the voice is barely above the room noise. Move the iPad closer or use a close microphone, and check again.' },
   no_input: { ja: 'マイクの音が届いていません。', en: 'No sound from the microphone: check it, then try again.' },

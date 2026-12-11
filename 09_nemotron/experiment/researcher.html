@@ -135,14 +135,31 @@
           <label for="cVer">Consent form version</label>
           <input id="cVer" placeholder="e.g. v1.2" autocomplete="off">
           <label class="check"><input type="checkbox" id="cAudio"> Audio recording of the task (stories and answers) agreed</label>
+          <label class="check"><input type="checkbox" id="cVideo"> Video of the face agreed (optional, separate consent; leave unticked if not)</label>
         </fieldset>
+        <label for="camMode">Camera</label>
+        <select id="camMode">
+          <option value="off">Off</option>
+          <option value="record">Record video during the stories (needs the video consent above)</option>
+        </select>
+        <div id="policyBox" hidden>
+          <label for="camPolicy">If the camera fails during a story (chosen in advance)</label>
+          <select id="camPolicy">
+            <option value="">Choose…</option>
+            <option value="continue_audio_only">Continue with audio only, recorded as a video fault</option>
+            <option value="stop_trial">Stop the story (fault)</option>
+          </select>
+        </div>
+        <p id="videoGate" class="muted"></p>
         <fieldset>
           <legend>Optional secondary use (as ticked on the consent form; not ticked = not permitted)</legend>
           <label class="check"><input type="checkbox" id="suData"> Numbered analysis data (transcripts, scores, times, ratings): permitted</label>
           <label class="check"><input type="checkbox" id="suAudio"> Recorded audio: permitted</label>
         </fieldset>
-        <p class="muted">Camera: off for this study (研究計画書 8-1: no face images or video). Data are kept until the later of
-          5 years after the study ends and 3 years after the final publication (研究計画書 8-3); nothing is deleted automatically.</p>
+        <p class="muted">Video is optional for each participant (separate consent). In study sessions it can be used only once the
+          amended protocol and consent form are approved (config/video_approval.json); development sessions may use it for testing.
+          Data, video included, are kept until the later of 5 years after the study ends and 3 years after the final publication
+          (研究計画書 8-3); nothing is deleted automatically.</p>
       </div>
     </div>
     <label>Trial plan</label>
@@ -187,7 +204,7 @@
           <option value="other">Other</option>
         </select>
         <button id="breakBtn" class="secondary" disabled>Start break</button>
-        <button id="endBtn" class="secondary" disabled>End session (the iPad turns its microphone off)</button>
+        <button id="endBtn" class="secondary" disabled>End session (the iPad turns its microphone and camera off)</button>
       </div>
       <p class="muted" style="margin:6px 0 0">The completion mark ends the current answer only (fallback for a spoken 「以上です」; the participant may also press 回答を終える). It is accepted only while the participant is answering. Stop ends the story at once; outside a story it closes the iPad microphone. A break is between stories only; a rest request during a story is a Stop.</p>
       <p id="actMsg" class="muted"></p>

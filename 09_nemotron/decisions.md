@@ -613,6 +613,30 @@ Sessions made before carry no `protocol` field. They are analysed with their own
 - The wording of the button and its helper text, and of the 30 questions: they need Japanese-speaking reviewers.
 - The frozen allocation.
 
+## D15 — Saved video returns, optional for each participant (2026-12-09)
+
+**Context.** D14 followed the 2026-12-08 protocol, under which no face images or video were collected (研究計画書 8-1). The researcher wants facial expressions available for review, and will amend the protocol and consent form so that video is **optional for each participant, by a separate consent**.
+
+**Decided (researcher, 2026-12-09).**
+- Video is optional: a separate consent item, unticked by default.
+- People review the video, live or in the replay. There is no automatic expression analysis.
+
+**Implemented.** Restored from before D14 (`git show f030586^`) and adapted:
+- **Setup:** a separate video-consent tick; camera "off" or "record"; a failure policy chosen in advance (continue with audio only, or stop the story).
+- **Server:** refuses "record" without the video consent. In a **study session** it also requires `config/video_approval.json` to say `approved: true` and to list the session's consent form version. Until then only development sessions (never study data) can record. The approval is copied into the session's setup.
+- **iPad:**
+  - the camera has its own tap and a plain-Japanese indicator (カメラ オン, ● 録画中);
+  - the self-view shows only during setup, for framing;
+  - one video file is recorded per story and uploaded and checked like the audio (`video.json`);
+  - the failure policy applies if the camera fails.
+- **Retention:** the same rule as the other research data (the later of study end + 5 years and final publication + 3 years). Since neither date is known, `video.json` records the rule, not a date. `tools/retention_report.py` shows it. Nothing is deleted automatically.
+- **Review:** the replay page shows the video beside the Tanuki and the audio.
+
+**Not decided by this.**
+- The amended protocol and consent wording, and their approval: the researcher records it in `config/video_approval.json`.
+- Who may view the video, and for which analyses.
+- Whether a participant who declines video is handled differently in the analysis. The code treats video as never needed for scoring.
+
 ---
 
 ## Open research decisions these choices depend on
