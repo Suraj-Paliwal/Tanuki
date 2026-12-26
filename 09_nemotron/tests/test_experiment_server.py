@@ -469,6 +469,28 @@ class ServerTest(unittest.TestCase):
         st, state = self.req("GET", "/api/op/state?session_id=S1", op="OP")
         self.assertIsNotNone(state["active"], "the running attempt is untouched")
 
+    def test_a_long_storys_record_is_accepted(self):
+        # iPad 2026-12-26 (TEST-A1 t2): the ledger of a 97 s story passed 4 MB and was refused with 413.
+        cap = self.session()
+        self.claim(cap)
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        body = {"instance": "pA", "trial_id": "t1", "attempt_id": act["attempt_id"], "declared": {"chunks": 0}}
+        st, up = self.req("POST", "/api/ipad/finalize", {**body, "record": {"ledger": ["x" * 1000] * 14000}}, cap=cap)
+        self.assertEqual(st, 200, up)
+
+    def test_a_failed_finalise_is_shown_until_it_succeeds(self):
+        cap = self.session()
+        self.claim(cap)
+        st, act = self.req("POST", "/api/op/action", {"session_id": "S1", "kind": "start_trial", "trial_id": "t1"}, op="OP")
+        aid = act["attempt_id"]
+        failed = {"instance": "pA", "event": {"kind": "finalize_failed", "trial_id": "t1", "attempt_id": aid}}
+        self.req("POST", "/api/ipad/event", failed, cap=cap)
+        self.assertEqual(self.req("GET", "/api/op/state?session_id=S1", op="OP")[1]["finalize_failed"], [aid])
+        self.req("POST", "/api/ipad/finalize", {"instance": "pA", "trial_id": "t1", "attempt_id": aid,
+                                                "record": {}, "declared": {"chunks": 0}}, cap=cap)
+        state = self.req("GET", "/api/op/state?session_id=S1", op="OP")[1]
+        self.assertIn(f"t1/{aid}", state["uploads"])
+
     def test_an_attempt_with_no_chunks_finalises_with_a_problem_recorded(self):
         # R32-F07
         cap = self.session()
@@ -669,6 +691,16 @@ class WorkspaceTest(unittest.TestCase):
         ev({"kind": "trial_started", "action_id": 1, "video_recording": True})
         cam = self.req("GET", "/api/op/state?session_id=K1", op="OP")[1]["camera"]
         self.assertEqual((cam["recording"], cam["fault"]), (True, None))
+
+    def test_the_behaviour_page_and_its_sheets_are_operator_only(self):
+        self.assertEqual(self.req("GET", "/experiment/behavior.html")[0], 200)
+        self.assertEqual(self.req("GET", "/experiment/behavior_core.js")[0], 200)
+        cap = self.session("B1")
+        body = {"session_id": "B1", "trial_id": "t1", "attempt_id": "a001", "name": "S1", "sheet": {}, "replaces": None}
+        self.assertEqual(self.req("POST", "/api/op/score/behavior", body)[0], 403)
+        self.assertEqual(self.req("POST", "/api/op/score/behavior", body, cap=cap)[0], 403)
+        self.assertEqual(self.req("POST", "/api/op/score/behavior", body, op="OP")[0], 404, "no such attempt")
+        self.assertEqual(self.req("POST", "/api/op/score/behavior", {**body, "sheet": None}, op="OP")[0], 400)
 
     def test_export_writes_summary_tables_outside_the_repo_and_is_operator_only(self):
         self.session("E1")

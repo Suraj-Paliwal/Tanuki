@@ -27,7 +27,7 @@ def attempt(store: SessionStore, tid="d1", aid="a001", *, prompt=True, sid="P1-S
                                            encoding="utf-8")
     d = store.attempt_dir(sid, tid, aid)
     d.mkdir(parents=True)
-    plays = [{"clip": "story"}, {"clip": "instruction"}] + ([{"clip": "encouragement"}] if prompt else [])
+    plays = [{"clip": "story"}, {"clip": "instruction"}] + ([{"clip": "encouragement", "audible_start_estimate": 0.2, "audible_end_estimate": 0.9}] if prompt else [])
     (d / "trial.json").write_text(json.dumps({"trial": {"trial_id": tid, "attempt_id": aid, "plays": plays,
                                                         "terminal": {"reason": "COMPLETION_CANDIDATE", "t": 1}}}),
                                   encoding="utf-8")

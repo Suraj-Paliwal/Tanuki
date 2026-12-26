@@ -25,6 +25,7 @@ import os
 import shutil
 from pathlib import Path
 
+import exposure
 from session_store import SessionStore, StoreError
 
 ROOT = Path(__file__).resolve().parent
@@ -58,25 +59,10 @@ def _record(store: SessionStore, session: str, trial: str, attempt: str) -> tupl
 
 def encouragement_played(trial: dict) -> bool | None:
     """Did an encouragement become audible in this attempt? True, False, or None when the record
-    cannot tell (an attempt recovered after a reload has no play record; R53-F05). One cut off
-    before its audible start (a stop or fault inside the commit lead) did not play."""
-    plays = trial.get("plays")
-    if not isinstance(plays, list):
-        return None
-    term = trial.get("terminal") or {}
-    end = term.get("t") if isinstance(term, dict) else None
-    for p in plays:
-        if isinstance(p, dict) and p.get("clip") == "encouragement":
-            start = p.get("audible_start_estimate")
-            # In a question-based story an answer can close (End answer, the mark, the time limit)
-            # between committing the encouragement and its sound: stopped before its audible start,
-            # nobody heard it (R61-F03).
-            stopped = p.get("stopped_at")
-            if isinstance(start, (int, float)) and isinstance(stopped, (int, float)) and stopped <= start:
-                continue
-            if not isinstance(start, (int, float)) or not isinstance(end, (int, float)) or start <= end:
-                return True
-    return False
+    cannot tell (an attempt recovered after a reload has no play record, R53-F05; or it was
+    stopped too close to its first word). The same decision as the scoring (exposure.py): one cut
+    off before its first word did not play."""
+    return exposure.played(trial)
 
 
 def _version(path: Path) -> str | None:

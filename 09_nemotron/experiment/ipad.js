@@ -611,12 +611,13 @@ async function finalize(a) {
     else log(`waiting for the server to receive the recording (try ${i + 1})`);
     await new Promise((r) => setTimeout(r, Math.min(10000, 1000 * (i + 1))));
   }
+  const check = () => api('/api/ipad/finalize', { method: 'POST', json: {
+    instance: INSTANCE, trial_id: a.trial_id, attempt_id: a.attempt_id, record,
+    declared: { chunks: a.chunks, first_frame: a.firstFrame, next_frame: a.nextFrame, sample_rate: rate } } });
   let up = null;
   for (let i = 0; i < 10 && !up; i++) {
     try {
-      up = await api('/api/ipad/finalize', { method: 'POST', json: {
-        instance: INSTANCE, trial_id: a.trial_id, attempt_id: a.attempt_id, record,
-        declared: { chunks: a.chunks, first_frame: a.firstFrame, next_frame: a.nextFrame, sample_rate: rate } } });
+      up = await check();
     } catch (e) {
       log(`finalise failed: ${e.message}`);
       await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
@@ -625,9 +626,13 @@ async function finalize(a) {
   if (a.video) await finalizeVideo(a);
   a.done = true;
   if (!up) {
-    setStatus('The server could not check this recording. It stays on this iPad; tell the researcher.');
-    report({ kind: 'finalize_failed', attempt_id: a.attempt_id });
-    return;
+    setStatus('The server could not check this recording. It stays on this iPad; tell the researcher and do not close or reload this page.');
+    report({ kind: 'finalize_failed', trial_id: a.trial_id, attempt_id: a.attempt_id });
+    // The timing record exists only in this page: keep offering it while the page is open.
+    while (!up) {
+      await new Promise((r) => setTimeout(r, 15000));
+      try { up = await check(); } catch (e) { log(`finalise of ${a.attempt_id} still failing: ${e.message}`); }
+    }
   }
   log(`upload: complete=${up.upload_complete} continuous=${up.recording_continuous} ${up.problems.join('; ')}`);
   // The server has checked the attempt and recorded any problem; what it

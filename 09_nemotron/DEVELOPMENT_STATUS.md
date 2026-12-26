@@ -1,8 +1,16 @@
 # Development status
 
-Updated: 2026-12-04 (Japan time).
+Updated: 2026-12-26 (Japan time).
 
 ## Current state
+
+- **iPad run TEST-A1, 2026-12-26 (development data, a person answering, microphone check not run).**
+  - The Tanuki's own question was detected at every answer opening and rejected by the 0.35 s guard: 9 of 9 answers with a saved log (t1, t3, t4).
+  - **Fixed:** t2's record was refused with HTTP 413 because the decision ledger (about 52 kB per second of story) passed the server's 4 MB limit. The finalise route now accepts 64 MB, the iPad keeps retrying while its page is open, and the researcher page says "not saved yet". Two server tests added; 535 Python and 238 JavaScript tests pass, and `check_question_flow.mjs` ran. Not independently reviewed; not yet rerun on the iPad.
+  - **Open:** t4 Q1 has an audible answer (about -55 dBFS) that the detector missed. t1 Q1's encouragement followed a 0.13 s sound at -55 dBFS that may not be speech. Repeat after a "good" microphone check before changing any threshold.
+  - **Open:** sessions live in server memory, so a restart strands audio still held on the iPad.
+  - Check A of `review.md` (silence after every question) has not been run as written.
+- **Guides and demo video, 2026-12-26:** `guide/EXPERIMENT_GUIDE.md`, `guide/ANNOTATOR_GUIDE.md`, `demo/` (draft participant video; needs Japanese, supervisor and ethics review).
 
 - **Platform change, 2026-11-22.** `goal.md` is now version 0.4: the
   experiment runs in Safari on the participant's iPad (playback, recording and
@@ -178,6 +186,11 @@ files. Everything after it is uncommitted:
 
 ## Next action
 
+0000000000000000. **Chapter 5 review, 2026-12-25 (`review.md`; decisions.md D16; `reviews/CH5-001`).**
+   - **Built:** the boundary guard against the Tanuki's own question, answer start at the last word, one exposure decision, compound-unit cuts, the behaviour record with its page and three export tables.
+   - **Checked:** see `reviews/CH5-001/packet.md`. Synthetic only.
+   - **Next, on the iPad:** check A of `review.md` (Tanuki alone, no invitation), then B–G. Nothing here has run in Safari.
+   - **Still the researcher's:** acoustic timing reference and limits, the 「以上です」 wording and button procedure, Japanese review and one approved voice, the frozen allocation, ethics and equipment sign-off.
 000000000000000. **Saved video returns as optional, 2026-12-09 (decisions.md D15; `reviews/VIDEO-002`).**
    - The researcher will amend the protocol so that video is optional, by a separate consent.
    - The camera code is restored and gated. "Record" needs the video consent; in a study session it also needs `config/video_approval.json` approved for that consent version (currently not approved), so for now only development sessions can record.

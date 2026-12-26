@@ -291,14 +291,87 @@ test('the story budget: every question is asked with at least 30 s, and answers 
   assert.equal(ctl.budgetUsed, 90);
 });
 
-test('speech during the question is early speech; still going at answer zero, it starts the answer', () => {
+test('speech over the question that goes on past the guard is the participant answering (D16)', () => {
   const ctl = toQuestion1(make());
   ctl.handle([on(11)]);
   assert.ok(ctl.flags.some((f) => f.name === 'early_speech' && f.phase === QUESTION));
   openAt(ctl, 12);
+  assert.ok(ctl.flags.some((f) => f.name === 'speech_in_progress_at_answer_zero'));
+  assert.equal(ctl.state, AWAITING_SPEECH, 'not yet known to be the participant');
+  ctl.handle([tick(12.5)]);
+  assert.equal(ctl.state, AWAITING_SPEECH);
+  ctl.handle([tick(12.61)]);                             // guard 0.35 + hangover 0.15 + 0.1
   assert.equal(ctl.state, ANSWERING);
   assert.equal(ctl.current.first_speech, 12);
-  assert.ok(ctl.flags.some((f) => f.name === 'speech_in_progress_at_answer_zero'));
+  ctl.handle([off(14)]);
+  assert.ok(kinds(ctl.handle([tick(15)])).includes('commit_prompt'), 'its pause counts, from 14');
+  assert.equal(ctl.record().questions[0].boundary_speech[0].outcome, 'participant');
+});
+
+test('D16: the question heard in the microphone never invites, at any wait', () => {
+  for (const threshold_s of [1.0, 1.5, 2.0]) {
+    // Straddling the end (review.md: 11.9-12.1 around 12.0), and starting just after it.
+    for (const [s0, s1] of [[11.9, 12.1], [11.0, 12.34], [12.05, 12.3]]) {
+      const ctl = toQuestion1(make({ threshold_s }));
+      const early = s0 < 12;
+      if (early) ctl.handle([on(s0)]);
+      openAt(ctl, 12);
+      if (!early) ctl.handle([on(s0)]);
+      ctl.handle([off(s1)]);
+      const acts = [];
+      for (let t = s1; t < 40; t += 0.01) acts.push(...ctl.handle([tick(t)]));
+      assert.ok(!kinds(acts).includes('commit_prompt'), `${threshold_s} s, ${s0}-${s1}`);
+      const q = ctl.record().questions[0];
+      assert.deepEqual([q.first_speech, q.candidates.length, q.boundary_speech[0].outcome], [null, 0, 'not_armed']);
+      assert.ok(ctl.flags.some((f) => f.name === 'boundary_speech_not_armed'));
+      // The participant's own answer afterwards arms as always.
+      ctl.handle([on(41), off(43)]);
+      assert.ok(kinds(ctl.handle([tick(43 + threshold_s)])).includes('commit_prompt'));
+    }
+  }
+});
+
+test('D16: an answer starting at once is kept, and its pause origin is never before the guard', () => {
+  const ctl = toQuestion1(make());
+  openAt(ctl, 12);
+  ctl.handle([on(12.1), off(12.36)]);
+  assert.equal(ctl.current.first_speech, 12.1);
+  assert.equal(ctl.current.candidates[0].origin_time, 12.36);
+  // Closed while still undecided: no participant speech is claimed.
+  const c2 = toQuestion1(make());
+  c2.handle([on(11.9)]);
+  openAt(c2, 12);
+  endAnswer(c2, 12.2);
+  const q = c2.record().questions[0];
+  assert.deepEqual([q.no_speech, q.boundary_speech[0].outcome], [true, 'undecided']);
+  assert.throws(() => make({ boundary_guard_s: -1 }));
+});
+
+test('D16: boundary speech accepted before a late offset inside the guard is withdrawn (R70-F09)', () => {
+  const ctl = toQuestion1(make());
+  ctl.handle([on(11)]);
+  openAt(ctl, 12);
+  ctl.handle([tick(12.61)]);
+  assert.equal(ctl.state, ANSWERING);
+  ctl.handle([{ ...off(12.3), t: 12.62 }]);
+  assert.deepEqual([ctl.state, ctl.current.first_speech, ctl.current.boundary_speech[0].outcome], [AWAITING_SPEECH, null, 'not_armed']);
+  ctl.handle([on(14), off(16)]);
+  assert.ok(kinds(ctl.handle([tick(17)])).includes('commit_prompt'), 'the real answer still counts');
+});
+
+test('D16: the runner opens the answer when the words end, and keeps the raw file times', () => {
+  const audio = fakeAudio();
+  const info = audio.clipInfo;
+  audio.clipInfo = (clip, opts) => ({ ...info(clip, opts), speech_span_s: clip === 'question' ? [0.1, 1.7] : clip === 'encouragement' ? [0.27, 0.7] : null });
+  const r = new TrialRunner({ trial: { trial_id: 'd1', story_id: 'S01', type: DIALOGUE, threshold_s: 1, questions: QS },
+    audio, Controller: QuestionTrialController });
+  r.start(0);
+  runTo(r, audio, 8);
+  const p = r.record().plays.find((x) => x.clip === 'question');
+  assert.ok(Math.abs(p.speech_end_estimate - (p.audible_start_estimate + 1.7)) < 1e-9);
+  assert.ok(Math.abs(p.audible_end_estimate - (p.audible_start_estimate + 2)) < 1e-9, 'raw file end kept');
+  assert.equal(r.ctl.current.answer_zero, p.speech_end_estimate);
+  assert.equal(r.record().plays[0].speech_end_estimate, undefined, 'no span: nothing invented');
 });
 
 test('finalized moves to REVIEW only from FINALIZING; the record lists every question', () => {

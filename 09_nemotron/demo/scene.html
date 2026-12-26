@@ -1,0 +1,62 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><base href="/"><title>Tanuki demo</title>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
+<style>
+:root{--bg:#f3efe6;--bg2:#e9e2d3;--fg:#2a2723;--muted:#6b6358;--card:#fffdf8;--line:#e2dacb;--accent:#4f7a5c;--soft:#dfe9df;--warn:#b3412a}
+*{box-sizing:border-box}body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg2);color:var(--fg);font-family:"Yu Gothic UI","Meiryo",sans-serif}
+#draft{position:absolute;right:28px;top:20px;font-size:22px;color:var(--muted)}
+#pad{position:absolute;left:110px;top:34px;width:660px;height:830px;border-radius:44px;background:#2b2a28;padding:22px;box-shadow:0 18px 40px #0003}
+#screen{height:100%;border-radius:26px;background:linear-gradient(var(--bg),var(--bg2));padding:20px 24px;display:flex;flex-direction:column;align-items:center}
+#top{width:100%;display:flex;justify-content:space-between;font-size:20px;color:var(--muted)}#rec{background:var(--warn);color:#fff;border-radius:20px;padding:4px 16px;font-weight:700;visibility:hidden}
+#av{width:440px;height:440px;margin-top:12px;border-radius:32px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+#av.listen{box-shadow:0 0 0 10px var(--soft),inset 0 0 0 1px var(--line)}canvas{width:440px;height:440px;display:block}
+#phase{font-size:31px;font-weight:700;height:50px;margin-top:22px;white-space:nowrap}
+#btn{width:380px;height:74px;border-radius:22px;background:var(--accent);color:#fff;font-size:29px;font-weight:700;display:grid;place-items:center;margin-top:10px;visibility:hidden}
+#btn.hot{outline:8px solid #e8a33d;outline-offset:5px}
+#stop{margin-top:auto;align-self:flex-start;border:3px solid var(--warn);color:var(--warn);border-radius:12px;background:var(--card);font-size:22px;font-weight:700;padding:9px 20px}
+#stop.hot{outline:8px solid #e8a33d;outline-offset:5px}
+#steps{position:absolute;left:860px;top:90px;width:960px}.s{display:flex;gap:28px;align-items:center;font-size:42px;padding:20px 30px;margin-bottom:18px;border-radius:22px;color:var(--muted);background:#fffdf870}
+.s b{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:#cfc6b4;color:#fff;font-size:36px;flex:none}.s.on{background:var(--card);color:var(--fg);font-weight:700;box-shadow:0 8px 24px #0002}.s.on b{background:var(--accent)}
+#rate{position:absolute;left:860px;top:90px;width:960px;background:var(--card);border-radius:28px;padding:44px;font-size:36px;line-height:1.55;display:none}
+#rate p{margin:0 0 14px}.nums{display:flex;justify-content:space-between;margin:10px 0 8px}.nums i{font-style:normal;width:92px;height:92px;border:4px solid var(--accent);border-radius:50%;display:grid;place-items:center;font-size:44px;font-weight:700}.ends{display:flex;justify-content:space-between;font-size:26px;color:var(--muted);margin-bottom:34px}
+#title{position:absolute;inset:0 0 190px;display:none;place-items:center;text-align:center;background:var(--bg)}#title h1{font-size:92px;margin:0 0 30px}#title p{font-size:46px;color:var(--muted);margin:0}
+#cap{position:absolute;left:0;right:0;bottom:0;height:190px;background:#2a2723;color:#fff;display:flex;align-items:center;padding:0 60px;gap:36px}
+#who{flex:none;width:230px;text-align:center;font-size:32px;font-weight:700;border-radius:16px;padding:14px 0;background:#6b6358}#who.T,#who.E{background:#b0702a}#who.P{background:#3f6f9c}
+#text{font-size:42px;line-height:1.45;font-weight:600}
+</style></head><body>
+<div id="pad"><div id="screen"><div id="top"><span>Tanuki</span><span id="rec">● 録音中</span></div><div id="av"><canvas id="c"></canvas></div><div id="phase"></div><div id="btn">✓ 回答を終える</div><div id="stop">■ 実験をやめる</div></div></div>
+<div id="steps"></div>
+<div id="rate"><p>お話を思い出して伝えることは、どのくらい負担に感じましたか。</p><div class="nums"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i></div><div class="ends"><span>まったく負担ではなかった</span><span>とても負担だった</span></div>
+<p>（声かけがあったとき）話をさえぎられたと、どのくらい感じましたか。</p><div class="nums"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i></div><div class="ends"><span>まったく感じなかった</span><span>とても感じた</span></div></div>
+<div id="title"><div><h1>実験の進め方</h1><p>画面のたぬきとお話しします（見本）</p></div></div>
+<div id="draft">確認用の下書き</div>
+<div id="cap"><div id="who"></div><div id="text"></div></div>
+<script>
+// Virtual time and a fixed random sequence: every renderer draws the same frame n.
+let vt=0,q=[],qid=0,seed=7;Math.random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+performance.now=()=>vt;window.requestAnimationFrame=f=>{q.push([++qid,f]);return qid};window.cancelAnimationFrame=i=>{q=q.filter(x=>x[0]!==i)};
+</script>
+<script type="module">
+import { createAvatarView } from '/experiment/avatar_view.js';
+const $=i=>document.getElementById(i),T=await(await fetch('/demo/out/timeline.json')).json();
+const view=await createAvatarView($('c'),T.avatar,{maxPixelRatio:1.5});
+const STEPS=['短いお話を聞く（1回だけ）','質問を聞く（3つ、1つずつ）','覚えていることを話す','「以上です」と言う','感想を伝える（1〜5）'];
+$('steps').innerHTML=STEPS.map((s,i)=>`<div class="s"><b>${i+1}</b>${s}</div>`).join('');
+const WHO={N:'説明',T:'たぬき',E:'たぬき',P:'参加者（見本）'};let cur=null,k=-1;
+window.DURATION=T.duration;
+window.step=(n,fps)=>{vt=n*1000/fps;const t=n/fps;
+  let i=T.items.findLastIndex(x=>x.start<=t);if(i<0)i=0;const it=T.items[i],speaking=t>=it.start&&t<=it.end;
+  if(i!==k){k=i;const pad=it.view==='ipad'||it.view==='end';
+    $('title').style.display=it.view==='title'?'grid':'none';$('rate').style.display=it.view==='rating'?'block':'none';
+    $('steps').style.display=it.view==='rating'?'none':'block';
+    [...$('steps').children].forEach((e,j)=>e.classList.toggle('on',j+1===it.step));
+    const answering=it.phase==='覚えていることをお話しください'||it.phase==='BUTTON';
+    $('phase').textContent=it.phase==='BUTTON'?'覚えていることをお話しください':it.phase;
+    $('btn').style.visibility=answering?'visible':'hidden';$('btn').classList.toggle('hot',it.phase==='BUTTON');
+    $('av').classList.toggle('listen',answering);$('rec').style.visibility=it.phase&&it.phase!=='BUTTON'?'visible':'hidden';
+    $('stop').classList.toggle('hot',it.text.includes('実験をやめる'));
+    $('who').className=it.who;$('who').textContent=WHO[it.who];$('text').textContent=it.text;
+    if(it.track)view.speak(it.track,()=>vt/1000-it.start);else view.quiet();}
+  if(!speaking&&it.track&&cur===i){view.quiet();cur=null}else if(speaking)cur=i;
+  const r=q;q=[];for(const[,f]of r)f(vt);};
+window.ready=true;
+</script></body></html>

@@ -29,6 +29,11 @@ const SCENARIOS = [
     answers: [[10, 20], [25, 35], [40, 50]], speech: [on(11), off(19.0), on(26), off(34.0), on(41), off(49.0)] },
   { name: 'speech straddling the end of Q1 into the pause before Q2', th: 1.0,
     answers: [[10, 20], [25, 40], [45, 60]], speech: [on(18), off(22.0), on(26), off(29), on(46), off(47)] },
+  // D16: the question itself in the microphone, at each answer's end, then the participant.
+  { name: 'playback over the end of each question never cuts', th: 1.0,
+    answers: [[10, 20], [25, 40], [45, 60]], speech: [on(9.0), off(10.1), on(24.0), off(25.3), on(30), off(32), on(45.05), off(45.3)] },
+  { name: 'an answer starting at once, inside the guard', th: 1.5,
+    answers: [[10, 20], [25, 40], [45, 60]], speech: [on(10.05), off(10.5), on(25.1), off(28), on(44.9), off(45.34), on(46), off(47)] },
 ];
 
 function run(sc) {
@@ -52,7 +57,8 @@ function run(sc) {
   }
   const rec = ctl.record();
   return { name: sc.name, threshold_s: sc.th,
-    trial: { ...rec, detector_events: sc.speech },
+    // Only the speech entries of the ledger: the offline cut reads nothing else, and the ticks made the file 24 MB.
+    trial: { ...rec, ledger: rec.ledger.filter((x) => x.kind === 'observed' && x.event?.type === 'speech'), detector_events: sc.speech },
     live_commits: rec.questions.map((q) => q.candidates.find((c) => c.committed_at !== null)?.deadline ?? null) };
 }
 

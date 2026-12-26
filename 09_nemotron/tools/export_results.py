@@ -28,6 +28,13 @@ repository, and never overwrites an earlier export:
                         `cut_per_question`),
                         or no-cut with its reason, the finally credited units first said
                         before it, and the per-unit set accounting: prefix, retained, lost, net
+    speech_behavior.csv one row per question of every question-based attempt (behavior.py): the
+                        answer period, elapsed and speaking time, the encouragement's status and
+                        first word, actual wait and uninterrupted silence, overlap, resumption,
+                        corrections, unit timing, how it ended, and why a measure is missing
+    behavior_events.csv one row per interval or event: the iPad's own (estimates, detections) and
+                        every reviewer's, each with its source; originals are kept
+    behavior_summary.csv  per participant and assigned wait: every count with its denominator
     planned_trials.csv  every planned dialogue trial per participant: status (SCORED,
                         MISSING, NEEDS_REVIEW, UNSCORED: <outcomes>, TIMEOUT_NO_SPEECH,
                         SEVERAL_SCORED_ATTEMPTS, EXCLUDED_DEVIATION, EXCLUDED_REPLACEMENT),
@@ -58,6 +65,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import behavior  # noqa: E402
+import exposure  # noqa: E402
 import scoring  # noqa: E402
 
 
@@ -72,19 +81,21 @@ def _csv(path: Path, rows: list[dict], fields: list[str]) -> None:
 ATTEMPT_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "protocol", "type", "practice", "threshold_s", "terminal",
                   "terminal_detail", "no_speech",
                   "outcome", "scored", "needs_review", "interval_start", "interval_end", "interval_end_reason",
-                  "full_units", "initial_units", "after_response_units", "live_cutoff", "prompt_audible",
+                  "full_units", "initial_units", "after_response_units", "live_cutoff", "prompt_status", "prompt_audible",
                   "prefix_units", "retained_after_cutoff", "lost_after_cutoff", "between_cutoff_and_sound",
                   "repetitions", "corrections", "unscorable_units", "deviations", "flags", "faults",
                   "completion_mark_at", "recording_continuous", "gaps", "rating_burden", "rating_interruption",
                   "rating_questions", "scorers", "problems"]
-ANSWER_FIELDS = ["session_id", "trial_id", "attempt_id", "story_id", "type", "threshold_s", "outcome", "scored",
+ANSWER_FIELDS = ["participant_id", "session_id", "trial_id", "attempt_id", "story_id", "practice", "type", "threshold_s", "outcome", "scored",
                  "question", "question_id", "status", "not_reached_reason", "route", "ended_at", "cap_s", "cap_reason",
-                 "no_speech", "start", "end", "end_reason", "prompt_audible", "cutoff", "units_first", "before_prompt",
-                 "after_prompt"]
+                 "no_speech", "start", "end", "end_reason", "prompt_status", "prompt_method", "prompt_audible", "cutoff",
+                 "units_first", "before_prompt", "after_prompt", "between_cutoff_and_sound"]
+JOIN_FIELDS = ["participant_id", "session_id", "trial_id", "attempt_id", "story_id", "protocol", "practice", "type",
+               "threshold_s", "voice", "stimuli_sha256"]
 
 
 ANNOTATION_FIELDS = ["participant_id", "session_id", "story_id", "practice", "text_version", "rubric_version", "language",
-                     "trial_position", "assigned_condition", "trial_status", "prompt_occurred", "cutoff_s",
+                     "trial_position", "assigned_condition", "trial_status", "prompt_occurred", "prompt_status", "cutoff_s",
                      "audible_onset_s", "onset_method", "unit_id", "scorer_id", "role", "first_correct_complete_s",
                      "initial_credit", "final_credit", "correction_times", "boundary_uncertain", "unresolved", "unscorable",
                      "adjudicated_credit"]
@@ -118,7 +129,13 @@ def _annotations(data_root: Path, attempts, inputs) -> list[dict]:
             trial = trial.get("trial", trial) if isinstance(trial, dict) else {}
         except (OSError, ValueError):
             trial = {}
-        played = scoring._prompt_audible_start(trial) if isinstance(trial, dict) else None
+        # The story's first audible encouragement, by the same decision as the scores (exposure.py).
+        said = [q["prompt_audible"] for q in a.answers if q.get("prompt_audible") is not None]
+        played = (min(said) if said else None) if a.answers else scoring._prompt_audible_start(trial)
+        states = [q.get("prompt_status") for q in a.answers] if a.answers else [a.prompt_status]
+        occurred = True if played is not None or any(s in exposure.EXPOSED for s in states) else \
+            None if any(s in exposure.UNKNOWN for s in states) else False
+        method = next((q.get("prompt_method") for q in a.answers if q.get("prompt_audible") == played), None) if a.answers else None
         stim = session.get("stimuli") or {}
         clip = (stim.get("clips") or {}).get((stim.get("stories") or {}).get(a.story_id, ""), {})
         text_v = hashlib.sha256(clip["text"].encode("utf-8")).hexdigest()[:12] if clip.get("text") else None
@@ -130,8 +147,10 @@ def _annotations(data_root: Path, attempts, inputs) -> list[dict]:
                     if a.answers and a.live_cutoff is not None else None)
         for name, sh in sheets.items():
             for u in sh["units"]:
-                detail = {"statements": scoring._statements_in(u, wins), "unresolved": u.get("unresolved", False)}   # R56-F01
-                first = next((t for t in u["evidence"] if scoring._in_windows(t, wins)), None)
+                detail = {"statements": scoring._statements_in(u, wins), "parts": u["parts"], "evidence": u["evidence"],
+                          "wrong_times": u["wrong"], "unresolved": u.get("unresolved", False)}   # R56-F01
+                first = next((t for t, ok in detail["statements"] if ok), None) if u["parts"] else \
+                    next((t for t in u["evidence"] if scoring._in_windows(t, wins)), None)
                 rows.append({
                     "participant_id": session.get("participant_id") or a.session_id, "session_id": a.session_id,
                     "story_id": a.story_id, "practice": a.practice, "text_version": text_v,
@@ -139,9 +158,9 @@ def _annotations(data_root: Path, attempts, inputs) -> list[dict]:
                     "language": (session.get("setup") or {}).get("language"),
                     "trial_position": plan.index(a.trial_id) + 1 if a.trial_id in plan else None,
                     "assigned_condition": a.threshold_s if a.type == "dialogue" else a.type,
-                    "trial_status": a.outcome or a.terminal, "prompt_occurred": played is not None,
+                    "trial_status": a.outcome or a.terminal, "prompt_occurred": occurred, "prompt_status": a.prompt_status,
                     "cutoff_s": a.live_cutoff, "audible_onset_s": played,
-                    "onset_method": "estimate (output latency reported by the browser)" if played is not None else None,
+                    "onset_method": (method or "estimate (output latency reported by the browser)") if played is not None else None,
                     "unit_id": u["unit"], "scorer_id": sh["scorer_id"], "role": sh["role"],
                     "first_correct_complete_s": first,
                     "initial_credit": (scoring.windows_credited(detail, cut_wins) if cut_wins is not None
@@ -153,6 +172,39 @@ def _annotations(data_root: Path, attempts, inputs) -> list[dict]:
                     "unscorable": u["unscorable"],
                     "adjudicated_credit": adj[u["unit"]]["credited"] if u["unit"] in adj else None})
     return rows
+
+
+def _behavior(data_root: Path, attempts, inputs) -> tuple[dict, list[dict], dict]:
+    """The join fields of every attempt, the event rows, and the behaviour reviewers' agreement
+    (study sessions and others apart)."""
+    joins, rows, pairs = {}, [], {"study": [], "other": []}
+    for a in attempts:
+        try:
+            session = json.loads((data_root / a.session_id / "session.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            session = {}
+        stim = session.get("stimuli") if isinstance(session.get("stimuli"), dict) else {}
+        j = joins[id(a)] = {
+            "participant_id": session.get("participant_id") or a.session_id, "session_id": a.session_id, "trial_id": a.trial_id,
+            "attempt_id": a.attempt_id, "story_id": a.story_id, "protocol": a.protocol, "practice": a.practice, "type": a.type,
+            "threshold_s": a.threshold_s, "voice": session.get("stimuli_set"),
+            "stimuli_sha256": hashlib.sha256(json.dumps(stim, sort_keys=True).encode()).hexdigest()[:12] if stim else None}
+        if a.protocol != scoring.PROTOCOL:
+            continue
+        adir = data_root / a.session_id / "trials" / a.trial_id / a.attempt_id
+        try:
+            rec = json.loads((adir / "trial.json").read_text(encoding="utf-8"))
+            trial = {**rec.get("trial", rec), "protocol": a.protocol}
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        sheets, _ = behavior.load(adir, trial, None, rec.get("upload"))
+        rows += [{**j, **e} for e in behavior.events(trial, sheets, {})]
+        two = [s for n, s in sorted(sheets.items()) if n != "adjudicated"][:2]
+        if len(two) == 2:
+            other = {x["question"]: x for x in two[1]["answers"]}
+            kind = "study" if session.get("plan_kind") in scoring.STUDY_PLAN_KINDS else "other"
+            pairs[kind] += [(x, other[x["question"]]) for x in two[0]["answers"] if x["question"] in other]
+    return joins, rows, {**behavior.agreement(pairs["study"]), "non_study": behavior.agreement(pairs["other"])}
 
 
 def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES, suffix: str | None = None) -> Path:
@@ -178,11 +230,13 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
     sensitivity = scoring.participant_results(attempts, plan, single, kinds)
     annotations = _annotations(data_root, attempts, inputs)
     agreement = scoring.scorer_agreement(data_root)
+    joins, event_rows, behaviour_agreement = _behavior(data_root, attempts, inputs)
+    summary_rows = behavior.summary(attempts, plan, kinds)
 
     rows, unit_rows, cut_rows, answer_rows = [], [], [], []
     for a in attempts:
         for q in a.answers:
-            answer_rows.append({"session_id": a.session_id, "trial_id": a.trial_id, "attempt_id": a.attempt_id,
+            answer_rows.append({"participant_id": joins[id(a)]["participant_id"], "practice": a.practice, "session_id": a.session_id, "trial_id": a.trial_id, "attempt_id": a.attempt_id,
                                 "story_id": a.story_id, "type": a.type, "threshold_s": a.threshold_s,
                                 "outcome": a.outcome or "UNADJUDICATED", "question": q["index"], "scored": a.scored, **q})
         rows.append({"session_id": a.session_id, "trial_id": a.trial_id, "attempt_id": a.attempt_id,
@@ -196,7 +250,7 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
                      "interval_end_reason": a.interval[2] if a.interval else None,
                      "full_units": a.full_units, "initial_units": a.initial_units,
                      "after_response_units": a.after_response_units,
-                     "live_cutoff": a.live_cutoff, "prompt_audible": a.prompt_audible, "prefix_units": a.prefix_units,
+                     "live_cutoff": a.live_cutoff, "prompt_status": a.prompt_status, "prompt_audible": a.prompt_audible, "prefix_units": a.prefix_units,
                      "retained_after_cutoff": a.retained_after_cutoff, "lost_after_cutoff": a.lost_after_cutoff,
                      "between_cutoff_and_sound": a.between_cutoff_and_sound, "repetitions": a.repetitions,
                      "corrections": a.corrections, "unscorable_units": ";".join(map(str, a.unscorable_units)),
@@ -245,9 +299,11 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
             {"group": sensitivity["group"], "group_legacy": sensitivity["group_legacy"],
              "note": "sensitivity analysis: a condition mean from a single available trial; not the primary rule"}),
         "scorer_agreement": agreement,
+        "behavior_agreement": behaviour_agreement,
         "rules": results["rules"], "fixed_rules": results["fixed_rules"], "rules_digest": results["rules_digest"],
         "reference_cuts_rules": scoring.analyse_reference.RULES_VERSION,
         "code": {"scoring.py": scoring.code_digest(),
+                 **{f"{m.__name__}.py": hashlib.sha256(Path(m.__file__).read_bytes()).hexdigest()[:16] for m in (behavior, exposure)},
                  "analyse_reference.py": hashlib.sha256(Path(scoring.analyse_reference.__file__).read_bytes()).hexdigest()[:16],
                  "export_results.py": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16]},
         "inputs": [{"path": p, "sha256": h} for p, h in inputs],
@@ -262,12 +318,16 @@ def export(data_root: Path, out: Path | None = None, rules: dict = scoring.RULES
     _csv(out / "attempts.csv", rows, ATTEMPT_FIELDS)
     _csv(out / "answers.csv", answer_rows, ANSWER_FIELDS)
     _csv(out / "units.csv", unit_rows, ["session_id", "trial_id", "attempt_id", "story_id", "unit", "credited", "counted",
-                                         "first", "first_question", "wrong", "unscorable", "boundary_uncertain", "unresolved"])
+                                         "first", "last_revision", "first_question", "wrong", "parts", "unscorable", "boundary_uncertain", "unresolved"])
     _csv(out / "annotations.csv", annotations, ANNOTATION_FIELDS)
     _csv(out / "reference_cuts.csv", cut_rows, ["session_id", "trial_id", "attempt_id", "story_id", "outcome", "scored",
-                                                 "threshold_s", "cut", "cut_per_question", "no_cut", "reason",
+                                                 "threshold_s", "cut", "cut_per_question", "no_cut", "reason", "cut_scores",
                                                  "credited_units_first_said_before_cut", "full_units",
                                                  "prefix_units", "retained", "lost", "net"])
+    _csv(out / "speech_behavior.csv", [{**joins[id(a)], **r} for a in attempts for r in a.behavior],
+         JOIN_FIELDS + ["question", "question_id"] + behavior.ROW_FIELDS)
+    _csv(out / "behavior_events.csv", event_rows, JOIN_FIELDS + behavior.EVENT_FIELDS)
+    _csv(out / "behavior_summary.csv", summary_rows, behavior.SUMMARY_FIELDS)
     _csv(out / "planned_trials.csv", results["trials"],
          ["participant", "session_id", "trial_id", "story_id", "threshold_s", "status", "full_units", "attempts",
           "replacement", "deviations"])

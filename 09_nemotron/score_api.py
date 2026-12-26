@@ -20,21 +20,20 @@ player's position with the file's start, so a file position is never stored.
 """
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import io
 import json
 import math
-import os
-import shutil
 import struct
 import wave
 from pathlib import Path
 
 import numpy as np
 
+import behavior
+import exposure
 import scoring
-from session_store import SessionStore, StoreError, safe_id
+from session_store import SessionStore, StoreError, safe_id, save_versioned
 
 TEXTS = Path(__file__).resolve().parent / "stimuli" / "source" / "texts.json"
 MAX_SHEET_BYTES = 64 * 1024
@@ -126,7 +125,16 @@ def attempt_view(store: SessionStore, session: str, trial: str, attempt: str, te
         except (UnicodeDecodeError, ValueError):
             sheets[f.stem] = {"error": "cannot be read"}
     term = t.get("terminal") or {}
-    prompt = next((p.get("audible_start_estimate") for p in t.get("plays") or [] if p.get("clip") == "encouragement"), None)
+    prompt = scoring._prompt_audible_start(t)
+    question_study = t.get("protocol") == scoring.PROTOCOL
+    marks, bversions = {}, {}
+    for f in sorted((d / "behavior").glob("*.json")) if (d / "behavior").is_dir() else []:
+        raw = f.read_bytes()
+        bversions[f.stem] = hashlib.sha256(raw).hexdigest()
+        try:
+            marks[f.stem] = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            marks[f.stem] = {"error": "cannot be read"}
     return {"session_id": session, "trial_id": trial, "attempt_id": attempt, "story_id": t.get("story_id"),
             "type": t.get("type"), "units": _units(t.get("story_id"), texts),
             "examples": _examples(t.get("story_id"), texts),
@@ -137,12 +145,19 @@ def attempt_view(store: SessionStore, session: str, trial: str, attempt: str, te
             # A question-based story (protocol question-v1): its three answers, as recorded live.
             "protocol": t.get("protocol"),
             "answers": [{**{k: w[k] for k in ("index", "question_id", "status", "route", "no_speech", "start", "end")},
-                         "encouragement": scoring._prompt_audible_start(t, w["index"])}
+                         "encouragement": scoring._prompt_audible_start(t, w["index"]),
+                         "encouragement_status": (e := exposure.of_question(t, w["index"]))["status"],
+                         "encouragement_end": e["end"]}
                         for w in scoring.answer_windows(t)] if t.get("protocol") == scoring.PROTOCOL else [],
             "files": files, "recording_continuous": up.get("recording_continuous"),
             "upload_complete": up.get("upload_complete"),
             "time_basis": scoring.TIME_BASIS, "sheets": sheets, "sheet_versions": versions,
-            "transcript": _transcript(d)}
+            "transcript": _transcript(d),
+            # The behaviour page (behavior.py): its sheets, and the detector's spans to start from.
+            "behavior": {"sheets": marks, "versions": bversions, "choices": {
+                "prompt_status": exposure.STATUSES, "heard": behavior.HEARD, "resumption": behavior.RESUMPTIONS,
+                "revision": behavior.REVISIONS, "completion": behavior.COMPLETIONS, "quality": behavior.QUALITIES}},
+            "detected": [[s, None if e == math.inf else e] for s, e in behavior._detected(t)] if question_study else []}
 
 
 def _transcript(d: Path) -> dict | None:
@@ -294,32 +309,7 @@ def save_sheet(store: SessionStore, session: str, trial: str, attempt: str, name
     if len(body) > MAX_SHEET_BYTES:
         raise StoreError("sheet too large", 413)
     scores = d / "scores"
-    with store.lock:
-        scores.mkdir(exist_ok=True)
-        # Windows file names ignore case: "s1" would overwrite "S1" (R48-F02).
-        clash = [f.stem for f in scores.glob("*.json") if f.stem.casefold() == name.casefold() and f.stem != name]
-        if clash:
-            raise StoreError(f'a sheet named "{clash[0]}" already exists: to work on it, type exactly '
-                             f'"{clash[0]}" with an empty form so it loads; otherwise choose another ID', 409)
-        target = scores / f"{name}.json"
-        current = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
-        if current != replaces:
-            raise StoreError(f'a saved sheet "{name}" exists that this page did not open: reopen the attempt '
-                             f'with an empty form to load it, or choose another ID' if replaces is None
-                             else f'the saved sheet "{name}" has changed or no longer exists: reopen the attempt', 409)
-        # Write the new sheet first; only then keep a copy of the old one and replace it, so a
-        # failed write never leaves the attempt without its current sheet (R48-F04).
-        tmp = scores / f".{name}.json.partial"
-        with open(tmp, "wb") as f:
-            f.write(body)
-            f.flush()
-            os.fsync(f.fileno())
-        if target.exists():
-            hist = scores / "history"
-            hist.mkdir(exist_ok=True)
-            stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-            shutil.copy2(target, hist / f"{name}-{stamp}.json")
-        os.replace(tmp, target)
+    save_versioned(store, scores, name, body, replaces)
     sheets = {}
     for f in sorted(scores.glob("*.json")):
         try:

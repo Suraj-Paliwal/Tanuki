@@ -41,6 +41,12 @@
  *   min(answer_cap_s, story time left - reserve_s x questions still to ask), so every
  *   question is asked, gets at least reserve_s, and the answers never exceed story_budget_s.
  * - Stop or fault ends the story; questions not reached are recorded as such, never as 0.
+ * - Speech at the question's end (decisions.md D16): the microphone hears the Tanuki, so a
+ *   detected run that began before answer zero + boundary_guard_s is not yet the participant's.
+ *   It counts, and can arm the timer, only once it has gone on past that guard; a run that
+ *   ends inside it is recorded (boundary_speech, flag boundary_speech_not_armed) and arms
+ *   nothing. So no pause is ever counted from before the answer began, and a genuine answer
+ *   that starts over the question still counts. The raw audio and events are unchanged.
  */
 
 import { PauseTimer, SPEECH_ONSET, SPEECH_OFFSET, DEFAULT_LATENESS_BUDGET_S, ORIGIN_RUN_END } from './pause.js';
@@ -68,7 +74,15 @@ export const PARTICIPANT_BUTTON = 'participant_button';
 export const RESEARCHER_MARK = 'researcher_mark';
 export const ANSWER_CAP = 'answer_cap';
 
-export const DEFAULTS = Object.freeze({ answer_cap_s: 90, story_budget_s: 180, reserve_s: 30, between_s: 2.0 });
+export const DEFAULTS = Object.freeze({ answer_cap_s: 90, story_budget_s: 180, reserve_s: 30, between_s: 2.0,
+  // D16: the detector ran on at most 0.156 s after the last word over the 540 draft question
+  // clips (tools/check_playback_trigger.mjs), plus at most about 0.083 s output + capture delay on
+  // the iPad (validation/ipad_bench.md), plus a margin for the room. To be confirmed in the room.
+  boundary_guard_s: 0.35 });
+
+/** The version of the answer-boundary rule; records without it ran without the guard. */
+export const BOUNDARY_RULE = 'boundary-guard-1';
+const CONFIRM_MARGIN_S = 0.1;           // allowance for the detector's decision lag
 
 const PRIORITY = { stop: 1, fault: 2, end_answer: 3, completion_mark: 3 };
 const priorityOf = (e) => {
@@ -97,6 +111,7 @@ export class QuestionTrialController {
     const c = { ...DEFAULTS, origin: ORIGIN_RUN_END, lateness_budget_s: DEFAULT_LATENESS_BUDGET_S, profile: null,
       practice: false, ...cfg };
     for (const k of ['answer_cap_s', 'story_budget_s', 'between_s']) if (!(c[k] > 0)) throw new RangeError(`${k} must be positive`);
+    if (!(c.boundary_guard_s >= 0)) throw new RangeError('boundary_guard_s must be >= 0');
     if (!(c.reserve_s >= 0) || c.reserve_s * c.questions.length > c.story_budget_s) {
       throw new RangeError('reserve_s x questions must fit in story_budget_s');
     }
@@ -120,8 +135,10 @@ export class QuestionTrialController {
       question_play_at: null, answer_zero: null, cap_s: null, cap_at: null, cap_reason: null,
       ended_at: null, end_route: null, no_speech: null, first_speech: null,
       timer: null, candidates: [], prompt: null, not_reached_reason: null,
+      boundary_speech: [],
     }));
     this.candidate = null;
+    this.boundaryRun = null;            // a detected run not yet known to be the participant's (D16)
     this.actions = [];
     this.lastT = -Infinity;             // the latest time applied (R60-F01)
   }
@@ -257,22 +274,66 @@ export class QuestionTrialController {
       cap_s: a.cap_s, cap_at: a.cap_at, cap_reason: a.cap_reason, budget_used_s: this.budgetUsed });
     this.act({ action: 'answer_open', question: a.index, question_id: a.question_id, version: a.version, t: e.t });
     if (this.speaking) {
-      // Speech that began during the question and is still going: kept, flagged, and it
-      // arms the timer, since the participant is now answering.
+      // Speech that began during the question and is still going: the participant answering
+      // over it, or the question itself in the microphone. Decided by the guard (D16).
       this.flag('speech_in_progress_at_answer_zero', e.t);
-      a.first_speech = zero;
-      this.state = ANSWERING;
-      a.timer.noteOnset();
-    } else {
-      this.state = AWAITING_SPEECH;
+      this.openBoundaryRun(this.lastOnset);
     }
+    this.state = AWAITING_SPEECH;
+  }
+
+  // --- speech at the question's end (D16) ----------------------------------------------------
+
+  get guardEnd() { return this.current.answer_zero + this.cfg.boundary_guard_s; }
+
+  openBoundaryRun(onset) {
+    this.boundaryRun = { onset, offset: null, outcome: 'undecided' };
+    this.current.boundary_speech.push(this.boundaryRun);
+  }
+
+  /** The run went on past the guard: the participant is answering. */
+  confirmBoundaryRun(t) {
+    const a = this.current;
+    this.boundaryRun.outcome = 'participant';
+    this.state = ANSWERING;
+    a.first_speech = Math.max(a.answer_zero, this.boundaryRun.onset ?? a.answer_zero);
+    a.timer.noteOnset();
+    this.log('answer_speech_onset', t, { event_time: a.first_speech, from_boundary: true });
+  }
+
+  /** Still speaking well after the guard: counts without waiting for the offset. */
+  onBoundaryCheck(t) {
+    if (this.state !== AWAITING_SPEECH || !this.boundaryRun || !this.speaking) return;
+    const hangover = this.cfg.profile?.hangover_s ?? 0.15;
+    if (t >= this.guardEnd + hangover + CONFIRM_MARGIN_S) this.confirmBoundaryRun(t);
+  }
+
+  /** The run's offset: true if it may set a pause, false if it ended inside the guard. */
+  closeBoundaryRun(e, origin) {
+    const run = this.boundaryRun;
+    run.offset = origin;
+    if (origin < this.guardEnd) {
+      if (run.outcome === 'participant') {
+        // Accepted by the check before this late offset arrived: the offset decides, as offline.
+        this.current.first_speech = null;
+        this.state = AWAITING_SPEECH;
+        this.log('note', e.t, { note: 'boundary speech accepted, then its offset fell inside the guard: withdrawn' });
+      }
+      run.outcome = 'not_armed';
+      this.boundaryRun = null;
+      this.flag('boundary_speech_not_armed', e.t, { onset: run.onset, offset: origin, guard_end: this.guardEnd });
+      return false;
+    }
+    if (this.state === AWAITING_SPEECH) this.confirmBoundaryRun(e.t);
+    this.boundaryRun = null;
+    return true;
   }
 
   // --- speech and the encouragement ---------------------------------------------------------
 
   onSpeech(e) {
     const ev = e.event;
-    if (ev.kind === SPEECH_ONSET) this.speaking = true;
+    if (ev.kind === SPEECH_ONSET) { this.speaking = true; this.lastOnset = ev.event_time; }
     else if (ev.kind === SPEECH_OFFSET) this.speaking = false;
 
     if (this.state === STORY || this.state === INSTRUCTION || this.state === QUESTION || this.state === BETWEEN) {
@@ -282,8 +343,13 @@ export class QuestionTrialController {
     }
     const a = this.current;
     if (this.state === AWAITING_SPEECH) {
-      if (ev.kind !== SPEECH_ONSET) return;
+      if (ev.kind === SPEECH_OFFSET) {
+        if (!this.boundaryRun || !this.closeBoundaryRun(e, a.timer.originTime(ev))) return;
+        this.noteAnswerOffset(e, ev);
+        return;
+      }
       if (ev.event_time < a.answer_zero) this.flag('early_speech', e.t, { phase: 'straddles_answer_zero', event_time: ev.event_time });
+      if (ev.event_time < this.guardEnd) { this.openBoundaryRun(ev.event_time); return; }
       this.state = ANSWERING;
       a.first_speech = ev.event_time;
       a.timer.noteOnset();
@@ -300,6 +366,13 @@ export class QuestionTrialController {
       }
       return;
     }
+    if (this.boundaryRun && !this.closeBoundaryRun(e, a.timer.originTime(ev))) return;
+    this.noteAnswerOffset(e, ev);
+  }
+
+  /** A participant offset in the open answer: the pause runs from it. */
+  noteAnswerOffset(e, ev) {
+    const a = this.current;
     a.timer.noteOffset(a.timer.originTime(ev), Math.max(ev.confirmed_time ?? e.t, e.t));
     if (this.cfg.type !== DIALOGUE || a.prompt) return;
     const deadline = a.timer.deadline;
@@ -393,12 +466,14 @@ export class QuestionTrialController {
   onCapCheck(e) {
     if (!OPEN.has(this.state)) return;
     const a = this.current;
+    this.onBoundaryCheck(e.t);
     if (e.t >= a.cap_at) this.closeAnswer(e.t, ANSWER_CAP, { cap_reason: a.cap_reason });
   }
 
   closeAnswer(t, route, detail = {}) {
     const a = this.current;
     if (this.candidate) this.cancelCandidate(t, `answer_closed_${route}`);
+    this.boundaryRun = null;
     a.ended_at = t;
     a.end_route = route;
     a.no_speech = a.first_speech === null;
@@ -441,6 +516,7 @@ export class QuestionTrialController {
 
   finish(reason, t, detail = {}) {
     if (this.terminal) return;
+    this.boundaryRun = null;
     const { reason: _r, t: _t, ...rest } = detail;
     if (this.candidate) this.cancelCandidate(t, `terminal_${reason.toLowerCase()}`);
     if (reason !== COMPLETE) {
@@ -480,7 +556,7 @@ export class QuestionTrialController {
   timeBasis() {
     return {
       clock: 'AudioContext.currentTime',
-      answer_zero: 'estimate: question scheduled end + reported output latency',
+      answer_zero: 'estimate: end of the question\'s speech in its clip (speech_span_s; the clip end if unknown) at its scheduled time + reported output latency',
       cap_at: 'estimate: answer_zero + cap_s (per question)',
       prompt_ended_at: 'estimate: prompt scheduled end + reported output latency; stopped_at is when End answer, the mark or the cap stopped it',
       instruction_ended_at: 'practice only: estimate, instruction scheduled end + reported output latency',
@@ -503,10 +579,12 @@ export class QuestionTrialController {
           + 'the answer period runs from the question audible end and includes pauses and the encouragement '
           + '(engineering default, to be confirmed by the researcher)' },
       timer: { threshold_s: c.type === DIALOGUE ? c.threshold_s : 1, origin: c.origin,
-        lateness_budget_s: c.lateness_budget_s, profile: c.profile },
+        lateness_budget_s: c.lateness_budget_s, profile: c.profile,
+        boundary_guard_s: c.boundary_guard_s, boundary_rule: BOUNDARY_RULE },
       state: this.state, terminal: this.terminal, adjudicated: this.adjudicated, integrity: this.integrity ?? null,
       faults: this.faults, flags: this.flags, instruction: this.instruction, budget_used_s: this.budgetUsed,
       questions: this.answers.map(({ timer, ...a }) => ({ ...a, candidates: a.candidates.map((x) => ({ ...x })),
+        boundary_speech: a.boundary_speech.map((x) => ({ ...x })),
         prompt: a.prompt ? { ...a.prompt } : null })),
       ledger: this.ledger,
     };

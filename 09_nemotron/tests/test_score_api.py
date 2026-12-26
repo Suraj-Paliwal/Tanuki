@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import session_store  # noqa: E402
 import score_api  # noqa: E402
 import scoring  # noqa: E402
 from session_store import SessionStore, StoreError, float_wav  # noqa: E402
@@ -185,7 +186,7 @@ class ReviewFindingsTest(unittest.TestCase):
 
     def test_f04_the_current_sheet_is_replaced_only_after_the_new_one_is_written(self):
         v = score_api.save_sheet(self.store, "P1-S1", "d1", "a001", "S1", sheet(note="first"))["version"]
-        import score_api as mod
+        import session_store as mod                # save_versioned writes both kinds of sheet
         real = mod.os.fsync
         mod.os.fsync = lambda fd: (_ for _ in ()).throw(OSError("disk full"))
         try:

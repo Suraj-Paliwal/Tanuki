@@ -159,6 +159,15 @@ export class TrialRunner {
       audible_method: 'scheduled time + reported output latency (estimate, not measured)',
       stopped_at: null, info: this.audio.clipInfo?.(clip, opts) ?? null,
     };
+    // Where the words are inside the clip (its manifest's speech_span_s): the raw file times
+    // above stay as they are (D16).
+    const span = p.info?.speech_span_s;
+    if (Array.isArray(span) && Number.isFinite(span[0]) && Number.isFinite(span[1]) && span[0] >= 0 && span[1] > span[0]
+        && start + span[1] <= end + 0.05) {
+      p.speech_start_estimate = p.audible_start_estimate + span[0];
+      p.speech_end_estimate = Math.min(p.audible_end_estimate, p.audible_start_estimate + span[1]);
+      p.speech_method = 'audible estimate + speech_span_s of the clip (estimate, not measured)';
+    }
     if (action.question) { p.question = action.question; p.question_id = action.question_id ?? null; }
     if (action.action === 'commit_prompt') {
       p.candidate = action.candidate;
@@ -169,9 +178,11 @@ export class TrialRunner {
     this.plays.push(p);
     const ended = CLIP_ENDED[clip];
     if (ended) {
-      const ev = { type: ended, t: p.audible_end_estimate, audible_end: p.audible_end_estimate };
+      // The answer opens when the question's words end, not after the silence closing its file (D16).
+      const at = clip === 'question' ? (p.speech_end_estimate ?? p.audible_end_estimate) : p.audible_end_estimate;
+      const ev = { type: ended, t: at, audible_end: at };
       if (action.question) ev.question = action.question;
-      this.timed.push({ at: p.audible_end_estimate, event: ev });
+      this.timed.push({ at, event: ev });
     }
   }
 

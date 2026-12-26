@@ -25,6 +25,9 @@ export function formFrom(sheet) {
     unscorable: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.unscorable)),
     uncertain: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.boundary_uncertain)),
     unresolved: Array.from({ length: UNITS }, (_, i) => Boolean(units.find((u) => u.unit === i + 1)?.unresolved)),
+    // The required details of a compound unit: for each, the times it was said (review.md 3).
+    parts: Array.from({ length: UNITS }, (_, i) => (units.find((u) => u.unit === i + 1)?.parts ?? []).map((p) => [...p])),
+    partsReviewed: Boolean(sheet?.parts_reviewed),
     onset: sheet?.completion_onset ?? null,
     // Question-based story: the spoken 「以上です」 onset of each answer, if heard ({"1": t, ...}).
     answerOnsets: { ...(sheet?.answer_completion_onsets ?? {}) },
@@ -39,6 +42,7 @@ export function hasEntries(form) {
   return form.credited.some(Boolean) || form.evidence.some((e) => e.length) || form.onset !== null
     || (form.wrong ?? []).some((e) => e.length) || (form.unscorable ?? []).some(Boolean) || (form.uncertain ?? []).some(Boolean)
     || (form.unresolved ?? []).some(Boolean)
+    || (form.parts ?? []).some((p) => p.length) || Boolean(form.partsReviewed)
     || Object.values(form.answerOnsets ?? {}).some((t) => t !== null && t !== undefined)
     || Boolean(form.note) || Boolean(form.outcome) || form.deviations.length > 0;
 }
@@ -73,13 +77,22 @@ export function buildSheet(form, { scorer, adjudicate, storyId, timeBasis }) {
       unit: i + 1, credited: c && !form.unscorable?.[i] && !form.unresolved?.[i], evidence: form.evidence[i],
       wrong: form.wrong?.[i] ?? [], unscorable: Boolean(form.unscorable?.[i]), boundary_uncertain: Boolean(form.uncertain?.[i]),
       unresolved: Boolean(form.unresolved?.[i]),
+      ...(form.parts?.[i]?.length ? { parts: form.parts[i] } : {}),
     })),
+    ...(form.partsReviewed ? { parts_reviewed: true } : {}),
     completion_onset: form.onset, note: form.note,
   };
   const ao = Object.fromEntries(Object.entries(form.answerOnsets ?? {}).filter(([, t]) => t !== undefined));
   if (Object.keys(ao).length) sheet.answer_completion_onsets = ao;
   if (adjudicate) { sheet.outcome = form.outcome; sheet.deviations = form.deviations; }
   return sheet;
+}
+
+/** Compound units the server would refuse or misread: a single detail, or one never marked. */
+export function partProblems(form) {
+  return (form.parts ?? []).flatMap((p, i) => (!p.length ? []
+    : p.length < 2 ? [`unit ${i + 1}: mark at least two details, or remove the detail`]
+      : p.some((x) => !x.length) ? [`unit ${i + 1}: every detail needs the time it was said`] : []));
 }
 
 /** Rule 4 problems in a form, for the page to show before saving (R55-F03): a credited unit

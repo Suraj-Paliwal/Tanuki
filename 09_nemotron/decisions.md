@@ -637,6 +637,25 @@ Sessions made before carry no `protocol` field. They are analysed with their own
 - Who may view the video, and for which analyses.
 - Whether a participant who declines video is handled differently in the analysis. The code treats video as never needed for scoring.
 
+## D16 — The answer boundary, audible exposure and the behaviour record (2026-12-25)
+
+**Context.** `review.md` (25 December 2026) reproduced false invitations from the Tanuki's own question, placed the encouragement's first word up to 0.3 s after the start of its file, and listed the Chapter 5 measures the exports lacked.
+
+**Implemented.**
+- **Answer start.** The answer opens when the question's words end (`speech_span_s`), not after the silence closing the file. The raw file times stay in each play.
+- **Boundary guard.** A detected run that began before answer start + 0.35 s counts as the participant's only if it goes on past that point. Otherwise it is recorded (`boundary_speech`, flag `boundary_speech_not_armed`) and arms nothing. The offline reference cuts use the guard stored in each record; older records have none and are analysed as they ran.
+- **Why 0.35 s.** Over the 540 draft question clips the detector ran on at most 0.156 s after the last word. The iPad bench gives at most about 0.083 s of output plus capture delay. The rest is margin for the room.
+- **Exposure.** `exposure.py` makes one decision (none, cancelled, committed, stopped before voice, audible, cut short, uncertain) for scoring, ratings, replay and exports, from the first word. An adjudicated behaviour sheet can replace it; the scoring and behaviour pages keep showing the record's own estimate, so reviewers stay independent. Free-recall sessions keep the rule they were scored with (the file's start). "Heard by the participant" is a separate field.
+- **Prompt-dependent scores** are blank, not equal to the full score, when no encouragement was audible or the record cannot tell.
+- **Compound units** can carry the times of each required detail; a cut then needs every detail to survive. Cut scores are `provisional` until a sheet says its units were checked.
+- **Behaviour record.** `behavior.py` and `experiment/behavior.html`; three new export tables.
+
+**Cost of the guard.** A complete answer that begins over the question and ends within 0.35 s of its last word gets no invitation from that speech, and reads as "no speech detected" unless the participant speaks again. The same holds for one that starts just after the question and ends within that time. The audio is kept. A unit credited there asks for review, which an adjudicated behaviour sheet settles by marking checked speech at that time.
+
+**Alternatives not taken.** Muting the microphone during playback would lose the overlap measure. Echo cancellation would need validating in the room and could remove quiet speech.
+
+**Needs confirming (researcher).** The guard length and answer start, on the final iPad, voice, volume and room; the 0.5 s tolerance matching a reviewed pause to the detected one; the coding rules for fillers, breaths and noise.
+
 ---
 
 ## Open research decisions these choices depend on

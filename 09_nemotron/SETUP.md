@@ -171,7 +171,18 @@ Other options:
 
 Work files stay inside each attempt folder and are deleted afterwards. A transcript that a person has corrected (its status is no longer `machine-draft`) is never overwritten. A draft is replaced only with `--overwrite-drafts`, and the old one is kept.
 
-**Double-scored subset.** Choose it from the session plans before any scoring: `python tools/select_double_scoring.py --data-root C:\Users\suraj\tanuki-data`. Per participant, it picks one live trial per threshold and one reference trial. A later run only adds new participants; it never redraws earlier ones. The scoring page marks the chosen attempts "double-score".
+**Double-scored subset.** Choose it from the session plans before any scoring: `python tools/select_double_scoring.py --data-root C:\Users\suraj\tanuki-data`. For question-based sessions it picks two of the nine main stories per participant, about 22%. (For the earlier free-recall sessions: one live trial per threshold and one reference trial.) A later run only adds new participants; it never redraws earlier ones. The scoring page marks the chosen attempts "double-score".
+
+**Units needing several details** (for example a place and a day): press **Add detail** and mark when each one was said with **+**. A simulated cut then credits the unit only if every detail survives. When all such units are done, tick **Units needing several details were checked**. Until then the exported cut scores say `provisional`.
+
+**Behaviour record (question-based stories).** Open the printed **behaviour page** link, or the **Behaviour** tab on the researcher page.
+1. Enter your reviewer ID and choose an attempt.
+2. For each answer, mark where the participant speaks. **Copy the detector's spans** gives a starting point, but they can be the Tanuki, so check each one.
+3. Tick **whole answer checked** when all speech and revisions are marked. Speaking time, wait, silence, overlap and corrections are reported only for checked answers.
+4. Record the encouragement, the return to the story, revisions and how the answer went. Leave what you cannot tell as "not recorded".
+5. Save. The adjudicator then ticks **Adjudicate**; the exports use only that sheet, and keep every reviewer's marks in `behavior_events.csv`.
+
+**Before using a voice**, check that its questions never invite by themselves: `node tools/check_playback_trigger.mjs`. It needs no room, so it does not replace check A of `review.md` on the iPad.
 
 **Marking each unit.**
 - **Mark now:** where a correct version was completed.

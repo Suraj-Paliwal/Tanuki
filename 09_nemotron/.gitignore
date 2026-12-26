@@ -45,3 +45,8 @@ stimuli/voices/*.rendering/
 stimuli/voices/*.previous/
 stimuli/voices/_archive/
 stimuli/_archive/
+
+# Demo video working files (demo/build_audio.py, demo/render.mjs)
+demo/out/demo.wav
+demo/out/timeline.json
+demo/out/stills/

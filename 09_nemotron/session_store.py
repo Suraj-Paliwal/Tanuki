@@ -36,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import threading
 from pathlib import Path
@@ -405,3 +406,35 @@ class SessionStore:
                                            "recording_continuous": upload["recording_continuous"],
                                            "gaps": len(cont["gaps"]), "problems": problems})
             return upload
+
+
+def save_versioned(store: "SessionStore", folder: Path, name: str, body: bytes, replaces: str | None) -> None:
+    """Write <folder>/<name>.json atomically, keeping the version it replaces under history/. A save
+    that would replace a sheet the page did not open, or one that changed since, is refused (409):
+    a saved sheet is never replaced silently (M5-003 R49-F01). Used by the score and behaviour sheets."""
+    with store.lock:
+        folder.mkdir(exist_ok=True)
+        # Windows file names ignore case: "s1" would overwrite "S1" (R48-F02).
+        clash = [f.stem for f in folder.glob("*.json") if f.stem.casefold() == name.casefold() and f.stem != name]
+        if clash:
+            raise StoreError(f'a sheet named "{clash[0]}" already exists: to work on it, type exactly '
+                             f'"{clash[0]}" with an empty form so it loads; otherwise choose another ID', 409)
+        target = folder / f"{name}.json"
+        current = hashlib.sha256(target.read_bytes()).hexdigest() if target.exists() else None
+        if current != replaces:
+            raise StoreError(f'a saved sheet "{name}" exists that this page did not open: reopen the attempt '
+                             f'with an empty form to load it, or choose another ID' if replaces is None
+                             else f'the saved sheet "{name}" has changed or no longer exists: reopen the attempt', 409)
+        # Write the new sheet first; only then keep a copy of the old one and replace it, so a
+        # failed write never leaves the attempt without its current sheet (R48-F04).
+        tmp = folder / f".{name}.json.partial"
+        with open(tmp, "wb") as f:
+            f.write(body)
+            f.flush()
+            os.fsync(f.fileno())
+        if target.exists():
+            hist = folder / "history"
+            hist.mkdir(exist_ok=True)
+            stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            shutil.copy2(target, hist / f"{name}-{stamp}.json")
+        os.replace(tmp, target)

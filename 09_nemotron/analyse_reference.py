@@ -17,6 +17,8 @@ pause.js PauseTimer; decisions.md D4):
   trial (trial.json detector_events), from the same versioned detector and profile;
 - timing arms at the first speech onset received after recall zero, or at recall
   zero if speech was already in progress then; speech before recall zero never arms it;
+- question-v1 records with a boundary guard (questions.js, decisions.md D16): a run that
+  began before the answer's start + the guard arms timing only if it goes on past it;
 - each speech offset sets a deadline: offset time (the profile's origin) plus the
   threshold, added once;
 - an event counts from when the controller received it: the later of its confirmation
@@ -41,7 +43,7 @@ import math
 
 THRESHOLDS = (0.5, 1.0, 2.0)          # the free-recall sessions; question-v1 passes its own (scoring.THRESHOLDS)
 ONSET, OFFSET = "speech_onset", "speech_offset"
-RULES_VERSION = ("reference-cuts-2 (mirrors trial.js/pause.js as of M3-001; ledger receive times; "
+RULES_VERSION = ("reference-cuts-3 (mirrors trial.js/pause.js as of M3-001 and questions.js boundary-guard-1; ledger receive times; "
                  "ties within about one audio quantum of a deadline are not resolved)")
 
 
@@ -91,13 +93,27 @@ def cut(trial: dict, threshold_s: float, end: float | None, zero: float | None =
     before = [e for e in events if rec(e) <= zero]
     after = [e for e in events if rec(e) > zero]
     armed = bool(before) and before[-1]["kind"] == ONSET          # speaking at recall zero
+    # The guard the live controller ran with; 0 for records made before it (they had none).
+    guard = timer.get("boundary_guard_s") if explicit_zero else None
+    guard_end = zero + guard if _finite(guard) else None
+    pending = armed and guard_end is not None                     # a run not yet known to be the participant's
+    if pending:
+        armed = False
     for i, ev in enumerate(after):
         if ev["kind"] == ONSET:
-            armed = True
+            if guard_end is not None and not armed and ev["event_time"] < guard_end:
+                pending = True
+            else:
+                armed = True
             continue
-        if not armed:
+        if not armed and not pending:
             continue
         start = ev.get("strong_event_time") if origin == "last_strong" and _finite(ev.get("strong_event_time")) else ev["event_time"]
+        if pending:
+            pending = False
+            if start < guard_end:
+                continue                                           # ended inside the guard: arms nothing
+            armed = True
         deadline = start + threshold_s
         if max(deadline, rec(ev)) - deadline > budget:
             continue                                               # deadline already past: not eligible
@@ -107,7 +123,7 @@ def cut(trial: dict, threshold_s: float, end: float | None, zero: float | None =
         if end is not None and deadline >= end:
             return {"threshold_s": threshold_s, "cut": None, "reason": "recall ended before the pause qualified"}
         return {"threshold_s": threshold_s, "cut": deadline, "reason": "pause"}
-    if not armed:
+    if not armed and not pending:
         return {"threshold_s": threshold_s, "cut": None, "reason": "no speech after recall start"}
     return {"threshold_s": threshold_s, "cut": None, "reason": "no qualifying pause"}
 

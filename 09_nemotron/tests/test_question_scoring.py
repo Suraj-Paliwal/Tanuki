@@ -94,7 +94,9 @@ class QuestionScoringTest(unittest.TestCase):
         # is after the story's first prompt but in an answer without its own prompt.
         a = score(qtrial(prompt_q2=55.0, cutoff_q2=54.0), qsheet({1: [12.0], 2: [45.0], 3: [60.0], 4: [85.0]}))
         self.assertEqual((a.full_units, a.initial_units, a.after_response_units), (4, 2, 1))
-        self.assertEqual([(q["before_prompt"], q["after_prompt"]) for q in a.answers], [(1, None), (1, 1), (1, None)])
+        self.assertEqual([(q["before_prompt"], q["after_prompt"]) for q in a.answers], [(None, None), (1, 1), (None, None)],
+                         "not applicable in an answer without its own encouragement (review.md 3, D16)")
+        self.assertEqual([q["units_first"] for q in a.answers], [1, 2, 1])
         # Live cut in Q2 at 54: the cut story keeps Q1, Q2 up to 54 and all of Q3 -> units 1, 2, 4.
         self.assertEqual((a.live_cutoff, a.prefix_units, a.retained_after_cutoff, a.lost_after_cutoff), (54.0, 3, 1, 0))
 

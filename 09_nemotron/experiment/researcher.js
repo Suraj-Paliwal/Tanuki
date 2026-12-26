@@ -110,7 +110,8 @@ function render() {
           done.reason === 'FAULT' ? 'fault' : 'done')
         : badge('not run'),
       questionSummary(state.questions?.[t.trial_id]),
-      !done ? '' : !up ? badge('uploading…', 'warn')
+      !done ? '' : !up ? (state.finalize_failed?.includes(done.attempt_id)
+        ? badge('not saved yet: keep the iPad page open', 'fault') : badge('uploading…', 'warn'))
         : up.upload_complete ? (up.recording_continuous ? badge('saved', 'done') : badge('saved · gaps', 'warn'))
         : badge(`problem: ${up.problems.join('; ')}`, 'fault'),
     ];
@@ -244,7 +245,7 @@ function ratingForm(a, questions) {
     wrap.append(el('p', { className: 'q', textContent: `${q.label_ja}  ${q.label_en}` }));
     const scale = el('div', { className: 'scale' });
     const choices = applies ? [1, 2, 3, 4, 5, 'skipped', ...(unknown ? ['n/a'] : [])] : ['n/a'];
-    if (unknown) wrap.append(el('p', { className: 'muted', textContent: 'The record cannot tell whether the encouragement played (recovered attempt): choose n/a if it did not.' }));
+    if (unknown) wrap.append(el('p', { className: 'muted', textContent: 'The record cannot tell whether the encouragement was audible (a recovered attempt, or stopped at its first word): choose n/a if it was not heard.' }));
     for (const c of choices) {
       const id = `r-${key}-${q.id}-${c}`.replace(/[^A-Za-z0-9_-]/g, '_');
       const input = el('input', { type: 'radio', name: `r-${key}-${q.id}`, id, checked: draft.values[q.id] === c, disabled: !applies });
@@ -326,6 +327,7 @@ $('exportBtn').onclick = async () => {
   finally { $('exportBtn').disabled = false; }
 };
 $('scoreLink').href = `./score.html#op=${encodeURIComponent(OP)}`;
+$('behaviorLink').href = `./behavior.html#op=${encodeURIComponent(OP)}`;
 $('replayLink').href = `./replay.html#op=${encodeURIComponent(OP)}`;
 for (const r of document.querySelectorAll('input[name="planSrc"]')) {
   r.onchange = () => { $('plan').hidden = planSource() !== 'dev'; };

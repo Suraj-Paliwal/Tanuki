@@ -52,12 +52,16 @@ import bench_server as bs  # noqa: E402
 import allocation  # noqa: E402
 import export_results  # noqa: E402
 from session_store import SAFE_ID, SessionStore, StoreError, safe_id, MAX_CHUNK_BYTES, MAX_VIDEO_CHUNK_BYTES, video_ext  # noqa: E402
+import behavior  # noqa: E402
 import score_api  # noqa: E402
 import replay_api  # noqa: E402
 import stimulus_archive  # noqa: E402
 import ratings  # noqa: E402
 
 MAX_JSON = 4 * 1024 * 1024
+# The attempt record carries the whole decision ledger, about 52 kB per second of a story
+# (3.8 MB for 73 s, iPad 2026-12-26): a full 180 s of answers passes 12 MB.
+MAX_RECORD_JSON = 64 * 1024 * 1024
 POLL_S = 15.0
 CLAIM_STALE_S = 5.0
 # iPad reports that set the microphone state the researcher page shows (applied in the iPad's order).
@@ -129,6 +133,9 @@ def routes(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
         "/experiment/score.html": (exp / "score.html", html),
         "/experiment/score.js": (exp / "score.js", js),
         "/experiment/score_core.js": (exp / "score_core.js", js),
+        "/experiment/behavior.html": (exp / "behavior.html", html),
+        "/experiment/behavior.js": (exp / "behavior.js", js),
+        "/experiment/behavior_core.js": (exp / "behavior_core.js", js),
         "/experiment/replay.html": (exp / "replay.html", html),
         "/experiment/replay.js": (exp / "replay.js", js),
         "/experiment/capture-processor.js": (root / "tools" / "ipad_bench" / "capture-processor.js", js),
@@ -481,6 +488,7 @@ class Relay:
                 "claimed": rt["claim"] is not None, "ipad_ready": rt["ipad_ready"],
                 "ipad_silent_s": None if last is None else round(self.clock() - last, 1),
                 "active": rt["active"], "done": rt["done"], "uploads": rt["uploads"],
+                "finalize_failed": rt.setdefault("finalize_failed", []),
                 "on_break": rt["on_break"] is not None,
                 "break_confirmed": bool(rt["on_break"] and rt["on_break"]["confirmed"]),
                 "notes": rt["notes"][-20:], "actions": len(rt["actions"])}
@@ -591,6 +599,11 @@ class Relay:
                 # the iPad's start_refused report (R59-F01).
                 rt["notes"].append(f"{a['trial_id']}: stopped before it began; not run")
                 rt["active"] = None
+            if event["kind"] == "finalize_failed" and event.get("attempt_id") not in rt.setdefault("finalize_failed", []) \
+                    and not any(k.endswith(f"/{event.get('attempt_id')}") for k in rt["uploads"]):
+                rt["finalize_failed"].append(event.get("attempt_id"))
+                rt["notes"].append(f"{event.get('attempt_id')}: the recording is not saved as a finished story yet; "
+                                   "keep the iPad page open, it keeps trying")
             if event["kind"] == "participant_stop" and a:
                 rt["notes"].append(f"{a['trial_id']}: Stop pressed on the iPad")
             if event["kind"] == "participant_stop" and not stale:
@@ -841,11 +854,11 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return raw
 
-    def _json_body(self):
+    def _json_body(self, limit: int = MAX_JSON):
         if not self.headers.get("Content-Type", "").startswith("application/json"):
             self._send(415, b"json only")
             return None
-        raw = self._body(MAX_JSON)
+        raw = self._body(limit)
         if raw is None:
             return None
         try:
@@ -1104,6 +1117,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, score_api.save_sheet(
                         self.cfg["store"], data.get("session_id"), data.get("trial_id"), data.get("attempt_id"),
                         name, data["sheet"], data.get("replaces")))
+                if url.path == "/api/op/score/behavior":
+                    name = data.get("name")
+                    if not isinstance(name, str) or not isinstance(data.get("sheet"), dict):
+                        return self._send(400, b"name and sheet required")
+                    return self._json(200, behavior.save(
+                        self.cfg["store"], data.get("session_id"), data.get("trial_id"), data.get("attempt_id"),
+                        name, data["sheet"], data.get("replaces")))
                 if url.path == "/api/op/action":
                     act = relay.action(safe_id(data.get("session_id"), "session id"), data.get("kind"),
                                        data.get("trial_id"), data.get("reason"))
@@ -1113,7 +1133,7 @@ class Handler(BaseHTTPRequestHandler):
                 sid = self._ipad_session()
                 if sid is None:
                     return self._send(403, b"iPad capability required")
-                data = self._json_body()
+                data = self._json_body(MAX_RECORD_JSON if url.path == "/api/ipad/finalize" else MAX_JSON)
                 if data is None:
                     return None
                 if url.path == "/api/ipad/claim":
@@ -1349,6 +1369,7 @@ def main(argv=None) -> int:
     print(f"researcher page: https://{ip}:{args.port}/experiment/researcher.html#op={op}")
     print("  (the #op part is the operator credential: do not show it to the participant)")
     print(f"scoring page:    https://{ip}:{args.port}/experiment/score.html#op={op}")
+    print(f"behaviour page:  https://{ip}:{args.port}/experiment/behavior.html#op={op}")
     print(f"replay page:     https://{ip}:{args.port}/experiment/replay.html#op={op}")
     for p in cfg["vendor_problems"]:
         print(f"not served: {p}")

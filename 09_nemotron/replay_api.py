@@ -16,6 +16,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import behavior
+import exposure
 import scoring
 import stimulus_archive
 from score_api import _record
@@ -44,6 +46,8 @@ def replay_view(store: SessionStore, session: str, trial: str, attempt: str) -> 
     sr = up.get("sample_rate") or 48000
     mic = [{"index": i, "start": f["start_frame"] / sr, "duration": f["samples"] / sr}
            for i, f in enumerate(up.get("files") or [])]
+    # An adjudicated behaviour sheet replaces the estimate, as in the scores and exports (D16).
+    reviewed = behavior.reviewed_answers(behavior.load(d, t, upload=up)[0]) if t.get("protocol") == scoring.PROTOCOL else {}
     plays = []
     for p in t.get("plays") or []:
         info = p.get("info") or {}
@@ -59,7 +63,11 @@ def replay_view(store: SessionStore, session: str, trial: str, attempt: str) -> 
         plays.append({"clip": p.get("clip"), "question": p.get("question"), "key": info.get("key"), "file": info.get("file"),
                       "sha256": info.get("sha256"), "track": info.get("track"),
                       "track_sha256": info.get("track_sha256"), "text": info.get("text"),
-                      "start": start, "end": end, "stopped": stopped is not None})
+                      "start": start, "end": end, "stopped": stopped is not None,
+                      # When the words sounded, and for an encouragement whether they did (exposure.py).
+                      "speech_start": exposure.speech_times(p)["start"],
+                      "status": exposure.of_question(t, p.get("question"), reviewed.get(p.get("question")))["status"]
+                      if p.get("clip") == "encouragement" else None})
     speech, onset = [], None
     for e in t.get("detector_events") or []:
         if e.get("kind") == "speech_onset":
@@ -94,6 +102,7 @@ def replay_view(store: SessionStore, session: str, trial: str, attempt: str) -> 
         # A question-based story: each answer's period as recorded live (scoring.answer_windows).
         "protocol": t.get("protocol"),
         "answers": [{k: w[k] for k in ("index", "question_id", "status", "route", "start", "end")}
+                    | {"prompt_status": exposure.of_question(t, w["index"], reviewed.get(w["index"]))["status"]}
                     for w in scoring.answer_windows(t)] if t.get("protocol") == scoring.PROTOCOL else [],
         "markers": {"recall_zero": _num(t.get("recall_zero")), "prompt_committed": _num(prompt.get("committed_at")),
                     "completion_mark": _num(t.get("completion_mark_at")), "terminal": _num(term.get("t")),

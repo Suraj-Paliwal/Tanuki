@@ -1,5 +1,7 @@
 # Development review index
 
+2026-12-25: `CH5-001` — Chapter 5 review: answer boundary, encouragement status, compound cuts, behaviour record (decisions.md D16). R70 NEEDS_FIXES (5 Major, 5 Minor), all changed; R71 fix verification: all five Majors FIXED, NEEDS_FIXES for 1 new Major and 4 Minor, all changed with regression tests, not re-reviewed. [Resolution](CH5-001/resolution.md).
+
 2026-12-09: `VIDEO-002` — saved video restored as optional (separate consent; approval-gated for study sessions; decisions.md D15). R68 NEEDS_FIXES (1 Major, 5 Minor), all addressed; R69 fix verification: the Major FIXED, PASS_FOR_SCOPE, no new findings. [Resolution](VIDEO-002/resolution.md).
 
 2026-12-09: `MIC-001` — microphone check in the setup, listening level for scoring and replay, page syntax test. R66 NEEDS_FIXES (1 Major, 6 Minor), all addressed; R67 fix verification: the Major FIXED, PASS_FOR_SCOPE, 2 new Minor fixed without re-review. [Resolution](MIC-001/resolution.md).

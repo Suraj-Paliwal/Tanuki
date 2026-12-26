@@ -6,7 +6,7 @@
 //
 // Entries are never thrown away by changing the scorer ID or the Adjudicate box: a form
 // holding entries keeps them, and saving stores them under the name now shown (R48-F01).
-import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, pageWindows } from './score_core.js';
+import { clockAt, formFrom, hasEntries, buildSheet, onNameChange, replacing, ruleFourProblems, pageWindows, partProblems } from './score_core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -240,16 +240,31 @@ function render() {
       c.addEventListener('change', () => { form[key][i] = c.checked; if (key !== 'uncertain' && c.checked) form.credited[i] = false; render(); });
       return el('label', { className: 'muted small', title }, c, ` ${label}`);
     };
+    // A compound unit (e.g. a place and a day): when each required detail was said, so a cut that
+    // removes one of them no longer credits the unit (review.md 3).
+    const parts = el('div', { className: 'times small' });
+    form.parts[i].forEach((p, k) => parts.append(el('span', { className: 't' }, `detail ${k + 1}: ${p.map(fmt).join(', ') || 'not marked'} `,
+      el('button', { textContent: '+', title: 'said now', onclick: () => {
+        const t = now();
+        if (t === null) { $('saveMsg').textContent = 'Play the recording first.'; return; }
+        form.parts[i][k] = [...new Set([...p, t])].sort((a, b) => a - b); render();
+      } }),
+      el('button', { textContent: '×', title: 'remove this detail', onclick: () => { form.parts[i].splice(k, 1); render(); } }))));
+    const addPart = el('button', { className: 'secondary', textContent: 'Add detail', title: 'for a unit needing several details: mark when each was said', onclick: () => {
+      while (form.parts[i].length < 1) form.parts[i].push([]);
+      form.parts[i].push([]); render();
+    } });
     const ex = (view.examples ?? [])[i];
     const textCell = el('td', { textContent: text });
     if (ex) textCell.append(el('div', { className: 'muted small', textContent: `✓ ${ex.accept}　✗ ${ex.insufficient}` }));
     body.append(el('tr', {}, el('td', { textContent: String(i + 1) }), textCell,
-      el('td', {}, box), el('td', {}, times, mark, ' ', markWrong, el('div', {},
+      el('td', {}, box), el('td', {}, times, mark, ' ', markWrong, ' ', addPart, parts, el('div', {},
         flag('unscorable', 'unscorable', 'the recording does not allow a judgment: the attempt becomes incomplete, never 0'), ' ',
         flag('uncertain', 'boundary unsure', 'this unit straddles a boundary (cutoff, sound, completion)'), ' ',
         flag('unresolved', 'unresolved', 'correct and wrong versions both given, no explicit correction: earns 0 (rule 4)')))));
   });
   const r4 = ruleFourProblems(form, pageWindows(view, form));
+  $('partsReviewed').checked = form.partsReviewed;
   $('rule4').textContent = r4.length ? `Check before saving: ${r4.join('; ')}.` : '';
   $('onset').textContent = form.onset === null ? 'none' : fmt(form.onset);
   renderAnswerOnsets();
@@ -281,6 +296,7 @@ function renderAnswerOnsets() {
   }));
 }
 
+$('partsReviewed').addEventListener('change', () => { if (form) form.partsReviewed = $('partsReviewed').checked; });
 $('note').addEventListener('input', () => { if (form) form.note = $('note').value; });
 $('outcome').addEventListener('change', () => { if (form) form.outcome = $('outcome').value; });
 $('deviations').addEventListener('input', () => {
@@ -297,6 +313,8 @@ $('save').addEventListener('click', async () => {
   const name = sheetName();
   const scorer = $('scorer').value.trim();
   if (!scorer) { $('saveMsg').textContent = 'Enter your scorer ID first.'; return; }
+  const pp = partProblems(form);
+  if (pp.length) { $('saveMsg').textContent = `Not saved: ${pp.join('; ')}.`; return; }
   const sheet = buildSheet(form, { scorer, adjudicate: $('adjudicate').checked, storyId: view.story_id, timeBasis: view.time_basis });
   const r4 = ruleFourProblems(form, pageWindows(view, form));
   // Every sheet, the scorers' too, is checked before it is saved (R56-F03).

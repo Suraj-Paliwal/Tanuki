@@ -318,7 +318,7 @@ function showInfo() {
     ['Story', `${A.story_id} (${A.type}${A.threshold_s ? `, pause ${A.threshold_s} s` : ''})`],
     ['Voice', voice], ['Tanuki', A.avatar || '–'],
     ...((A.answers ?? []).length ? A.answers.map((w) => [`Q${w.index}`, w.start === null ? `not reached (${w.status})`
-      : `answer ${rel(w.start)}–${rel(w.end)} · ended by ${w.route ?? '?'}`]) : [['Recall start', rel(m.recall_zero)]]),
+      : `answer ${rel(w.start)}–${rel(w.end)} · ended by ${w.route ?? '?'} · encouragement: ${(w.prompt_status ?? '–').replace(/_/g, ' ')}`]) : [['Recall start', rel(m.recall_zero)]]),
     ['Ended', `${rel(m.terminal)} · ${m.terminal_reason || '–'}${m.stop_reason ? ` (${m.stop_reason})` : ''}`],
     ['Speech detected', (A.answers ?? []).length
       ? `${A.speech.length} spans (${A.speech.filter(([s]) => A.answers.some((w) => w.start !== null && s >= w.start && s <= w.end)).length} in an answer)`
